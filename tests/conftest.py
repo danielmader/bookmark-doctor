@@ -1,0 +1,135 @@
+import sqlite3
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+from bookmark_doctor import placesfn
+
+SCHEMA = Path(__file__).parent / "fixtures" / "places_schema.sql"
+ROOTS = [
+    (1, 0, 0, "", "root________"),
+    (2, 1, 0, "menu", "menu________"),
+    (3, 1, 1, "toolbar", "toolbar_____"),
+    (4, 1, 2, "tags", "tags________"),
+    (5, 1, 3, "unfiled", "unfiled_____"),
+    (6, 1, 4, "mobile", "mobile______"),
+]
+SYNCED = 2  # SYNC_STATUS.NORMAL
+
+
+@dataclass
+class PlacesDB:
+    """An empty places.sqlite with Firefox's schema; inserts rows as Firefox would."""
+
+    conn: sqlite3.Connection
+
+    def place(self, url: str) -> int:
+        row = self.conn.execute("SELECT id FROM moz_places WHERE url = ?", (url,)).fetchone()
+        if row:
+            return row[0]
+        prefix, host = placesfn.get_prefix(url), placesfn.get_host_and_port(url)
+        self.conn.execute(
+            "INSERT OR IGNORE INTO moz_origins (prefix, host, frecency) VALUES (?, ?, 1)",
+            (prefix, host),
+        )
+        (origin,) = self.conn.execute(
+            "SELECT id FROM moz_origins WHERE prefix = ? AND host = ?", (prefix, host)
+        ).fetchone()
+        cur = self.conn.execute(
+            "INSERT INTO moz_places (url, url_hash, rev_host, frecency, guid, origin_id)"
+            " VALUES (?, ?, ?, 1, ?, ?)",
+            (url, placesfn.hash_url(url), placesfn.reversed_host(url), placesfn.make_guid(), origin),
+        )
+        return cur.lastrowid
+
+    def item(self, parent: int, type_: int, url: str | None = None, title: str | None = None) -> int:
+        fk = self.place(url) if url else None
+        (pos,) = self.conn.execute(
+            "SELECT count(*) FROM moz_bookmarks WHERE parent = ?", (parent,)
+        ).fetchone()
+        cur = self.conn.execute(
+            "INSERT INTO moz_bookmarks (type, fk, parent, position, title, dateAdded,"
+            " lastModified, guid, syncStatus, syncChangeCounter)"
+            " VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, 0)",
+            (type_, fk, parent, pos, title, placesfn.make_guid(), SYNCED),
+        )
+        if fk:
+            self.conn.execute("UPDATE moz_places SET foreign_count = foreign_count + 1 WHERE id = ?", (fk,))
+        return cur.lastrowid
+
+    def folder(self, title: str, parent: int = 2) -> int:
+        return self.item(parent, 2, title=title)
+
+    def bookmark(
+        self, url: str, title: str = "t", parent: int = 2, tags: tuple[str, ...] = (),
+        keyword: str | None = None,
+    ) -> str:
+        item_id = self.item(parent, 1, url, title)
+        for tag in tags:
+            row = self.conn.execute(
+                "SELECT id FROM moz_bookmarks WHERE parent = 4 AND title = ?", (tag,)
+            ).fetchone()
+            tag_id = row[0] if row else self.item(4, 2, title=tag)
+            self.item(tag_id, 1, url)
+        if keyword:
+            fk = self.place(url)
+            self.conn.execute("INSERT INTO moz_keywords (keyword, place_id) VALUES (?, ?)", (keyword, fk))
+            self.conn.execute("UPDATE moz_places SET foreign_count = foreign_count + 1 WHERE id = ?", (fk,))
+        self.conn.commit()
+        return self.guid(item_id)
+
+    def guid(self, item_id: int) -> str:
+        return self.conn.execute("SELECT guid FROM moz_bookmarks WHERE id = ?", (item_id,)).fetchone()[0]
+
+    def row(self, guid: str) -> sqlite3.Row:
+        return self.conn.execute("SELECT * FROM moz_bookmarks WHERE guid = ?", (guid,)).fetchone()
+
+    def tags_of(self, url: str) -> set[str]:
+        return {
+            r[0]
+            for r in self.conn.execute(
+                "SELECT t.title FROM moz_bookmarks b JOIN moz_bookmarks t ON t.id = b.parent"
+                " JOIN moz_places p ON p.id = b.fk WHERE t.parent = 4 AND p.url = ?",
+                (url,),
+            )
+        }
+
+    def tag_folders(self) -> set[str]:
+        return {r[0] for r in self.conn.execute("SELECT title FROM moz_bookmarks WHERE parent = 4")}
+
+    def keywords_of(self, url: str) -> set[str]:
+        return {
+            r[0]
+            for r in self.conn.execute(
+                "SELECT k.keyword FROM moz_keywords k JOIN moz_places p ON p.id = k.place_id"
+                " WHERE p.url = ?",
+                (url,),
+            )
+        }
+
+    def tombstones(self) -> set[str]:
+        return {r[0] for r in self.conn.execute("SELECT guid FROM moz_bookmarks_deleted")}
+
+
+@pytest.fixture
+def places_path(tmp_path: Path) -> Path:
+    path = tmp_path / "places.sqlite"
+    conn = sqlite3.connect(path)
+    conn.executescript(SCHEMA.read_text())
+    conn.executemany(
+        "INSERT INTO moz_bookmarks (id, type, parent, position, title, guid, syncStatus,"
+        " syncChangeCounter, dateAdded, lastModified) VALUES (?, 2, ?, ?, ?, ?, 2, 0, 1, 1)",
+        ROOTS,
+    )
+    conn.commit()
+    conn.close()
+    return path
+
+
+@pytest.fixture
+def db(places_path: Path) -> PlacesDB:
+    conn = sqlite3.connect(places_path)
+    conn.row_factory = sqlite3.Row
+    yield PlacesDB(conn)
+    conn.close()

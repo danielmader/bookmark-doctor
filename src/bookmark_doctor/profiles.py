@@ -1,0 +1,124 @@
+"""Find Firefox profiles (native and Flatpak) and tell whether Firefox holds one."""
+
+import configparser
+import fcntl
+import os
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+
+HOME = Path.home()
+PROFILE_ROOTS: dict[str, tuple[Path, ...]] = {
+    "native": (HOME / ".mozilla/firefox", HOME / ".config/mozilla/firefox"),
+    "flatpak": (
+        HOME / ".var/app/org.mozilla.firefox/.mozilla/firefox",
+        HOME / ".var/app/org.mozilla.firefox/config/mozilla/firefox",
+    ),
+}
+
+
+@dataclass
+class Profile:
+    name: str
+    path: Path
+    is_default: bool = False
+    installs: list[str] = field(default_factory=list)
+
+    @property
+    def places(self) -> Path:
+        return self.path / "places.sqlite"
+
+    @property
+    def key(self) -> str:
+        """Stable id for the profile, shared by every path that reaches it."""
+        st = self.places.stat()
+        return f"{st.st_dev}-{st.st_ino}"
+
+    def label(self) -> str:
+        default = ", Standard" if self.is_default else ""
+        return f"{self.name} ({' + '.join(self.installs)}{default}) – {self.path}"
+
+
+def _read_ini(root: Path) -> list[tuple[str, Path, bool]]:
+    ini = configparser.ConfigParser(interpolation=None)
+    ini.read(root / "profiles.ini", encoding="utf-8")
+    found = []
+    for section in ini.sections():
+        if not section.startswith("Profile") or "Path" not in ini[section]:
+            continue
+        sec = ini[section]
+        relative = sec.get("IsRelative", "1") == "1"
+        path = root / sec["Path"] if relative else Path(sec["Path"])
+        is_default = sec.get("Default") == "1"
+        found.append((sec.get("Name", sec["Path"]), path, is_default))
+    return found
+
+
+def discover_profiles(roots: dict[str, tuple[Path, ...]] = PROFILE_ROOTS) -> list[Profile]:
+    """All profiles with a places.sqlite; one entry per database file."""
+    by_key: dict[str, Profile] = {}
+    for install, dirs in roots.items():
+        for root in dirs:
+            for name, path, is_default in _read_ini(root):
+                profile = Profile(name, path.resolve(), is_default)
+                if not profile.places.exists():
+                    continue
+                existing = by_key.setdefault(profile.key, profile)
+                existing.is_default |= is_default
+                if install not in existing.installs:
+                    existing.installs.append(install)
+    return sorted(by_key.values(), key=lambda p: (not p.is_default, -p.places.stat().st_mtime))
+
+
+def find_profile(name_or_path: str | None) -> Profile:
+    profiles = discover_profiles()
+    if not profiles:
+        raise LookupError("Kein Firefox-Profil mit places.sqlite gefunden.")
+    if name_or_path is None:
+        return profiles[0]
+    for p in profiles:
+        if name_or_path in (p.name, str(p.path), p.path.name):
+            return p
+    path = Path(name_or_path).expanduser()
+    if (path / "places.sqlite").exists():
+        return Profile(path.name, path.resolve(), installs=["Pfad"])
+    raise LookupError(f"Profil {name_or_path!r} nicht gefunden.")
+
+
+def _parentlock(profile: Profile) -> Path:
+    return profile.path / ".parentlock"
+
+
+def firefox_running(profile: Profile) -> bool:
+    """True while a Firefox (any install, any PID namespace) holds the profile lock."""
+    lock = _parentlock(profile)
+    if not lock.exists():
+        return False
+    fd = os.open(lock, os.O_RDWR)
+    try:
+        fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    else:
+        fcntl.lockf(fd, fcntl.LOCK_UN)
+        return False
+    finally:
+        os.close(fd)
+
+
+@contextmanager
+def hold_profile_lock(profile: Profile) -> Iterator[None]:
+    """Take Firefox's own profile lock, so Firefox cannot start while we write."""
+    fd = os.open(_parentlock(profile), os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        try:
+            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise RuntimeError("Firefox läuft noch mit diesem Profil. Bitte Firefox schließen.") from None
+        try:
+            yield
+        finally:
+            fcntl.lockf(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
