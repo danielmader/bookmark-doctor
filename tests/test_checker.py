@@ -1,5 +1,6 @@
 import asyncio
 import socket
+import time
 
 import httpx
 import pytest
@@ -7,17 +8,37 @@ import pytest
 from bookmark_doctor.checker import Checker, Status
 
 
+def make_checker(handler, resolve=None, **kwargs) -> Checker:
+    async def fake_resolve(host: str) -> list[str]:
+        if resolve:
+            return resolve(host)
+        return ["93.184.215.14"]
+
+    kwargs.setdefault("new_hosts_per_second", 1000)
+    return Checker(
+        transport=httpx.MockTransport(handler), resolve=fake_resolve, retry_timeout=1,
+        dns_backoff=0.01, **kwargs,
+    )
+
+
 def run(handler, url: str, resolve=None) -> "object":
     async def go():
-        async def fake_resolve(host: str) -> list[str]:
-            if resolve:
-                return resolve(host)
-            return ["93.184.215.14"]
-
-        async with Checker(transport=httpx.MockTransport(handler), resolve=fake_resolve, retry_timeout=1) as c:
+        async with make_checker(handler, resolve) as c:
             return await c.check(url)
 
     return asyncio.run(go())
+
+
+def dns_failure(code: int):
+    """Handler that fails like httpx does when getaddrinfo fails."""
+
+    def handler(req):
+        try:
+            raise socket.gaierror(code, "dns")
+        except socket.gaierror as exc:
+            raise httpx.ConnectError("dns", request=req) from exc
+
+    return handler
 
 
 def html(body: str, status: int = 200, headers: dict | None = None) -> httpx.Response:
@@ -36,19 +57,43 @@ def test_not_found_is_dead(code: int) -> None:
 
 
 def test_unknown_domain_is_dead() -> None:
-    def resolve(host):
-        raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
-
-    r = run(lambda req: html("x"), "https://gibts-nicht.example/", resolve)
+    r = run(dns_failure(socket.EAI_NONAME), "https://gibts-nicht.example/")
     assert r.status is Status.DEAD
     assert "Domain" in r.detail
 
 
-def test_temporary_dns_failure_is_error_not_dead() -> None:
-    def resolve(host):
-        raise socket.gaierror(socket.EAI_AGAIN, "Temporary failure")
+def test_unknown_single_label_host_is_local() -> None:
+    assert run(dns_failure(socket.EAI_NONAME), "https://mynas:5000/").status is Status.LOCAL
 
-    assert run(lambda req: html("x"), "https://example.com/", resolve).status is Status.ERROR
+
+def test_temporary_dns_failure_is_error_not_dead() -> None:
+    assert run(dns_failure(socket.EAI_AGAIN), "https://example.com/").status is Status.ERROR
+
+
+def test_temporary_dns_failure_pauses_and_retries() -> None:
+    calls = []
+
+    def handler(req):
+        calls.append(req.url.host)
+        if len(calls) == 1:
+            return dns_failure(socket.EAI_AGAIN)(req)
+        return html("ok")
+
+    assert run(handler, "https://example.com/").status is Status.OK
+    assert len(calls) == 2
+
+
+def test_new_hosts_are_paced_but_known_hosts_are_not() -> None:
+    async def go(urls):
+        async with make_checker(lambda req: html("ok"), new_hosts_per_second=20) as c:
+            start = time.monotonic()
+            await c.check_many(urls)
+            return time.monotonic() - start
+
+    five_hosts = asyncio.run(go([f"https://h{i}.example/" for i in range(5)]))
+    one_host = asyncio.run(go([f"https://h.example/{i}" for i in range(5)]))
+    assert five_hosts >= 0.19
+    assert one_host < 0.1
 
 
 def test_cloudflare_challenge_is_bot_protection() -> None:

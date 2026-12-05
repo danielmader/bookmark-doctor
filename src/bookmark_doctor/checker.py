@@ -89,12 +89,6 @@ class Fetched:
     body: str
 
 
-class _LookupFailed(Exception):
-    def __init__(self, gone: bool, message: str) -> None:
-        super().__init__(message)
-        self.gone = gone
-
-
 def _is_local(host: str, addresses: Iterable[str] = ()) -> bool:
     if "." not in host or host.endswith(_LOCAL_SUFFIXES):
         return True
@@ -157,10 +151,52 @@ async def _system_resolve(host: str) -> list[str]:
     return [info[4][0] for info in infos]
 
 
+class _Pacer:
+    """Lets new hosts start at most `rate` per second.
+
+    Every new host costs DNS queries (A and AAAA). Resolvers such as Pi-hole
+    refuse a client that sends more than 1000 queries a minute, which cuts DNS
+    for the whole machine, so a run must stay well below that.
+    """
+
+    def __init__(self, rate: float) -> None:
+        self._interval = 1 / rate
+        self._next = 0.0
+        self._lock = asyncio.Lock()
+        self._seen: set[str] = set()
+
+    async def admit(self, host: str) -> None:
+        if host in self._seen:
+            return
+        self._seen.add(host)
+        async with self._lock:
+            now = time.monotonic()
+            wait = max(0.0, self._next - now)
+            self._next = max(now, self._next) + self._interval
+        if wait:
+            await asyncio.sleep(wait)
+
+
+def _gaierror(exc: BaseException) -> socket.gaierror | None:
+    """The getaddrinfo failure behind an httpx.ConnectError, if any."""
+    seen = exc
+    while seen is not None:
+        if isinstance(seen, socket.gaierror):
+            return seen
+        seen = seen.__cause__ or seen.__context__
+    return None
+
+
+_DNS_GONE = {socket.EAI_NONAME, getattr(socket, "EAI_NODATA", socket.EAI_NONAME)}
+
+Outcome = tuple[Status, str, int | None, str | None, str | None]
+
+
 class Checker:
     def __init__(
         self, *, timeout: float = 15, retry_timeout: float = 40, concurrency: int = 16,
-        per_host: int = 2, transport: httpx.AsyncBaseTransport | None = None,
+        per_host: int = 2, new_hosts_per_second: float = 3, dns_backoff: float = 70,
+        dns_retries: int = 2, transport: httpx.AsyncBaseTransport | None = None,
         resolve: Resolver = _system_resolve,
     ) -> None:
         self.timeout, self.retry_timeout = timeout, retry_timeout
@@ -168,6 +204,10 @@ class Checker:
         self._global = asyncio.Semaphore(concurrency)
         self._per_host_limit = per_host
         self._hosts: dict[str, asyncio.Semaphore] = {}
+        self._pacer = _Pacer(new_hosts_per_second)
+        self._dns_backoff, self._dns_retries = dns_backoff, dns_retries
+        self._dns_ok = asyncio.Event()
+        self._dns_ok.set()
         self._client = httpx.AsyncClient(
             http2=transport is None, follow_redirects=True, max_redirects=10,
             headers=BROWSER_HEADERS, transport=transport,
@@ -198,39 +238,64 @@ class Checker:
     async def check(self, url: str) -> CheckResult:
         started = time.time()
         host = urlsplit(url).hostname or ""
+        if urlsplit(url).scheme not in ("http", "https") or not host:
+            return CheckResult(url, Status.SKIPPED, "kein http(s)-Link", checked_at=started)
+        await self._pacer.admit(host)
         async with self._global, self._hosts.setdefault(host, asyncio.Semaphore(self._per_host_limit)):
-            status, detail, code, final, suggestion = await self._check(url, host)
+            for attempt in range(self._dns_retries + 1):
+                await self._dns_ok.wait()
+                outcome = await self._check(url, host)
+                if outcome is not None:
+                    break
+                self._pause_dns()
+            else:
+                outcome = (Status.ERROR, "DNS gestört (vorübergehend)", None, None, None)
+        status, detail, code, final, suggestion = outcome
         return CheckResult(url, status, detail, code, final, suggestion, started, time.time() - started)
 
-    async def _check(self, url: str, host: str) -> tuple[Status, str, int | None, str | None, str | None]:
-        if urlsplit(url).scheme not in ("http", "https") or not host:
-            return Status.SKIPPED, "kein http(s)-Link", None, None, None
-        try:
-            addresses = await self._lookup(host)
-        except _LookupFailed as exc:
-            if exc.gone and not _is_local(host):
-                return Status.DEAD, f"Domain existiert nicht ({exc})", None, None, None
-            status = Status.LOCAL if _is_local(host) else Status.ERROR
-            return status, f"DNS: {exc}", None, None, None
-        local = _is_local(host, addresses)
+    def _pause_dns(self) -> None:
+        """The resolver said "try later": every task waits, instead of hammering it."""
+        if not self._dns_ok.is_set():
+            return
+        self._dns_ok.clear()
+        asyncio.get_running_loop().call_later(self._dns_backoff, self._dns_ok.set)
+
+    async def _check(self, url: str, host: str) -> Outcome | None:
+        """One attempt; None means a temporary DNS failure worth retrying."""
         try:
             fetched = await self._fetch_with_retry(url)
         except httpx.TimeoutException:
-            status = Status.LOCAL if local else Status.TIMEOUT
+            status = Status.LOCAL if await self._local(host) else Status.TIMEOUT
             return status, f"keine Antwort in {self.retry_timeout:.0f} s", None, None, None
         except (httpx.ConnectError, httpx.RemoteProtocolError) as exc:
+            dns = _gaierror(exc)
+            if dns is not None:
+                if dns.errno not in _DNS_GONE:
+                    return None
+                if _is_local(host):
+                    return Status.LOCAL, f"Name nicht auflösbar: {host}", None, None, None
+                return Status.DEAD, f"Domain existiert nicht ({host})", None, None, None
             if url.startswith("https://"):
                 fallback = await self._http_fallback(url)
                 if fallback:
                     return fallback
-            status = Status.LOCAL if local else Status.ERROR
+            status = Status.LOCAL if await self._local(host) else Status.ERROR
             return status, f"Verbindung fehlgeschlagen: {exc}", None, None, None
         except httpx.HTTPError as exc:
             return Status.ERROR, f"{type(exc).__name__}: {exc}", None, None, None
         status, detail, suggestion = classify(url, fetched)
         return status, detail, fetched.status_code, fetched.final_url, suggestion
 
-    async def _http_fallback(self, url: str) -> tuple[Status, str, int, str, str] | None:
+    async def _local(self, host: str) -> bool:
+        """Only asked after a failure, to keep DNS traffic low."""
+        if _is_local(host):
+            return True
+        try:
+            return _is_local(host, await self._resolve(host))
+        except OSError:
+            return False
+
+    async def _http_fallback(self, url: str) -> Outcome | None:
         plain = urlunsplit(urlsplit(url)._replace(scheme="http"))
         try:
             fetched = await self._fetch(plain, self.timeout)
@@ -240,13 +305,6 @@ class Checker:
         if status is not Status.OK:
             return None
         return Status.HTTP_ONLY, "https geht nicht, http schon", fetched.status_code, fetched.final_url, plain
-
-    async def _lookup(self, host: str) -> list[str]:
-        try:
-            return await self._resolve(host)
-        except socket.gaierror as exc:
-            gone_codes = {socket.EAI_NONAME, getattr(socket, "EAI_NODATA", socket.EAI_NONAME)}
-            raise _LookupFailed(exc.errno in gone_codes, exc.strerror or str(exc)) from None
 
     async def _fetch_with_retry(self, url: str) -> Fetched:
         try:
