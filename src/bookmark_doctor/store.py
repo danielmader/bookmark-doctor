@@ -1,0 +1,131 @@
+"""The tool's own state per profile: check history, ignored links, queued changes."""
+
+import json
+import os
+import sqlite3
+from collections.abc import Iterable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+from bookmark_doctor.checker import GONE, CheckResult, Status
+from bookmark_doctor.profiles import Profile
+
+CONFIRM_AFTER = 20 * 3600  # a dead link must stay dead this long across checks
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS checks (
+  url TEXT NOT NULL, checked_at REAL NOT NULL, status TEXT NOT NULL, detail TEXT,
+  http_status INTEGER, final_url TEXT, suggestion TEXT, elapsed REAL);
+CREATE INDEX IF NOT EXISTS checks_url ON checks (url, checked_at);
+CREATE TABLE IF NOT EXISTS ignored (url TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS pending (
+  guid TEXT PRIMARY KEY, action TEXT NOT NULL, title TEXT, url TEXT, tags TEXT);
+"""
+
+
+def data_dir() -> Path:
+    base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+    return base / "bookmark-doctor"
+
+
+@dataclass(frozen=True)
+class Change:
+    guid: str
+    action: Literal["update", "delete"]
+    title: str | None = None
+    url: str | None = None
+    tags: tuple[str, ...] | None = None
+
+
+@dataclass(frozen=True)
+class Verdict:
+    result: CheckResult  # the latest check
+    streak: int  # how many latest checks in a row had this status
+    since: float  # when that streak began
+
+    @property
+    def confirmed(self) -> bool:
+        """A dead link seen dead at least twice, a day apart."""
+        return (
+            self.result.status in GONE and self.streak >= 2
+            and self.result.checked_at - self.since >= CONFIRM_AFTER
+        )
+
+
+class Store:
+    def __init__(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = path
+        self.conn = sqlite3.connect(path)
+        self.conn.executescript(_SCHEMA)
+
+    @classmethod
+    def for_profile(cls, profile: Profile) -> "Store":
+        return cls(cls.profile_dir(profile) / "state.sqlite")
+
+    @staticmethod
+    def profile_dir(profile: Profile) -> Path:
+        return data_dir() / f"{profile.name}-{profile.key}"
+
+    def record(self, results: Iterable[CheckResult]) -> None:
+        with self.conn:
+            self.conn.executemany(
+                "INSERT INTO checks VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (r.url, r.checked_at, r.status.value, r.detail, r.http_status,
+                     r.final_url, r.suggestion, r.elapsed)
+                    for r in results
+                ],
+            )
+
+    def verdicts(self) -> dict[str, Verdict]:
+        out: dict[str, Verdict] = {}
+        streak_ended: set[str] = set()
+        rows = self.conn.execute(
+            "SELECT url, checked_at, status, detail, http_status, final_url, suggestion, elapsed"
+            " FROM checks ORDER BY url, checked_at DESC"
+        )
+        for url, at, status, detail, code, final, suggestion, elapsed in rows:
+            current = out.get(url)
+            if current is None:
+                latest = CheckResult(url, Status(status), detail or "", code, final, suggestion, at, elapsed or 0)
+                out[url] = Verdict(latest, 1, at)
+            elif url in streak_ended:
+                continue
+            elif status == current.result.status.value:
+                out[url] = Verdict(current.result, current.streak + 1, at)
+            else:
+                streak_ended.add(url)
+        return out
+
+    def history(self, url: str, limit: int = 8) -> list[tuple[float, str, str]]:
+        return self.conn.execute(
+            "SELECT checked_at, status, detail FROM checks WHERE url = ? ORDER BY checked_at DESC LIMIT ?",
+            (url, limit),
+        ).fetchall()
+
+    def set_ignored(self, urls: Iterable[str], ignored: bool) -> None:
+        sql = "INSERT OR IGNORE INTO ignored VALUES (?)" if ignored else "DELETE FROM ignored WHERE url = ?"
+        with self.conn:
+            self.conn.executemany(sql, [(u,) for u in urls])
+
+    def ignored(self) -> set[str]:
+        return {r[0] for r in self.conn.execute("SELECT url FROM ignored")}
+
+    def queue(self, change: Change) -> None:
+        tags = json.dumps(list(change.tags)) if change.tags is not None else None
+        with self.conn:
+            self.conn.execute(
+                "INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?, ?)",
+                (change.guid, change.action, change.title, change.url, tags),
+            )
+
+    def unqueue(self, guids: Iterable[str]) -> None:
+        with self.conn:
+            self.conn.executemany("DELETE FROM pending WHERE guid = ?", [(g,) for g in guids])
+
+    def pending(self) -> dict[str, Change]:
+        return {
+            guid: Change(guid, action, title, url, tuple(json.loads(tags)) if tags is not None else None)
+            for guid, action, title, url, tags in self.conn.execute("SELECT * FROM pending")
+        }
