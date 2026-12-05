@@ -72,8 +72,10 @@ def test_tag_lookup_ignores_case(db) -> None:
     db.bookmark("https://a.example/", tags=("Linux",))
     guid = db.bookmark(OLD)
     write(db, **{guid: {"tags": ("linux",)}})
-    assert db.tag_folders() == {"Linux"}
-    assert db.tags_of(OLD) == {"Linux"}
+    # One folder, matched case-insensitively; tagURI renames it to the typed spelling.
+    assert db.tag_folders() == {"linux"}
+    assert db.tags_of(OLD) == {"linux"}
+    assert db.tags_of("https://a.example/") == {"linux"}
 
 
 def test_title_change(db) -> None:
@@ -142,3 +144,83 @@ def test_writer_refuses_unverified_schema(db) -> None:
     db.conn.execute("PRAGMA user_version = 89")
     with pytest.raises(RuntimeError, match="firefox_oracle"):
         PlacesWriter(db.conn)
+
+
+# Cases from an independent review against Firefox's source (2026-12-05).
+
+
+def test_delete_removes_tag_entries_of_case_variant_folders(db) -> None:
+    guid = db.bookmark(OLD, tags=("Linux",))
+    other = db.item(4, 2, title="linux")
+    db.item(other, 1, OLD)
+    db.conn.commit()
+    write(db, **{guid: None})
+    left = db.conn.execute(
+        "SELECT count(*) FROM moz_bookmarks b JOIN moz_places p ON p.id = b.fk WHERE p.url = ?", (OLD,)
+    ).fetchone()[0]
+    assert left == 0
+    assert db.tag_folders() == set()
+
+
+def test_delete_with_untitled_tag_folder(db) -> None:
+    guid = db.bookmark(OLD, tags=("a",))
+    db.conn.execute("UPDATE moz_bookmarks SET title = NULL WHERE parent = 4")
+    db.conn.commit()
+    write(db, **{guid: None})
+    assert db.tags_of(OLD) == set()
+
+
+def test_tag_case_change_renames_tag_folder(db) -> None:
+    other = db.bookmark("https://other.example/", tags=("linux",))
+    guid = db.bookmark(OLD, tags=("linux",))
+    write(db, **{guid: {"tags": ("Linux",)}})
+    assert db.tag_folders() == {"Linux"}
+    # TaggingService renames the folder; all bookmarks tagged with it change for Sync.
+    assert db.row(other)["syncChangeCounter"] >= 1
+
+
+def test_url_change_keeps_tag_folder(db) -> None:
+    guid = db.bookmark(OLD, tags=("work",))
+    before = db.conn.execute("SELECT guid FROM moz_bookmarks WHERE parent = 4").fetchone()[0]
+    write(db, **{guid: {"url": NEW}})
+    after = db.conn.execute("SELECT guid FROM moz_bookmarks WHERE parent = 4").fetchone()[0]
+    assert before == after
+
+
+def test_overlong_tag_is_rejected_before_any_write(db) -> None:
+    guid = db.bookmark(OLD)
+    writer = PlacesWriter(db.conn)
+    with pytest.raises(ValueError):
+        writer.update_bookmark(guid, title="neu", tags=("x" * 101,))
+    writer.commit()
+    assert db.row(guid)["title"] == "t"
+
+
+def test_long_title_is_truncated_like_firefox(db) -> None:
+    guid = db.bookmark(OLD)
+    write(db, **{guid: {"title": "y" * 5000}})
+    assert len(db.row(guid)["title"]) == 4096
+
+
+def test_same_title_changes_nothing(db) -> None:
+    guid = db.bookmark(OLD, "t")
+    write(db, **{guid: {"title": "t"}})
+    assert db.row(guid)["syncChangeCounter"] == 0
+    assert db.row(guid)["lastModified"] == 1
+
+
+def test_tags_only_change_leaves_bookmark_lastmodified(db) -> None:
+    guid = db.bookmark(OLD)
+    write(db, **{guid: {"tags": ("a",)}})
+    assert db.row(guid)["lastModified"] == 1
+    assert db.row(guid)["syncChangeCounter"] >= 1  # the tag still reaches Sync
+
+
+def test_origin_flagged_for_recalc_when_tag_entry_sets_frecency(db) -> None:
+    db.bookmark("https://new.example.org/other")
+    guid = db.bookmark(OLD, tags=("t",))
+    db.conn.execute("UPDATE moz_origins SET recalc_frecency = 0, recalc_alt_frecency = 0")
+    db.conn.commit()
+    write(db, **{guid: {"url": NEW}})
+    flag = db.conn.execute("SELECT recalc_frecency FROM moz_origins WHERE host = 'new.example.org'")
+    assert flag.fetchone()[0] == 1

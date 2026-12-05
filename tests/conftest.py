@@ -15,7 +15,7 @@ ROOTS = [
     (5, 1, 3, "unfiled", "unfiled_____"),
     (6, 1, 4, "mobile", "mobile______"),
 ]
-SYNCED = 2  # SYNC_STATUS.NORMAL
+NEW, SYNCED = 1, 2  # SYNC_STATUS.NEW, SYNC_STATUS.NORMAL
 
 
 @dataclass
@@ -52,11 +52,16 @@ class PlacesDB:
             "INSERT INTO moz_bookmarks (type, fk, parent, position, title, dateAdded,"
             " lastModified, guid, syncStatus, syncChangeCounter)"
             " VALUES (?, ?, ?, ?, ?, 1, 1, ?, ?, 0)",
-            (type_, fk, parent, pos, title, placesfn.make_guid(), SYNCED),
+            (type_, fk, parent, pos, title, placesfn.make_guid(), self._sync_status(parent)),
         )
         if fk:
             self.conn.execute("UPDATE moz_places SET foreign_count = foreign_count + 1 WHERE id = ?", (fk,))
         return cur.lastrowid
+
+    def _sync_status(self, parent: int) -> int:
+        """Firefox marks only items below menu/toolbar/unfiled/mobile as synced."""
+        grandparent = self.conn.execute("SELECT parent FROM moz_bookmarks WHERE id = ?", (parent,)).fetchone()
+        return NEW if 4 in (parent, grandparent[0] if grandparent else None) else SYNCED
 
     def folder(self, title: str, parent: int = 2) -> int:
         return self.item(parent, 2, title=title)

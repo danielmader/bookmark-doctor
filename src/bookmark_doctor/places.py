@@ -26,6 +26,8 @@ from bookmark_doctor.profiles import Profile, hold_profile_lock
 # Places schema (PRAGMA user_version) that scripts/firefox_oracle.py has passed on.
 VERIFIED_SCHEMA = 88
 TYPE_BOOKMARK, TYPE_FOLDER, TYPE_SEPARATOR = 1, 2, 3
+MAX_TAG_LENGTH = 100  # Bookmarks.sys.mjs
+DB_TITLE_LENGTH_MAX = 4096  # PlacesUtils.sys.mjs
 SYNC_NEW, SYNC_NORMAL = 1, 2
 ROOT_NAMES = {
     "menu________": "Menü",
@@ -132,6 +134,11 @@ _TRIGGERS = [
         WHERE prefix = get_prefix(NEW.url) AND host = get_host_and_port(NEW.url))
       WHERE id = NEW.id;
     END""",
+    """CREATE TEMP TRIGGER moz_places_afterupdate_frecency_trigger
+    AFTER UPDATE OF frecency ON moz_places FOR EACH ROW BEGIN
+      UPDATE moz_places SET recalc_frecency = 0 WHERE id = NEW.id;
+      UPDATE moz_origins SET recalc_frecency = 1, recalc_alt_frecency = 1 WHERE id = NEW.origin_id;
+    END""",
     f"""CREATE TEMP TRIGGER moz_bookmarks_foreign_count_afterdelete_trigger
     AFTER DELETE ON moz_bookmarks FOR EACH ROW BEGIN
       UPDATE moz_places SET foreign_count = foreign_count - 1,
@@ -226,30 +233,39 @@ class PlacesWriter:
     ) -> None:
         item = self._bookmark(guid)
         self._places.add(item.fk)
+        # Validate everything before the first write.
         old_url = item.url
         new_url = placesfn.normalize_url(url) if url is not None else old_url
-        sets = ["lastModified = :now"]
+        wanted_tags = _clean_tags(tags) if tags is not None else None
+        if title is not None:
+            title = title[:DB_TITLE_LENGTH_MAX]
+            current = self._one("SELECT IFNULL(title, '') FROM moz_bookmarks WHERE id = ?", (item.id,))
+            if title == current:
+                title = None  # Bookmarks.update drops unchanged properties
+        sets = []
         if title is not None:
             sets.append("title = NULLIF(:title, '')")
         if new_url != old_url:
             self._maybe_insert_place(new_url)
             sets.append("fk = (SELECT id FROM moz_places WHERE url_hash = hash(:url) AND url = :url)")
-        if len(sets) > 1:
-            sets.append("syncChangeCounter = syncChangeCounter + 1")
         original_tags = self._tags_for(old_url)
-        self.conn.execute(
-            f"UPDATE moz_bookmarks SET {', '.join(sets)} WHERE id = :id",
-            {"now": self.now, "title": title, "url": new_url, "id": item.id},
-        )
+        if sets:
+            sets += ["lastModified = :now", "syncChangeCounter = syncChangeCounter + 1"]
+            self.conn.execute(
+                f"UPDATE moz_bookmarks SET {', '.join(sets)} WHERE id = :id",
+                {"now": self.now, "title": title, "url": new_url, "id": item.id},
+            )
         if new_url != old_url:
             self._places.add(self._place_id(new_url))
             self._reassign_keywords(item.fk, self._place_id(new_url))
             if original_tags:
+                # EditUrl untags first, but Firefox drops empty tag folders later
+                # (dispatched), so the folders survive; tagging first keeps them too.
+                self._tag(new_url, original_tags)
                 if not self._is_bookmarked(item.fk):
                     self._untag(old_url, original_tags)
-                self._tag(new_url, original_tags)
-        if tags is not None:
-            self._set_tags(new_url, tags)
+        if wanted_tags is not None:
+            self._set_tags(new_url, wanted_tags)
 
     def delete_bookmark(self, guid: str) -> None:
         self._remove(self._bookmark(guid))
@@ -437,8 +453,14 @@ class PlacesWriter:
         if item.grandparent == self.tags_root:
             if not self.conn.execute("SELECT 1 FROM moz_bookmarks WHERE parent = ?", (item.parent,)).fetchone():
                 self._remove(self._item("id", item.parent))
-        elif item.url is not None and not self._is_bookmarked(item.fk):
-            self._untag(item.url, self._tags_for(item.url))
+        elif item.fk is not None and not self._is_bookmarked(item.fk):
+            # _getTaggedItemIdsIfUnbookmarkedURI: every tag entry of the page, by id.
+            for (entry_id,) in self.conn.execute(
+                """SELECT b.id FROM moz_bookmarks b JOIN moz_bookmarks t ON t.id = b.parent
+                   WHERE b.fk = ? AND t.parent = ?""",
+                (item.fk, self.tags_root),
+            ).fetchall():
+                self._remove(self._item("id", entry_id))
 
     def _reassign_keywords(self, old_place: int | None, new_place: int) -> None:
         # PlacesUtils.keywords.reassign
@@ -461,7 +483,7 @@ class PlacesWriter:
         if url is None:
             return []
         return [
-            r[0]
+            r[0] or ""
             for r in self.conn.execute(
                 """SELECT t.title FROM moz_bookmarks b JOIN moz_bookmarks t ON t.id = b.parent
                    WHERE t.parent = ?1 AND b.fk = (SELECT id FROM moz_places WHERE url_hash = hash(?2) AND url = ?2)""",
@@ -470,10 +492,15 @@ class PlacesWriter:
         ]
 
     def _tag(self, url: str, names: list[str]) -> None:
-        # TaggingService.tagURI; an existing tag keeps its spelling.
+        # TaggingService.tagURI, including its rename to the spelling just typed.
         for name in names:
             folder = self._tag_folders().get(name.lower())
-            folder_id = folder[0] if folder else self._insert(self.tags_root, TYPE_FOLDER, title=name)
+            if folder is None:
+                folder_id = self._insert(self.tags_root, TYPE_FOLDER, title=name)
+            else:
+                folder_id = folder[0]
+                if folder[1] != name:
+                    self._rename_tag(folder_id, name)
             entry = self.conn.execute(
                 """SELECT 1 FROM moz_bookmarks WHERE parent = ?1
                    AND fk = (SELECT id FROM moz_places WHERE url_hash = hash(?2) AND url = ?2)""",
@@ -481,6 +508,20 @@ class PlacesWriter:
             ).fetchone()
             if entry is None:
                 self._insert(folder_id, TYPE_BOOKMARK, url)
+
+    def _rename_tag(self, folder_id: int, name: str) -> None:
+        # Bookmarks.sys.mjs updateBookmark on a tag folder (isChangingTagFolder).
+        # Firefox bumps bookmarks of one tagged page only (scalar subquery); all is safer.
+        self.conn.execute(
+            """UPDATE moz_bookmarks SET title = ?, lastModified = ?,
+                 syncChangeCounter = syncChangeCounter + 1 WHERE id = ?""",
+            (name, self.now, folder_id),
+        )
+        self.conn.execute(
+            """UPDATE moz_bookmarks SET syncChangeCounter = syncChangeCounter + 1
+               WHERE type = ? AND fk IN (SELECT fk FROM moz_bookmarks WHERE parent = ?)""",
+            (TYPE_BOOKMARK, folder_id),
+        )
 
     def _untag(self, url: str, names: list[str]) -> None:
         # TaggingService.untagURI
@@ -495,16 +536,23 @@ class PlacesWriter:
             ).fetchall():
                 self._remove(self._item("id", entry_id))
 
-    def _set_tags(self, url: str, wanted: tuple[str, ...] | list[str]) -> None:
-        desired: dict[str, str] = {}
-        for tag in wanted:
-            tag = tag.strip()
-            if tag:
-                desired.setdefault(tag.lower(), tag)
+    def _set_tags(self, url: str, desired: dict[str, str]) -> None:
         current = self._tags_for(url)
         self._untag(url, [t for t in current if t.lower() not in desired])
-        have = {t.lower() for t in current}
-        self._tag(url, [t for key, t in desired.items() if key not in have])
+        have = set(current)
+        self._tag(url, [t for t in desired.values() if t not in have])
+
+
+def _clean_tags(tags: tuple[str, ...] | list[str]) -> dict[str, str]:
+    """Tags keyed by lower case, as TaggingService matches them; ValueError if too long."""
+    desired: dict[str, str] = {}
+    for tag in tags:
+        tag = tag.strip()
+        if len(tag) > MAX_TAG_LENGTH:
+            raise ValueError(f"Tag länger als {MAX_TAG_LENGTH} Zeichen: {tag[:30]}…")
+        if tag:
+            desired.setdefault(tag.lower(), tag)
+    return desired
 
 
 # --- profile-level entry point ----------------------------------------------
