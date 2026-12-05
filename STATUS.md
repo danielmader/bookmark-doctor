@@ -8,7 +8,12 @@ Stand 2026-12-05.
 - Link-Prüfung mit Kategorien, Verlauf und Bestätigung toter Links über zwei Läufe.
 - DNS-Drosselung: Ein ungedrosselter erster Lauf hat am 2026-12-05 das Ratenlimit des
   Pi-hole ausgelöst (der Resolver antwortete `REFUSED`, DNS am ganzen Rechner ca. 1 min weg).
-  Seitdem: 3 neue Hosts/s, Pause bei `EAI_AGAIN`.
+  Danach 3 neue Hosts/s: voller Lauf (2395 Links, 12 min) mit nur noch zwei kurzen
+  `REFUSED` im DNS-Wächter (alle 10 s gemessen). Jetzt: 2 Hosts/s, Pause von 70 s und
+  halbes Tempo bei `EAI_AGAIN`; dieser Stand ist noch nicht mit einem vollen Lauf gemessen.
+- Erster voller Lauf (eigenes Profil): 1807 ok, 239 umgezogen, 174 Botschutz, 75 tot,
+  38 Fehler, 23 lokal, 22 „Seite weg?“, 4 geparkt, 4 nur-http, 4 langsam. Zertifikatsfehler
+  wegen fehlender Zwischenzertifikate waren Fehlalarme (6 von 11); seitdem behoben.
 - TUI: prüfen, Kategorien stapelweise im Browser öffnen, bearbeiten (Tags, Wayback,
   Vorschlag), löschen, ignorieren, anwenden.
 - Schreibweg nach Firefox-Quellcode; geprüft mit `scripts/firefox_oracle.py` gegen
@@ -26,6 +31,10 @@ Stand 2026-12-05.
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`
   liefert wie Firefox. Wenn nicht, legt ein URL-Wechsel eine zweite `moz_places`-Zeile für
   dieselbe Seite an (harmlos, aber unschön). Prüfbar mit einem Fall im Orakel-Skript.
+- Intranet-Hosts unter einer öffentlichen Domain (z.B. ein Firmenrechner, der nur im VPN
+  auflösbar ist) erscheinen als „tot“. Abhilfe heute: mit `i` ignorieren.
+- 18 Links eines Netzwerks mit Anmeldepflicht landen auf der Startseite; sie
+  stehen unter „Seite weg?“, nicht unter „tot“.
 - Erkennung von Botschutz und geparkten Domains beruht auf Textmustern; nach den ersten
   echten Läufen nachschärfen.
 - Keine Lizenz festgelegt. `places.py` und `placesfn.py` enthalten aus Firefox übernommenen

@@ -13,6 +13,9 @@ Was es anders macht als Browser-Erweiterungen:
   geparkt. Botschutz (Cloudflare, Captcha, 403/429), langsame Server, Serverfehler und
   Intranet-Adressen bekommen eigene Kategorien. Ein toter Link gilt erst als **bestätigt (✔)**,
   wenn er bei zwei Prüfungen im Abstand von mindestens 20 Stunden tot war.
+- **Zertifikate wie im Browser.** Fehlt dem Server ein Zwischenzertifikat, ergänzt Firefox
+  es selbst; das Tool wertet solche Seiten deshalb normal. Abgelaufene oder falsche
+  Zertifikate landen unter „Serverfehler“, mit dem Hinweis, dass die Seite erreichbar ist.
 - **Weiterleitungen werden zu Vorschlägen.** Umgezogene Seiten und http→https kann man mit
   einer Taste übernehmen. Geht nur noch http, schlägt das Tool die http-Adresse vor.
 - **Lesezeichen ohne Tag** und **doppelte Lesezeichen** sind eigene Kategorien.
@@ -67,9 +70,10 @@ Anderer Browser: `BOOKMARK_DOCTOR_BROWSER="xdg-open"`.
   neuem Schema verweigert es das Schreiben. Dann: `uv run python scripts/firefox_oracle.py
   --profile <name>` ausführen. Das Skript kopiert nur `places.sqlite` in ein Wegwerf-Profil,
   ändert dort Lesezeichen, startet Firefox headless und prüft Firefox' eigenen Export.
-- DNS-Anfragen sind gedrosselt: höchstens 3 neue Hosts pro Sekunde. Antwortet der Resolver
-  mit „später“, pausiert der Lauf 70 Sekunden. Ein DNS-Filter wie Pi-hole sperrt sonst den
-  ganzen Rechner.
+- DNS-Anfragen sind gedrosselt: höchstens 2 neue Hosts pro Sekunde. Antwortet der Resolver
+  mit „später“, pausiert der Lauf 70 Sekunden und halbiert das Tempo. Ein DNS-Filter wie
+  Pi-hole sperrt sonst den ganzen Rechner. Ein voller Lauf über 1600 Hosts dauert
+  deshalb mindestens 13 Minuten (1600 ÷ 2 pro Sekunde).
 
 ## Entwicklung
 

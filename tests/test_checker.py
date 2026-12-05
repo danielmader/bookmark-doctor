@@ -202,3 +202,44 @@ def test_non_http_scheme_is_skipped() -> None:
 def test_soft_404_by_title() -> None:
     r = run(lambda req: html("<title>404 - Seite nicht gefunden</title>"), "https://example.com/x")
     assert r.status is Status.SOFT404
+
+
+def cert_error_once(reason: str):
+    """Fail the first (verified) request like ssl does, then serve the page."""
+    calls = []
+
+    def handler(req):
+        calls.append(req.url)
+        if len(calls) == 1:
+            raise httpx.ConnectError(f"[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: {reason}", request=req)
+        return html("ok")
+
+    return handler
+
+
+def test_incomplete_chain_is_ok_because_firefox_fills_it_in() -> None:
+    r = run(cert_error_once("unable to get local issuer certificate (_ssl.c:1032)"), "https://example.com/")
+    assert r.status is Status.OK
+    assert "Zertifikat" in r.detail
+
+
+def test_real_certificate_problem_is_error_but_reachable() -> None:
+    r = run(cert_error_once("Hostname mismatch"), "https://example.com/")
+    assert r.status is Status.ERROR
+    assert "erreichbar" in r.detail
+
+
+def test_self_signed_local_device_is_fine() -> None:
+    r = run(cert_error_once("self-signed certificate"), "https://mynas:5000/")
+    assert r.status is Status.OK
+
+
+def test_dns_refusal_halves_the_pace() -> None:
+    async def go():
+        async with make_checker(dns_failure(socket.EAI_AGAIN), new_hosts_per_second=10) as c:
+            before = c._pacer.rate
+            await c.check("https://example.com/")
+            return before, c._pacer.rate
+
+    before, after = asyncio.run(go())
+    assert after <= before / 2

@@ -160,6 +160,7 @@ class _Pacer:
     """
 
     def __init__(self, rate: float) -> None:
+        self.rate = rate
         self._interval = 1 / rate
         self._next = 0.0
         self._lock = asyncio.Lock()
@@ -175,6 +176,11 @@ class _Pacer:
             self._next = max(now, self._next) + self._interval
         if wait:
             await asyncio.sleep(wait)
+
+    def slow_down(self) -> None:
+        """Halve the pace after the resolver pushed back (floor: one host per 2 s)."""
+        self.rate = max(self.rate / 2, 0.5)
+        self._interval = 1 / self.rate
 
 
 def _gaierror(exc: BaseException) -> socket.gaierror | None:
@@ -195,7 +201,7 @@ Outcome = tuple[Status, str, int | None, str | None, str | None]
 class Checker:
     def __init__(
         self, *, timeout: float = 15, retry_timeout: float = 40, concurrency: int = 16,
-        per_host: int = 2, new_hosts_per_second: float = 3, dns_backoff: float = 70,
+        per_host: int = 2, new_hosts_per_second: float = 2, dns_backoff: float = 70,
         dns_retries: int = 2, transport: httpx.AsyncBaseTransport | None = None,
         resolve: Resolver = _system_resolve,
     ) -> None:
@@ -208,16 +214,20 @@ class Checker:
         self._dns_backoff, self._dns_retries = dns_backoff, dns_retries
         self._dns_ok = asyncio.Event()
         self._dns_ok.set()
-        self._client = httpx.AsyncClient(
+        client_args = dict(
             http2=transport is None, follow_redirects=True, max_redirects=10,
             headers=BROWSER_HEADERS, transport=transport,
         )
+        self._client = httpx.AsyncClient(**client_args)
+        # Only to see whether a page behind a certificate error exists at all.
+        self._unverified = httpx.AsyncClient(verify=False, **client_args)
 
     async def __aenter__(self) -> "Checker":
         return self
 
     async def __aexit__(self, *exc: object) -> None:
         await self._client.aclose()
+        await self._unverified.aclose()
 
     async def online(self) -> bool:
         """At least one well-known site answers, so failures mean the links, not our network."""
@@ -257,6 +267,7 @@ class Checker:
         """The resolver said "try later": every task waits, instead of hammering it."""
         if not self._dns_ok.is_set():
             return
+        self._pacer.slow_down()
         self._dns_ok.clear()
         asyncio.get_running_loop().call_later(self._dns_backoff, self._dns_ok.set)
 
@@ -275,6 +286,10 @@ class Checker:
                 if _is_local(host):
                     return Status.LOCAL, f"Name nicht auflösbar: {host}", None, None, None
                 return Status.DEAD, f"Domain existiert nicht ({host})", None, None, None
+            if "CERTIFICATE_VERIFY_FAILED" in str(exc):
+                outcome = await self._behind_cert_error(url, host, str(exc))
+                if outcome:
+                    return outcome
             if url.startswith("https://"):
                 fallback = await self._http_fallback(url)
                 if fallback:
@@ -284,6 +299,26 @@ class Checker:
         except httpx.HTTPError as exc:
             return Status.ERROR, f"{type(exc).__name__}: {exc}", None, None, None
         status, detail, suggestion = classify(url, fetched)
+        return status, detail, fetched.status_code, fetched.final_url, suggestion
+
+    async def _behind_cert_error(self, url: str, host: str, error: str) -> Outcome | None:
+        """Judge the page itself; Firefox completes chains the server leaves out."""
+        try:
+            fetched = await self._fetch(url, self.timeout, client=self._unverified)
+        except httpx.HTTPError:
+            return None
+        status, detail, suggestion = classify(url, fetched)
+        reason = error.split("certificate verify failed:")[-1].split("(_ssl")[0].strip()
+        if "unable to get local issuer" in reason:
+            note = "Zertifikatskette unvollständig (Firefox ergänzt sie)"
+        elif _is_local(host):
+            note = f"Zertifikat: {reason} (lokales Gerät)"
+        elif status is Status.OK:
+            return Status.ERROR, f"Zertifikat: {reason} – Seite erreichbar, Browser warnt", \
+                fetched.status_code, fetched.final_url, None
+        else:
+            note = f"Zertifikat: {reason}"
+        detail = f"{detail}; {note}" if detail else note
         return status, detail, fetched.status_code, fetched.final_url, suggestion
 
     async def _local(self, host: str) -> bool:
@@ -312,9 +347,9 @@ class Checker:
         except httpx.TimeoutException:
             return await self._fetch(url, self.retry_timeout)
 
-    async def _fetch(self, url: str, timeout: float) -> Fetched:
+    async def _fetch(self, url: str, timeout: float, client: httpx.AsyncClient | None = None) -> Fetched:
         async def go() -> Fetched:
-            async with self._client.stream("GET", url, timeout=timeout) as resp:
+            async with (client or self._client).stream("GET", url, timeout=timeout) as resp:
                 body = b""
                 if "html" in resp.headers.get("content-type", ""):
                     async for chunk in resp.aiter_bytes():
