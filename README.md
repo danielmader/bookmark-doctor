@@ -1,0 +1,81 @@
+# Bookmark Doctor
+
+Prüft Firefox-Lesezeichen auf kaputte Links und repariert sie, **ohne Tags zu verlieren**.
+Läuft als Textoberfläche (TUI) im Terminal, für Firefox nativ und als Flatpak.
+
+Was es anders macht als Browser-Erweiterungen:
+
+- **Tags bleiben erhalten.** Die Erweiterungs-API von Firefox kennt keine Tags. Ändert eine
+  Erweiterung die URL, sind die Tags weg. Bookmark Doctor schreibt direkt in `places.sqlite`
+  und nimmt Tags und Schlüsselwort auf die neue URL mit, so wie Firefox' eigener
+  Bearbeiten-Dialog.
+- **Wenig Fehlalarme.** „Tot“ heißt nur: Domain existiert nicht, HTTP 404/410 oder Domain
+  geparkt. Botschutz (Cloudflare, Captcha, 403/429), langsame Server, Serverfehler und
+  Intranet-Adressen bekommen eigene Kategorien. Ein toter Link gilt erst als **bestätigt (✔)**,
+  wenn er bei zwei Prüfungen im Abstand von mindestens 20 Stunden tot war.
+- **Weiterleitungen werden zu Vorschlägen.** Umgezogene Seiten und http→https kann man mit
+  einer Taste übernehmen. Geht nur noch http, schlägt das Tool die http-Adresse vor.
+- **Lesezeichen ohne Tag** und **doppelte Lesezeichen** sind eigene Kategorien.
+- **Firefox Sync:** Das Tool führt die Sync-Zähler (`syncChangeCounter`) und die
+  Löschmarken (Tombstones) so nach, wie Firefox' Quellcode es tut. Den Upload über Sync
+  selbst hat noch kein Test beobachtet (siehe `STATUS.md`).
+
+## Starten
+
+```bash
+uv run bookmark-doctor            # TUI, fragt nach dem Profil
+uv run bookmark-doctor -p work    # TUI direkt mit Profil "work"
+uv run bookmark-doctor profiles   # gefundene Profile anzeigen
+uv run bookmark-doctor -p work check   # alle Links prüfen, ohne Oberfläche
+uv run bookmark-doctor -p work apply   # vorgemerkte Änderungen schreiben
+```
+
+Prüfen geht, während Firefox läuft (das Tool liest eine Kopie). **Schreiben geht nur bei
+geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
+
+## Tasten in der TUI
+
+| Taste | Wirkung |
+|---|---|
+| `C` / `c` / `r` | alle Links / die angezeigte Liste / Auswahl prüfen |
+| `o` | Auswahl im Browser öffnen |
+| `b` | die nächsten 10 Links der Liste als Tabs öffnen (nochmal `b`: die nächsten 10) |
+| `Leertaste` / `m` | Zeile markieren / alle markieren |
+| `e` | bearbeiten: Titel, URL, Tags; mit Wayback-Archiv, Vorschlag, Live-Prüfung |
+| `u` | vorgeschlagene URL übernehmen |
+| `d` | zum Löschen vormerken |
+| `i` | Link ignorieren (z.B. Intranet) |
+| `x` | vorgemerkte Änderung verwerfen |
+| `a` | Änderungen in Firefox schreiben |
+| `p` | Profil wechseln |
+| `/` | suchen |
+
+Das Tool öffnet Links im laufenden Firefox (Flatpak oder nativ) mit dem gewählten Profil.
+Anderer Browser: `BOOKMARK_DOCTOR_BROWSER="xdg-open"`.
+
+## Sicherheit
+
+- Vor jedem Schreiben legt das Tool eine Kopie von `places.sqlite` an:
+  `~/.local/share/bookmark-doctor/<profil>-<id>/backups/` (die letzten 20).
+- Während des Schreibens hält das Tool Firefox' eigene Profilsperre. Firefox kann also
+  nicht gleichzeitig starten.
+- Alle Änderungen laufen in einer Transaktion. Vor dem Abschluss prüft das Tool die
+  betroffenen Zeilen (URL-Hash, Origin, Referenzzähler, Positionen, `quick_check`). Geht
+  etwas schief, wird nichts geschrieben.
+- Es schreibt nur in das Datenbank-Schema, das gegen einen echten Firefox geprüft wurde
+  (`VERIFIED_SCHEMA` in `src/bookmark_doctor/places.py`). Nach einem Firefox-Update mit
+  neuem Schema verweigert es das Schreiben. Dann: `uv run python scripts/firefox_oracle.py
+  --profile <name>` ausführen. Das Skript kopiert nur `places.sqlite` in ein Wegwerf-Profil,
+  ändert dort Lesezeichen, startet Firefox headless und prüft Firefox' eigenen Export.
+- DNS-Anfragen sind gedrosselt: höchstens 3 neue Hosts pro Sekunde. Antwortet der Resolver
+  mit „später“, pausiert der Lauf 70 Sekunden. Ein DNS-Filter wie Pi-hole sperrt sonst den
+  ganzen Rechner.
+
+## Entwicklung
+
+```bash
+uv run python -m pytest
+```
+
+Die Schreiblogik bildet Firefox' Quellcode nach. Die Herkunft jeder Funktion steht in den
+Docstrings von `places.py` und `placesfn.py`.
