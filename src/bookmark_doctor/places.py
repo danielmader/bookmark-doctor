@@ -23,6 +23,8 @@ from pathlib import Path
 from bookmark_doctor import placesfn
 from bookmark_doctor.profiles import Profile, hold_profile_lock
 
+# Places schema (PRAGMA user_version) that scripts/firefox_oracle.py has passed on.
+VERIFIED_SCHEMA = 88
 TYPE_BOOKMARK, TYPE_FOLDER, TYPE_SEPARATOR = 1, 2, 3
 SYNC_NEW, SYNC_NORMAL = 1, 2
 ROOT_NAMES = {
@@ -202,6 +204,12 @@ class PlacesWriter:
     """One write transaction on places.sqlite. Firefox must not run meanwhile."""
 
     def __init__(self, conn: sqlite3.Connection) -> None:
+        schema = conn.execute("PRAGMA user_version").fetchone()[0]
+        if schema != VERIFIED_SCHEMA:
+            raise RuntimeError(
+                f"places.sqlite hat Schema {schema}, geprüft ist nur {VERIFIED_SCHEMA}. Erst "
+                "scripts/firefox_oracle.py laufen lassen, dann VERIFIED_SCHEMA anheben."
+            )
         self.conn = conn
         self.now = int(time.time() * 1_000_000)
         _install_firefox_functions(conn)

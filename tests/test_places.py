@@ -136,3 +136,9 @@ def test_bookmark_is_frozen_dataclass() -> None:
     b = Bookmark("g", "t", "u", "f", (), None, 0)
     with pytest.raises(AttributeError):
         b.title = "x"  # type: ignore[misc]
+
+
+def test_writer_refuses_unverified_schema(db) -> None:
+    db.conn.execute("PRAGMA user_version = 89")
+    with pytest.raises(RuntimeError, match="firefox_oracle"):
+        PlacesWriter(db.conn)

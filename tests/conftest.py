@@ -117,6 +117,7 @@ def places_path(tmp_path: Path) -> Path:
     path = tmp_path / "places.sqlite"
     conn = sqlite3.connect(path)
     conn.executescript(SCHEMA.read_text())
+    conn.execute("PRAGMA user_version = 88")  # Firefox 161
     conn.executemany(
         "INSERT INTO moz_bookmarks (id, type, parent, position, title, guid, syncStatus,"
         " syncChangeCounter, dateAdded, lastModified) VALUES (?, 2, ?, ?, ?, ?, 2, 0, 1, 1)",
