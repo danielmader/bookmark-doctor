@@ -1,0 +1,276 @@
+"""Check whether bookmarked pages still exist, without crying wolf.
+
+A page counts as dead only on hard evidence: the domain is gone, or the server
+answers 404/410, or the domain is parked. Refused access, captchas, slow
+servers and server errors get their own classes, so they can be looked at in a
+real browser instead of being deleted.
+"""
+
+import asyncio
+import ipaddress
+import re
+import socket
+import time
+from collections.abc import Awaitable, Callable, Iterable
+from dataclasses import dataclass
+from enum import StrEnum
+from urllib.parse import urlsplit, urlunsplit
+
+import httpx
+
+Resolver = Callable[[str], Awaitable[list[str]]]
+
+BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "de,en-US;q=0.7,en;q=0.3",
+    "Upgrade-Insecure-Requests": "1",
+}
+_BODY_LIMIT = 64 * 1024
+_REFUSED = {401, 403, 429, 999}  # 999: LinkedIn's "no bots"
+_BOT_HEADERS = ("cf-mitigated", "x-datadome", "x-amzn-waf-action", "x-sucuri-block")
+_BOT_BODY = (
+    "just a moment...", "challenge-platform", "cf-browser-verification", "attention required! | cloudflare",
+    "captcha", "ddos-guard", "are you a robot", "access denied", "verify you are human", "bot protection",
+)
+_PARKED_BODY = (
+    "domain is for sale", "this domain may be for sale", "buy this domain", "domain name is for sale",
+    "sedoparking", "parkingcrew", "bodis.com", "domain steht zum verkauf", "diese domain kaufen",
+    "hugedomains.com", "afternic", "dan.com/buy-domain", "this domain has expired",
+    "domain is parked", "parked domain",
+)
+_PARKED_HOSTS = ("sedo.com", "dan.com", "hugedomains.com", "afternic.com", "parkingcrew.net", "bodis.com")
+_SOFT404_TITLE = re.compile(
+    r"<title[^>]*>[^<]*(404|not found|nicht gefunden|page not found|seite nicht gefunden)[^<]*</title>",
+    re.IGNORECASE,
+)
+ONLINE_PROBES = ("https://www.mozilla.org/", "https://www.wikipedia.org/", "https://www.debian.org/")
+_LOCAL_SUFFIXES = (".local", ".lan", ".home", ".internal", ".fritz.box", ".localdomain")
+_CGNAT = ipaddress.ip_network("100.64.0.0/10")  # Tailscale and carrier NAT
+
+
+class Status(StrEnum):
+    DEAD = "tot"
+    PARKED = "geparkt"
+    SOFT404 = "startseite"
+    REDIRECT = "umgezogen"
+    HTTP_ONLY = "nur-http"
+    ERROR = "fehler"
+    TIMEOUT = "langsam"
+    BLOCKED = "botschutz"
+    LOCAL = "lokal"
+    SKIPPED = "übersprungen"
+    OK = "ok"
+
+
+GONE = {Status.DEAD, Status.PARKED}
+FIXABLE = {Status.REDIRECT, Status.HTTP_ONLY}
+UNCLEAR = {Status.SOFT404, Status.ERROR, Status.TIMEOUT, Status.BLOCKED, Status.LOCAL}
+
+
+@dataclass(frozen=True)
+class CheckResult:
+    url: str
+    status: Status
+    detail: str = ""
+    http_status: int | None = None
+    final_url: str | None = None
+    suggestion: str | None = None
+    checked_at: float = 0.0
+    elapsed: float = 0.0
+
+
+@dataclass(frozen=True)
+class Fetched:
+    final_url: str
+    status_code: int
+    history: tuple[tuple[int, str], ...]
+    headers: dict[str, str]
+    body: str
+
+
+class _LookupFailed(Exception):
+    def __init__(self, gone: bool, message: str) -> None:
+        super().__init__(message)
+        self.gone = gone
+
+
+def _is_local(host: str, addresses: Iterable[str] = ()) -> bool:
+    if "." not in host or host.endswith(_LOCAL_SUFFIXES):
+        return True
+    for addr in addresses:
+        try:
+            ip = ipaddress.ip_address(addr)
+        except ValueError:
+            continue
+        if ip.is_private or ip.is_loopback or ip.is_link_local or (ip.version == 4 and ip in _CGNAT):
+            return True
+    return False
+
+
+def _same_page(a: str, b: str) -> bool:
+    pa, pb = urlsplit(a), urlsplit(b)
+    return (pa.scheme, pa.netloc.lower(), pa.path.rstrip("/"), pa.query) == (
+        pb.scheme, pb.netloc.lower(), pb.path.rstrip("/"), pb.query,
+    )
+
+
+def _canonical(url: str) -> tuple[str, str, str]:
+    """URL without scheme and www., to spot pure http→https / www moves."""
+    p = urlsplit(url)
+    host = p.netloc.lower().removeprefix("www.")
+    return host, p.path.rstrip("/"), p.query
+
+
+def classify(url: str, f: Fetched) -> tuple[Status, str, str | None]:
+    """Decide status, detail and suggested URL from one completed GET."""
+    code = f.status_code
+    body = f.body.lower()
+    if code in (404, 410):
+        return Status.DEAD, f"HTTP {code}", None
+    bot_header = next((h for h in _BOT_HEADERS if h in f.headers), None)
+    bot_body = next((m for m in _BOT_BODY if m in body), None) if code >= 400 else None
+    if code in _REFUSED or (code >= 400 and (bot_header or bot_body)):
+        why = bot_header or bot_body or "Zugriff verweigert"
+        return Status.BLOCKED, f"HTTP {code}: {why}", None
+    if code >= 400:
+        return Status.ERROR, f"HTTP {code}", None
+    final_host = urlsplit(f.final_url).netloc.lower()
+    parked = next((m for m in _PARKED_BODY if m in body), None)
+    if parked or final_host.endswith(_PARKED_HOSTS):
+        return Status.PARKED, f"Domain geparkt/verkauft ({parked or final_host})", None
+    if _SOFT404_TITLE.search(f.body):
+        return Status.SOFT404, "Seite meldet 'nicht gefunden'", None
+    if not f.history or _same_page(url, f.final_url):
+        return Status.OK, "", None
+    final = urlsplit(f.final_url)
+    if urlsplit(url).path.strip("/") and final.path in ("", "/") and not final.query:
+        return Status.SOFT404, f"auf Startseite umgeleitet: {f.final_url}", None
+    permanent = all(hop in (301, 308) for hop, _ in f.history)
+    if permanent or _canonical(url) == _canonical(f.final_url):
+        return Status.REDIRECT, f"umgezogen nach {f.final_url}", f.final_url
+    return Status.OK, f"vorübergehend weitergeleitet nach {f.final_url}", None
+
+
+async def _system_resolve(host: str) -> list[str]:
+    infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    return [info[4][0] for info in infos]
+
+
+class Checker:
+    def __init__(
+        self, *, timeout: float = 15, retry_timeout: float = 40, concurrency: int = 16,
+        per_host: int = 2, transport: httpx.AsyncBaseTransport | None = None,
+        resolve: Resolver = _system_resolve,
+    ) -> None:
+        self.timeout, self.retry_timeout = timeout, retry_timeout
+        self._resolve = resolve
+        self._global = asyncio.Semaphore(concurrency)
+        self._per_host_limit = per_host
+        self._hosts: dict[str, asyncio.Semaphore] = {}
+        self._client = httpx.AsyncClient(
+            http2=transport is None, follow_redirects=True, max_redirects=10,
+            headers=BROWSER_HEADERS, transport=transport,
+        )
+
+    async def __aenter__(self) -> "Checker":
+        return self
+
+    async def __aexit__(self, *exc: object) -> None:
+        await self._client.aclose()
+
+    async def online(self) -> bool:
+        """At least one well-known site answers, so failures mean the links, not our network."""
+        results = await asyncio.gather(*(self.check(u) for u in ONLINE_PROBES))
+        return any(r.status in (Status.OK, Status.REDIRECT) for r in results)
+
+    async def check_many(
+        self, urls: Iterable[str], on_result: Callable[[CheckResult], None] | None = None,
+    ) -> list[CheckResult]:
+        async def one(url: str) -> CheckResult:
+            result = await self.check(url)
+            if on_result:
+                on_result(result)
+            return result
+
+        return list(await asyncio.gather(*(one(u) for u in dict.fromkeys(urls))))
+
+    async def check(self, url: str) -> CheckResult:
+        started = time.time()
+        host = urlsplit(url).hostname or ""
+        async with self._global, self._hosts.setdefault(host, asyncio.Semaphore(self._per_host_limit)):
+            status, detail, code, final, suggestion = await self._check(url, host)
+        return CheckResult(url, status, detail, code, final, suggestion, started, time.time() - started)
+
+    async def _check(self, url: str, host: str) -> tuple[Status, str, int | None, str | None, str | None]:
+        if urlsplit(url).scheme not in ("http", "https") or not host:
+            return Status.SKIPPED, "kein http(s)-Link", None, None, None
+        try:
+            addresses = await self._lookup(host)
+        except _LookupFailed as exc:
+            if exc.gone and not _is_local(host):
+                return Status.DEAD, f"Domain existiert nicht ({exc})", None, None, None
+            status = Status.LOCAL if _is_local(host) else Status.ERROR
+            return status, f"DNS: {exc}", None, None, None
+        local = _is_local(host, addresses)
+        try:
+            fetched = await self._fetch_with_retry(url)
+        except httpx.TimeoutException:
+            status = Status.LOCAL if local else Status.TIMEOUT
+            return status, f"keine Antwort in {self.retry_timeout:.0f} s", None, None, None
+        except (httpx.ConnectError, httpx.RemoteProtocolError) as exc:
+            if url.startswith("https://"):
+                fallback = await self._http_fallback(url)
+                if fallback:
+                    return fallback
+            status = Status.LOCAL if local else Status.ERROR
+            return status, f"Verbindung fehlgeschlagen: {exc}", None, None, None
+        except httpx.HTTPError as exc:
+            return Status.ERROR, f"{type(exc).__name__}: {exc}", None, None, None
+        status, detail, suggestion = classify(url, fetched)
+        return status, detail, fetched.status_code, fetched.final_url, suggestion
+
+    async def _http_fallback(self, url: str) -> tuple[Status, str, int, str, str] | None:
+        plain = urlunsplit(urlsplit(url)._replace(scheme="http"))
+        try:
+            fetched = await self._fetch(plain, self.timeout)
+        except httpx.HTTPError:
+            return None
+        status, _, _ = classify(plain, fetched)
+        if status is not Status.OK:
+            return None
+        return Status.HTTP_ONLY, "https geht nicht, http schon", fetched.status_code, fetched.final_url, plain
+
+    async def _lookup(self, host: str) -> list[str]:
+        try:
+            return await self._resolve(host)
+        except socket.gaierror as exc:
+            gone_codes = {socket.EAI_NONAME, getattr(socket, "EAI_NODATA", socket.EAI_NONAME)}
+            raise _LookupFailed(exc.errno in gone_codes, exc.strerror or str(exc)) from None
+
+    async def _fetch_with_retry(self, url: str) -> Fetched:
+        try:
+            return await self._fetch(url, self.timeout)
+        except httpx.TimeoutException:
+            return await self._fetch(url, self.retry_timeout)
+
+    async def _fetch(self, url: str, timeout: float) -> Fetched:
+        async def go() -> Fetched:
+            async with self._client.stream("GET", url, timeout=timeout) as resp:
+                body = b""
+                if "html" in resp.headers.get("content-type", ""):
+                    async for chunk in resp.aiter_bytes():
+                        body += chunk
+                        if len(body) >= _BODY_LIMIT:
+                            break
+                return Fetched(
+                    str(resp.url), resp.status_code,
+                    tuple((h.status_code, str(h.url)) for h in resp.history),
+                    {k.lower(): v for k, v in resp.headers.items()},
+                    body.decode(resp.encoding or "utf-8", "replace"),
+                )
+
+        try:
+            return await asyncio.wait_for(go(), timeout * 2)
+        except TimeoutError:
+            raise httpx.ReadTimeout(f"mehr als {timeout * 2:.0f} s") from None
