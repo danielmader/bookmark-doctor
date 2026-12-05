@@ -27,7 +27,9 @@ Stand 2026-12-05.
 
 - **Sync-Upload nicht beobachtet.** Die Zähler stehen wie bei Firefox selbst, aber ein
   echter Sync-Lauf nach `apply` wurde noch nicht geprüft. Vorschlag: erste echte Anwendung
-  mit 1–2 Änderungen, dann auf einem zweiten Gerät nachsehen.
+  mit 1–2 Änderungen, dann auf einem zweiten Gerät nachsehen. Erster echter Test
+  (2026-12-05, Mad): ein Lesezeichen im Profil `default-release` gelöscht, funktioniert;
+  dort ist Sync nicht eingerichtet, der Sync-Teil bleibt also offen.
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`
   liefert wie Firefox. Wenn nicht, legt ein URL-Wechsel eine zweite `moz_places`-Zeile für
   dieselbe Seite an (harmlos, aber unschön). Prüfbar mit einem Fall im Orakel-Skript.
