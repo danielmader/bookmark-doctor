@@ -105,6 +105,11 @@ Anderer Browser: `BOOKMARK_DOCTOR_BROWSER="xdg-open"`.
   Pi-hole sperrt sonst den ganzen Rechner. Ein voller Lauf über 1600 Hosts dauert
   deshalb mindestens 13 Minuten (1600 ÷ 2 pro Sekunde).
 
+## Lizenz
+
+[Mozilla Public License 2.0](LICENSE). `places.py` und `placesfn.py` enthalten Code, der aus
+Firefox (ebenfalls MPL-2.0) portiert ist.
+
 ## Entwicklung
 
 ```bash

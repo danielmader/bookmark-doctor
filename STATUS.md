@@ -57,5 +57,3 @@ Arbeit läuft auf `testing`; `main` bekommt Änderungen nur per Pull Request.
   stehen unter „Seite weg?“, nicht unter „tot“.
 - Erkennung von Botschutz und geparkten Domains beruht auf Textmustern; nach den ersten
   echten Läufen nachschärfen.
-- Keine Lizenz festgelegt. `places.py` und `placesfn.py` enthalten aus Firefox übernommenen
-  Code (MPL-2.0).
