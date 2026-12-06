@@ -18,6 +18,8 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
+from bookmark_doctor.i18n import Msg, msg, render
+
 Resolver = Callable[[str], Awaitable[list[str]]]
 
 BROWSER_HEADERS = {
@@ -72,12 +74,17 @@ UNCLEAR = {Status.SOFT404, Status.ERROR, Status.TIMEOUT, Status.BLOCKED, Status.
 class CheckResult:
     url: str
     status: Status
-    detail: str = ""
+    notes: tuple[Msg, ...] = ()
     http_status: int | None = None
     final_url: str | None = None
     suggestion: str | None = None
     checked_at: float = 0.0
     elapsed: float = 0.0
+    legacy_detail: str = ""  # checks stored before notes existed
+
+    @property
+    def detail(self) -> str:
+        return render(self.notes) if self.notes else self.legacy_detail
 
 
 @dataclass(frozen=True)
@@ -116,34 +123,38 @@ def _canonical(url: str) -> tuple[str, str, str]:
     return host, p.path.rstrip("/"), p.query
 
 
-def classify(url: str, f: Fetched) -> tuple[Status, str, str | None]:
+Notes = tuple[Msg, ...]
+
+
+def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
     """Decide status, detail and suggested URL from one completed GET."""
     code = f.status_code
     body = f.body.lower()
     if code in (404, 410):
-        return Status.DEAD, f"HTTP {code}", None
+        return Status.DEAD, (msg("note.http", code=code),), None
     bot_header = next((h for h in _BOT_HEADERS if h in f.headers), None)
     bot_body = next((m for m in _BOT_BODY if m in body), None) if code >= 400 else None
     if code in _REFUSED or (code >= 400 and (bot_header or bot_body)):
-        why = bot_header or bot_body or "Zugriff verweigert"
-        return Status.BLOCKED, f"HTTP {code}: {why}", None
+        why = bot_header or bot_body
+        note = msg("note.http_bot", code=code, marker=why) if why else msg("note.http_refused", code=code)
+        return Status.BLOCKED, (note,), None
     if code >= 400:
-        return Status.ERROR, f"HTTP {code}", None
+        return Status.ERROR, (msg("note.http", code=code),), None
     final_host = urlsplit(f.final_url).netloc.lower()
     parked = next((m for m in _PARKED_BODY if m in body), None)
     if parked or final_host.endswith(_PARKED_HOSTS):
-        return Status.PARKED, f"Domain geparkt/verkauft ({parked or final_host})", None
+        return Status.PARKED, (msg("note.parked", marker=parked or final_host),), None
     if _SOFT404_TITLE.search(f.body):
-        return Status.SOFT404, "Seite meldet 'nicht gefunden'", None
+        return Status.SOFT404, (msg("note.soft404_title"),), None
     if not f.history or _same_page(url, f.final_url):
-        return Status.OK, "", None
+        return Status.OK, (), None
     final = urlsplit(f.final_url)
     if urlsplit(url).path.strip("/") and final.path in ("", "/") and not final.query:
-        return Status.SOFT404, f"auf Startseite umgeleitet: {f.final_url}", None
+        return Status.SOFT404, (msg("note.to_home", url=f.final_url),), None
     permanent = all(hop in (301, 308) for hop, _ in f.history)
     if permanent or _canonical(url) == _canonical(f.final_url):
-        return Status.REDIRECT, f"umgezogen nach {f.final_url}", f.final_url
-    return Status.OK, f"vorübergehend weitergeleitet nach {f.final_url}", None
+        return Status.REDIRECT, (msg("note.moved", url=f.final_url),), f.final_url
+    return Status.OK, (msg("note.temp_redirect", url=f.final_url),), None
 
 
 async def _system_resolve(host: str) -> list[str]:
@@ -195,7 +206,7 @@ def _gaierror(exc: BaseException) -> socket.gaierror | None:
 
 _DNS_GONE = {socket.EAI_NONAME, getattr(socket, "EAI_NODATA", socket.EAI_NONAME)}
 
-Outcome = tuple[Status, str, int | None, str | None, str | None]
+Outcome = tuple[Status, Notes, int | None, str | None, str | None]
 
 
 class Checker:
@@ -249,7 +260,7 @@ class Checker:
         started = time.time()
         host = urlsplit(url).hostname or ""
         if urlsplit(url).scheme not in ("http", "https") or not host:
-            return CheckResult(url, Status.SKIPPED, "kein http(s)-Link", checked_at=started)
+            return CheckResult(url, Status.SKIPPED, (msg("note.not_web"),), checked_at=started)
         await self._pacer.admit(host)
         async with self._global, self._hosts.setdefault(host, asyncio.Semaphore(self._per_host_limit)):
             for attempt in range(self._dns_retries + 1):
@@ -259,9 +270,9 @@ class Checker:
                     break
                 self._pause_dns()
             else:
-                outcome = (Status.ERROR, "DNS gestört (vorübergehend)", None, None, None)
-        status, detail, code, final, suggestion = outcome
-        return CheckResult(url, status, detail, code, final, suggestion, started, time.time() - started)
+                outcome = (Status.ERROR, (msg("note.dns_trouble"),), None, None, None)
+        status, notes, code, final, suggestion = outcome
+        return CheckResult(url, status, notes, code, final, suggestion, started, time.time() - started)
 
     def _pause_dns(self) -> None:
         """The resolver said "try later": every task waits, instead of hammering it."""
@@ -277,15 +288,15 @@ class Checker:
             fetched = await self._fetch_with_retry(url)
         except httpx.TimeoutException:
             status = Status.LOCAL if await self._local(host) else Status.TIMEOUT
-            return status, f"keine Antwort in {self.retry_timeout:.0f} s", None, None, None
+            return status, (msg("note.no_answer", seconds=f"{self.retry_timeout:.0f}"),), None, None, None
         except (httpx.ConnectError, httpx.RemoteProtocolError) as exc:
             dns = _gaierror(exc)
             if dns is not None:
                 if dns.errno not in _DNS_GONE:
                     return None
                 if _is_local(host):
-                    return Status.LOCAL, f"Name nicht auflösbar: {host}", None, None, None
-                return Status.DEAD, f"Domain existiert nicht ({host})", None, None, None
+                    return Status.LOCAL, (msg("note.unresolvable", host=host),), None, None, None
+                return Status.DEAD, (msg("note.no_domain", host=host),), None, None, None
             if "CERTIFICATE_VERIFY_FAILED" in str(exc):
                 outcome = await self._behind_cert_error(url, host, str(exc))
                 if outcome:
@@ -295,9 +306,9 @@ class Checker:
                 if fallback:
                     return fallback
             status = Status.LOCAL if await self._local(host) else Status.ERROR
-            return status, f"Verbindung fehlgeschlagen: {exc}", None, None, None
+            return status, (msg("note.connect_failed", error=exc),), None, None, None
         except httpx.HTTPError as exc:
-            return Status.ERROR, f"{type(exc).__name__}: {exc}", None, None, None
+            return Status.ERROR, (msg("note.http_error", error=f"{type(exc).__name__}: {exc}"),), None, None, None
         status, detail, suggestion = classify(url, fetched)
         return status, detail, fetched.status_code, fetched.final_url, suggestion
 
@@ -307,19 +318,18 @@ class Checker:
             fetched = await self._fetch(url, self.timeout, client=self._unverified)
         except httpx.HTTPError:
             return None
-        status, detail, suggestion = classify(url, fetched)
+        status, notes, suggestion = classify(url, fetched)
         reason = error.split("certificate verify failed:")[-1].split("(_ssl")[0].strip()
         if "unable to get local issuer" in reason:
-            note = "Zertifikatskette unvollständig (Firefox ergänzt sie)"
+            note = msg("note.cert_chain")
         elif _is_local(host):
-            note = f"Zertifikat: {reason} (lokales Gerät)"
+            note = msg("note.cert_local", reason=reason)
         elif status is Status.OK:
-            return Status.ERROR, f"Zertifikat: {reason} – Seite erreichbar, Browser warnt", \
+            return Status.ERROR, (msg("note.cert_warns", reason=reason),), \
                 fetched.status_code, fetched.final_url, None
         else:
-            note = f"Zertifikat: {reason}"
-        detail = f"{detail}; {note}" if detail else note
-        return status, detail, fetched.status_code, fetched.final_url, suggestion
+            note = msg("note.cert", reason=reason)
+        return status, (*notes, note), fetched.status_code, fetched.final_url, suggestion
 
     async def _local(self, host: str) -> bool:
         """Only asked after a failure, to keep DNS traffic low."""
@@ -339,7 +349,7 @@ class Checker:
         status, _, _ = classify(plain, fetched)
         if status is not Status.OK:
             return None
-        return Status.HTTP_ONLY, "https geht nicht, http schon", fetched.status_code, fetched.final_url, plain
+        return Status.HTTP_ONLY, (msg("note.http_only"),), fetched.status_code, fetched.final_url, plain
 
     async def _fetch_with_retry(self, url: str) -> Fetched:
         try:
@@ -366,4 +376,4 @@ class Checker:
         try:
             return await asyncio.wait_for(go(), timeout * 2)
         except TimeoutError:
-            raise httpx.ReadTimeout(f"mehr als {timeout * 2:.0f} s") from None
+            raise httpx.ReadTimeout(f"more than {timeout * 2:.0f} s") from None

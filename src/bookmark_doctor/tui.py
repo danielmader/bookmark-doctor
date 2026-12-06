@@ -1,5 +1,10 @@
-"""Textual user interface: pick a profile, check links, review by category, queue and apply fixes."""
+"""Textual user interface: pick a profile, check links, review by category, queue and apply fixes.
 
+Texts are read when this module is imported, so the language must be set before (see `cli.main`).
+"""
+
+import os
+import sys
 from datetime import datetime
 
 from textual import on, work
@@ -8,15 +13,31 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import ModalScreen
 from textual.widgets import (
-    Button, DataTable, Footer, Header, Input, Label, OptionList, ProgressBar, Static,
+    Button,
+    DataTable,
+    Footer,
+    Header,
+    Input,
+    Label,
+    OptionList,
+    ProgressBar,
+    Static,
 )
 from textual.widgets.option_list import Option
 
-from bookmark_doctor import actions, browser
-from bookmark_doctor.checker import Checker
+from bookmark_doctor import actions, browser, i18n, settings
+from bookmark_doctor.checker import Checker, Status
+from bookmark_doctor.i18n import t
 from bookmark_doctor.places import load_bookmarks, snapshot
 from bookmark_doctor.profiles import Profile, discover_profiles, firefox_running
-from bookmark_doctor.review import CATEGORIES, Row, build_rows, category, count
+from bookmark_doctor.review import (
+    CATEGORIES,
+    Row,
+    build_rows,
+    category,
+    count,
+    status_label,
+)
 from bookmark_doctor.store import Change, Store
 
 BATCH = 10
@@ -38,7 +59,7 @@ def _tags(text: str) -> tuple[str, ...]:
 
 
 class ProfileScreen(ModalScreen[Profile]):
-    BINDINGS = [Binding("escape", "app.quit", "Beenden")]
+    BINDINGS = [Binding("escape", "app.quit", t("key.quit"))]
 
     def __init__(self, profiles: list[Profile]) -> None:
         super().__init__()
@@ -46,7 +67,7 @@ class ProfileScreen(ModalScreen[Profile]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
-            yield Label("Welches Firefox-Profil soll geprüft werden?", classes="dialog-title")
+            yield Label(t("ui.pick_profile"), classes="dialog-title")
             yield OptionList(*(Option(p.label(), id=str(i)) for i, p in enumerate(self.profiles)))
 
     @on(OptionList.OptionSelected)
@@ -55,7 +76,10 @@ class ProfileScreen(ModalScreen[Profile]):
 
 
 class ConfirmScreen(ModalScreen[bool]):
-    BINDINGS = [Binding("escape", "no", "Abbrechen"), Binding("j", "yes", "Ja")]
+    BINDINGS = [
+        Binding("escape", "no", t("key.cancel")),
+        Binding("y,j", "yes", t("key.yes"), key_display="y" if i18n.language() == "en" else "j"),
+    ]
 
     def __init__(self, text: str) -> None:
         super().__init__()
@@ -65,8 +89,8 @@ class ConfirmScreen(ModalScreen[bool]):
         with Vertical(classes="dialog"):
             yield Static(self.text)
             with Horizontal(classes="buttons"):
-                yield Button("Ja", id="yes", variant="primary")
-                yield Button("Nein", id="no")
+                yield Button(t("key.yes"), id="yes", variant="primary")
+                yield Button(t("ui.no"), id="no")
 
     def action_yes(self) -> None:
         self.dismiss(True)
@@ -80,7 +104,7 @@ class ConfirmScreen(ModalScreen[bool]):
 
 
 class EditScreen(ModalScreen[Change | None]):
-    BINDINGS = [Binding("escape", "cancel", "Abbrechen"), Binding("ctrl+s", "save", "Speichern")]
+    BINDINGS = [Binding("escape", "cancel", t("key.cancel")), Binding("ctrl+s", "save", t("key.save"))]
 
     def __init__(self, row: Row) -> None:
         super().__init__()
@@ -94,30 +118,30 @@ class EditScreen(ModalScreen[Change | None]):
     def compose(self) -> ComposeResult:
         result = self.row.verdict.result if self.row.verdict else None
         with Vertical(classes="dialog wide"):
-            yield Label(f"Lesezeichen bearbeiten – {self.row.bookmark.folder}", classes="dialog-title")
-            yield Label("Titel")
+            yield Label(t("ui.edit_title", folder=self.row.bookmark.folder), classes="dialog-title")
+            yield Label(t("ui.title"))
             yield Input(self.start_title, id="title")
-            yield Label("URL")
+            yield Label(t("ui.url"))
             yield Input(self.start_url, id="url")
-            yield Label("Tags (mit Komma getrennt)")
+            yield Label(t("ui.tags_hint"))
             yield Input(", ".join(self.start_tags), id="tags")
             yield Static(self._status_text(result), id="hint")
             with Horizontal(classes="buttons"):
-                yield Button("Speichern", id="save", variant="primary")
+                yield Button(t("key.save"), id="save", variant="primary")
                 if result and result.suggestion:
-                    yield Button("Vorschlag übernehmen", id="suggest")
-                yield Button("Wayback-Archiv", id="wayback")
-                yield Button("URL prüfen", id="check")
-                yield Button("Im Browser", id="open")
-                yield Button("Abbrechen", id="cancel")
+                    yield Button(t("ui.use_suggestion"), id="suggest")
+                yield Button(t("ui.wayback"), id="wayback")
+                yield Button(t("ui.check_url"), id="check")
+                yield Button(t("ui.in_browser"), id="open")
+                yield Button(t("key.cancel"), id="cancel")
 
     @staticmethod
     def _status_text(result) -> str:
         if result is None:
-            return "Noch nicht geprüft."
-        text = f"Status: {result.status.value}  {result.detail}"
+            return t("ui.not_checked")
+        text = t("ui.status_line", status=status_label(result.status), detail=result.detail)
         if result.suggestion:
-            text += f"\nVorschlag: {result.suggestion}"
+            text += "\n" + t("ui.suggestion", url=result.suggestion)
         return text
 
     def _value(self, widget_id: str) -> str:
@@ -155,23 +179,23 @@ class EditScreen(ModalScreen[Change | None]):
     @work(exclusive=True, group="edit")
     async def wayback(self) -> None:
         hint = self.query_one("#hint", Static)
-        hint.update("Frage das Wayback-Archiv …")
+        hint.update(t("ui.wayback_asking"))
         try:
             archived = await browser.wayback_snapshot(self.row.bookmark.url)
         except Exception as exc:  # network trouble is reported, not fatal
-            hint.update(f"Wayback-Archiv nicht erreichbar: {exc}")
+            hint.update(t("ui.wayback_down", error=exc))
             return
         if archived:
             self.query_one("#url", Input).value = archived
-            hint.update(f"Archivkopie eingesetzt: {archived}")
+            hint.update(t("ui.wayback_used", url=archived))
         else:
-            hint.update("Keine Archivkopie gefunden.")
+            hint.update(t("ui.wayback_none"))
 
     @on(Button.Pressed, "#check")
     @work(exclusive=True, group="edit")
     async def check(self) -> None:
         hint = self.query_one("#hint", Static)
-        hint.update("Prüfe …")
+        hint.update(t("ui.checking"))
         async with Checker() as checker:
             result = await checker.check(self._value("url").strip())
         hint.update(self._status_text(result))
@@ -193,31 +217,32 @@ class BookmarkDoctor(App):
     ModalScreen { align: center middle; }
     """
     BINDINGS = [
-        Binding("c", "check_visible", "Liste prüfen"),
-        Binding("C", "check_all", "Alle prüfen"),
-        Binding("r", "check_selected", "Neu prüfen"),
-        Binding("o", "open", "Öffnen"),
-        Binding("b", "open_batch", f"Nächste {BATCH} öffnen"),
-        Binding("space", "mark", "Markieren"),
-        Binding("m", "mark_all", "Alle markieren"),
-        Binding("e", "edit", "Bearbeiten"),
-        Binding("u", "accept_suggestion", "Vorschlag"),
-        Binding("d", "delete", "Löschen"),
-        Binding("i", "ignore", "Ignorieren"),
-        Binding("x", "unqueue", "Änderung verwerfen"),
-        Binding("a", "apply", "Anwenden"),
-        Binding("p", "pick_profile", "Profil"),
-        Binding("slash", "search", "Suchen"),
-        Binding("q", "quit", "Beenden"),
+        Binding("c", "check_visible", t("key.check_visible")),
+        Binding("C", "check_all", t("key.check_all")),
+        Binding("r", "check_selected", t("key.check_selected")),
+        Binding("o", "open", t("key.open")),
+        Binding("b", "open_batch", t("key.open_batch", n=BATCH)),
+        Binding("space", "mark", t("key.mark")),
+        Binding("m", "mark_all", t("key.mark_all")),
+        Binding("e", "edit", t("key.edit")),
+        Binding("u", "accept_suggestion", t("key.suggestion")),
+        Binding("d", "delete", t("key.delete")),
+        Binding("i", "ignore", t("key.ignore")),
+        Binding("x", "unqueue", t("key.unqueue")),
+        Binding("a", "apply", t("key.apply")),
+        Binding("p", "pick_profile", t("key.profile")),
+        Binding("slash", "search", t("key.search")),
+        Binding("L", "toggle_language", t("key.language")),
+        Binding("q", "quit", t("key.quit")),
     ]
 
-    def __init__(self, profile: Profile | None = None) -> None:
+    def __init__(self, profile: Profile | None = None, category_key: str = "problems") -> None:
         super().__init__()
         self.profile: Profile = profile  # type: ignore[assignment]  # set before use in on_mount
         self.store: Store | None = None
         self.rows: list[Row] = []
         self.by_guid: dict[str, Row] = {}
-        self.category_key = "probleme"
+        self.category_key = category_key
         self.marked: set[str] = set()
         self.batch_offset: dict[str, int] = {}
         self._preselected = profile
@@ -225,9 +250,9 @@ class BookmarkDoctor(App):
     def compose(self) -> ComposeResult:
         yield Header()
         with Horizontal():
-            yield OptionList(*(Option(label, id=key) for key, label, _ in CATEGORIES), id="categories")
+            yield OptionList(*(Option(c.label, id=c.key) for c in CATEGORIES), id="categories")
             with Vertical():
-                yield Input(placeholder="Suchen in Titel, URL, Ordner, Tags … (/)", id="search")
+                yield Input(placeholder=t("ui.search"), id="search")
                 yield DataTable(id="table", cursor_type="row", zebra_stripes=True)
                 yield Static("", id="detail")
         yield ProgressBar(id="progress", show_eta=True)
@@ -236,8 +261,9 @@ class BookmarkDoctor(App):
     def on_mount(self) -> None:
         table = self.query_one("#table", DataTable)
         for label, key, width in (
-            ("", "mark", 1), ("Status", "status", 14), ("Titel", "title", 40), ("Ordner", "folder", 22),
-            ("Tags", "tags", 18), ("URL", "url", 50), ("Info", "info", 50),
+            ("", "mark", 1), (t("ui.status"), "status", 14), (t("ui.title"), "title", 40),
+            (t("ui.folder"), "folder", 22), (t("ui.tags"), "tags", 18), (t("ui.url"), "url", 50),
+            (t("ui.info"), "info", 50),
         ):
             table.add_column(label, key=key, width=width)
         if self._preselected:
@@ -271,13 +297,13 @@ class BookmarkDoctor(App):
         self.marked &= set(self.by_guid)
         counts = count(self.rows)
         options = self.query_one("#categories", OptionList)
-        for key, label, _ in CATEGORIES:
-            options.replace_option_prompt(key, f"{label} ({counts[key]})")
+        for c in CATEGORIES:
+            options.replace_option_prompt(c.key, f"{c.label} ({counts[c.key]})")
         options.highlighted = options.get_option_index(self.category_key)
         self.refresh_table()
 
     def visible_rows(self) -> list[Row]:
-        _, _, pred = category(self.category_key)
+        pred = category(self.category_key).pred
         needle = self.query_one("#search", Input).value.strip().lower()
         rows = [r for r in self.rows if pred(r)]
         if needle:
@@ -330,27 +356,27 @@ class BookmarkDoctor(App):
         b = r.bookmark
         lines = [f"[b]{b.title}[/b]  –  {b.folder}", b.url]
         if b.keyword:
-            lines.append(f"Schlüsselwort: {b.keyword}")
+            lines.append(t("ui.keyword", keyword=b.keyword))
         if r.verdict:
             res = r.verdict.result
             if res.final_url and res.final_url != b.url:
-                lines.append(f"Landet auf: {res.final_url}")
+                lines.append(t("ui.lands_on", url=res.final_url))
             if res.suggestion:
-                lines.append(f"Vorschlag: {res.suggestion}  (u übernimmt)")
+                lines.append(t("ui.suggestion_key", url=res.suggestion))
         history = self.store.history(b.url, 5)
         if history:
-            lines.append("Verlauf: " + " | ".join(
-                f"{datetime.fromtimestamp(at):%d.%m. %H:%M} {status}" for at, status, _ in history
-            ))
+            lines.append(t("ui.history", entries=" | ".join(
+                f"{datetime.fromtimestamp(at):%d.%m. %H:%M} {status_label(status)}" for at, status in history
+            )))
         if r.change:
-            lines.append(f"[yellow]Geplant: {r.change_label}[/yellow]")
+            lines.append(f"[yellow]{t('ui.planned', change=r.change_label)}[/yellow]")
         detail.update("\n".join(lines))
 
     # -- events --
 
     @on(OptionList.OptionHighlighted, "#categories")
     def category_changed(self, event: OptionList.OptionHighlighted) -> None:
-        key = event.option.id or "probleme"
+        key = event.option.id or "problems"
         if key != self.category_key:
             self.category_key = key
             self.refresh_table()
@@ -372,12 +398,18 @@ class BookmarkDoctor(App):
     def action_pick_profile(self) -> None:
         profiles = discover_profiles()
         if not profiles:
-            self.notify("Kein Firefox-Profil gefunden.", severity="error")
+            self.notify(t("ui.no_profile"), severity="error")
             return
         if len(profiles) == 1:
             self.load_profile(profiles[0])
         else:
             self.push_screen(ProfileScreen(profiles), self.load_profile)
+
+    def action_toggle_language(self) -> None:
+        saved = settings.load()
+        saved.language = "de" if i18n.language() == "en" else "en"
+        settings.save(saved)
+        self.exit(["-p", str(self.profile.path), "tui", "--category", self.category_key])
 
     def action_search(self) -> None:
         self.query_one("#search", Input).focus()
@@ -398,7 +430,7 @@ class BookmarkDoctor(App):
     def action_open(self) -> None:
         urls = [r.bookmark.url for r in self.targets()]
         browser.open_urls(self.profile, urls)
-        self.notify(f"{len(urls)} Link(s) im Browser geöffnet.")
+        self.notify(t("ui.opened", n=len(urls)))
 
     def action_open_batch(self) -> None:
         rows = [r for r in self.visible_rows() if r.bookmark.url.startswith(("http://", "https://"))]
@@ -412,8 +444,8 @@ class BookmarkDoctor(App):
             table = self.query_one("#table", DataTable)
             table.move_cursor(row=table.get_row_index(batch[0].bookmark.guid))
         self.notify(
-            f"Tabs {start + 1}–{start + len(batch)} von {len(rows)} geöffnet. "
-            + ("Nochmal b für die nächsten." if start + len(batch) < len(rows) else "Das waren alle.")
+            t("ui.batch_opened", first=start + 1, last=start + len(batch), total=len(rows))
+            + t("ui.batch_more" if start + len(batch) < len(rows) else "ui.batch_done")
         )
 
     def action_check_all(self) -> None:
@@ -434,7 +466,7 @@ class BookmarkDoctor(App):
         progress = self.query_one("#progress", ProgressBar)
         progress.update(total=len(urls), progress=0)
         progress.add_class("running")
-        self.notify(f"Prüfe {len(urls)} Links …")
+        self.notify(t("ui.check_start", n=len(urls)))
         try:
             results = await actions.check_and_record(self.store, urls, lambda _: progress.advance(1))
         except RuntimeError as exc:
@@ -443,8 +475,8 @@ class BookmarkDoctor(App):
         finally:
             progress.remove_class("running")
         self.rebuild()
-        problems = sum(1 for r in results if r.status.value not in ("ok", "übersprungen"))
-        self.notify(f"Fertig: {len(results)} geprüft, {problems} auffällig.")
+        problems = sum(1 for r in results if r.status not in (Status.OK, Status.SKIPPED))
+        self.notify(t("ui.check_done", n=len(results), problems=problems))
 
     def _queue(self, changes: list[Change]) -> None:
         assert self.store is not None
@@ -461,7 +493,7 @@ class BookmarkDoctor(App):
         def done(change: Change | None) -> None:
             if change:
                 self._queue([change])
-                self.notify("Änderung vorgemerkt. Mit a anwenden (Firefox muss dafür zu sein).")
+                self.notify(t("ui.queued"))
 
         self.push_screen(EditScreen(self.by_guid[guid]), done)
 
@@ -471,10 +503,10 @@ class BookmarkDoctor(App):
             for r in self.targets() if r.verdict and r.verdict.result.suggestion
         ]
         if not changes:
-            self.notify("Kein Vorschlag für die Auswahl.", severity="warning")
+            self.notify(t("ui.no_suggestion"), severity="warning")
             return
         self._queue(changes)
-        self.notify(f"{len(changes)} neue URL(s) vorgemerkt.")
+        self.notify(t("ui.urls_queued", n=len(changes)))
 
     def action_delete(self) -> None:
         rows = self.targets()
@@ -488,15 +520,15 @@ class BookmarkDoctor(App):
                 self.refresh_table()
 
         names = "\n".join(f"• {r.bookmark.title or r.bookmark.url}" for r in rows[:8])
-        more = f"\n… und {len(rows) - 8} weitere" if len(rows) > 8 else ""
-        self.push_screen(ConfirmScreen(f"{len(rows)} Lesezeichen zum Löschen vormerken?\n\n{names}{more}"), done)
+        more = "\n" + t("ui.and_more", n=len(rows) - 8) if len(rows) > 8 else ""
+        self.push_screen(ConfirmScreen(f"{t('ui.confirm_delete', n=len(rows))}\n\n{names}{more}"), done)
 
     def action_ignore(self) -> None:
         assert self.store is not None
         rows = self.targets()
         ignore = not all(r.ignored for r in rows)
         self.store.set_ignored({r.bookmark.url for r in rows}, ignore)
-        self.notify(f"{len(rows)} Link(s) {'ignoriert' if ignore else 'nicht mehr ignoriert'}.")
+        self.notify(t("ui.ignored" if ignore else "ui.unignored", n=len(rows)))
         self.rebuild()
 
     def action_unqueue(self) -> None:
@@ -508,13 +540,10 @@ class BookmarkDoctor(App):
         assert self.store is not None
         pending = self.store.pending()
         if not pending:
-            self.notify("Keine Änderungen vorgemerkt.")
+            self.notify(t("ui.nothing_queued"))
             return
         if firefox_running(self.profile):
-            self.notify(
-                "Firefox läuft noch mit diesem Profil. Bitte Firefox schließen und dann a drücken.",
-                severity="warning", timeout=10,
-            )
+            self.notify(t("ui.close_firefox"), severity="warning", timeout=10)
             return
         deletes = sum(1 for c in pending.values() if c.action == "delete")
 
@@ -523,9 +552,7 @@ class BookmarkDoctor(App):
                 self._apply()
 
         self.push_screen(ConfirmScreen(
-            f"{len(pending)} Änderungen in Firefox schreiben?\n"
-            f"({deletes} löschen, {len(pending) - deletes} ändern)\n\n"
-            "Vorher wird places.sqlite gesichert. Firefox Sync übernimmt die Änderungen beim nächsten Start."
+            t("ui.confirm_apply", n=len(pending), deletes=deletes, updates=len(pending) - deletes)
         ), done)
 
     @work(exclusive=True, group="apply", thread=True)
@@ -535,16 +562,20 @@ class BookmarkDoctor(App):
         try:
             report = actions.apply_pending(self.profile, store)
         except Exception as exc:
-            self.call_from_thread(self.notify, f"Nichts geschrieben: {exc}", severity="error", timeout=15)
+            self.call_from_thread(self.notify, t("ui.nothing_written", error=exc), severity="error", timeout=15)
             return
-        msg = f"{len(report.applied)} Änderungen geschrieben. Backup in {report.backup_dir}"
+        msg = t("ui.written", n=len(report.applied), backup=report.backup_dir)
         if report.gone:
-            msg += f"\n{len(report.gone)} Lesezeichen gab es nicht mehr."
+            msg += "\n" + t("ui.gone", n=len(report.gone))
         if report.invalid:
-            msg += "\nUngültig (bleibt vorgemerkt): " + "; ".join(report.invalid)
+            msg += "\n" + t("ui.invalid", items="; ".join(report.invalid))
         self.call_from_thread(self.notify, msg, timeout=15)
         self.call_from_thread(self.reload)
 
 
-def run(profile: Profile | None = None) -> None:
-    BookmarkDoctor(profile).run()
+def run(profile: Profile | None = None, category_key: str = "problems") -> None:
+    app = BookmarkDoctor(profile, category_key)
+    restart = app.run()
+    if restart:
+        # Key texts are fixed when this module is imported; a fresh process picks up the new language.
+        os.execv(sys.executable, [sys.executable, "-m", "bookmark_doctor.cli", *restart])

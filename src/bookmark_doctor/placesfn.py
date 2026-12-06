@@ -13,6 +13,8 @@ import os
 
 import ada_url
 
+from bookmark_doctor.i18n import t
+
 _GOLDEN_RATIO_U32 = 0x9E3779B9
 _MASK32 = 0xFFFFFFFF
 _MAX_CHARS_TO_HASH = 1500
@@ -87,5 +89,5 @@ def normalize_url(raw: str) -> str:
     """Return the WHATWG href Firefox would store for a typed URL."""
     raw = raw.strip()
     if not ada_url.check_url(raw):
-        raise ValueError(f"keine gültige URL: {raw!r}")
+        raise ValueError(t("err.invalid_url", url=repr(raw)))
     return ada_url.URL(raw).href

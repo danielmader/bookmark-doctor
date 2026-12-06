@@ -58,7 +58,7 @@ def test_apply_refuses_while_firefox_holds_the_lock(db, profile) -> None:
         import time
         while not (profile.path / "ready").exists():
             time.sleep(0.01)
-        with pytest.raises(RuntimeError, match="Firefox läuft"):
+        with pytest.raises(RuntimeError, match="Firefox is still running"):
             apply_pending(profile, store)
         assert set(store.pending()) == {"whatever"}
     finally:

@@ -1,6 +1,9 @@
+import sqlite3
 from pathlib import Path
 
+from bookmark_doctor import i18n
 from bookmark_doctor.checker import CheckResult, Status
+from bookmark_doctor.i18n import msg
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.review import CATEGORIES, build_rows, count
 from bookmark_doctor.store import Change, Store
@@ -70,13 +73,55 @@ def test_categories(tmp_path: Path) -> None:
         bm("ign", "https://ignored/"),
     ]
     rows = build_rows(marks, store.verdicts(), store.ignored(), store.pending())
-    members = {key: {r.bookmark.guid for r in rows if pred(r)} for key, _, pred in CATEGORIES}
-    assert members["tot"] == {"dead"}
-    assert members["botschutz"] == {"cf"}
-    assert members["ohne-tag"] == {"notag"}
-    assert members["doppelt"] == {"ok", "notag"}
-    assert members["ungeprüft"] == {"new"}
-    assert members["ignoriert"] == {"ign"}
-    assert "ign" not in members["probleme"] and "dead" in members["probleme"]
-    assert "notag" in members["probleme"] and "ok" in members["probleme"]  # duplicate
-    assert count(rows)["alle"] == 6
+    members = {c.key: {r.bookmark.guid for r in rows if c.pred(r)} for c in CATEGORIES}
+    assert members["dead"] == {"dead"}
+    assert members["blocked"] == {"cf"}
+    assert members["untagged"] == {"notag"}
+    assert members["duplicate"] == {"ok", "notag"}
+    assert members["unchecked"] == {"new"}
+    assert members["ignored"] == {"ign"}
+    assert "ign" not in members["problems"] and "dead" in members["problems"]
+    assert "notag" in members["problems"] and "ok" in members["problems"]  # duplicate
+    assert count(rows)["all"] == 6
+
+
+def test_check_details_are_shown_in_the_current_language(tmp_path: Path) -> None:
+    store = Store(tmp_path / "s.sqlite")
+    store.record([CheckResult(URL, Status.DEAD, (msg("note.no_domain", host="x.example"),), checked_at=1)])
+    assert store.verdicts()[URL].result.detail == "domain does not exist (x.example)"
+    i18n.set_language("de")
+    assert store.verdicts()[URL].result.detail == "Domain existiert nicht (x.example)"
+
+
+def test_old_state_files_keep_their_stored_detail(tmp_path: Path) -> None:
+    path = tmp_path / "s.sqlite"
+    old = sqlite3.connect(path)
+    old.executescript(
+        "CREATE TABLE checks (url TEXT NOT NULL, checked_at REAL NOT NULL, status TEXT NOT NULL,"
+        " detail TEXT, http_status INTEGER, final_url TEXT, suggestion TEXT, elapsed REAL);"
+    )
+    old.execute("INSERT INTO checks VALUES (?, 1, 'tot', 'Domain existiert nicht (alt)', NULL, NULL, NULL, 0)", (URL,))
+    old.commit()
+    old.close()
+    store = Store(path)
+    assert store.verdicts()[URL].result.detail == "Domain existiert nicht (alt)"
+    store.record([CheckResult(URL, Status.DEAD, (msg("note.http", code=404),), checked_at=2)])
+    assert store.verdicts()[URL].result.detail == "HTTP 404"
+
+
+
+def test_history_lists_status_newest_first(tmp_path: Path) -> None:
+    store = Store(tmp_path / "s.sqlite")
+    store.record([result(Status.DEAD, 1), result(Status.OK, 2)])
+    assert store.history(URL) == [(2, Status.OK), (1, Status.DEAD)]
+
+
+def test_labels_follow_the_language(tmp_path: Path) -> None:
+    store = Store(tmp_path / "s.sqlite")
+    store.record([result(Status.DEAD, 0)])
+    store.set_ignored([URL], True)
+    (row,) = build_rows([bm("g", URL)], store.verdicts(), store.ignored(), {"g": Change("g", "update", url="x")})
+    assert (row.status_label, row.change_label) == ("dead (ignored)", "change: URL")
+    i18n.set_language("de")
+    assert (row.status_label, row.change_label) == ("tot (ignoriert)", "ändern: URL")
+    assert [c.label for c in CATEGORIES][:2] == ["alle Probleme", "tot"]

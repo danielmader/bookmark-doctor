@@ -26,8 +26,8 @@ def test_load_bookmarks_reads_folder_tags_keyword(db) -> None:
     marks = {b.url: b for b in load_bookmarks(db.conn)}
     assert set(marks) == {OLD, "https://x.example/"}
     old = marks[OLD]
-    assert (old.title, old.folder, old.tags, old.keyword) == ("Alt", "Menü/Werkzeuge", ("a", "b"), "kw")
-    assert marks["https://x.example/"].folder == "Symbolleiste"
+    assert (old.title, old.folder, old.tags, old.keyword) == ("Alt", "Menu/Werkzeuge", ("a", "b"), "kw")
+    assert marks["https://x.example/"].folder == "Toolbar"
 
 
 def test_url_change_moves_tags_and_keyword(db) -> None:

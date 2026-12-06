@@ -59,7 +59,7 @@ def test_not_found_is_dead(code: int) -> None:
 def test_unknown_domain_is_dead() -> None:
     r = run(dns_failure(socket.EAI_NONAME), "https://gibts-nicht.example/")
     assert r.status is Status.DEAD
-    assert "Domain" in r.detail
+    assert [n.key for n in r.notes] == ["note.no_domain"]
 
 
 def test_unknown_single_label_host_is_local() -> None:
@@ -220,13 +220,13 @@ def cert_error_once(reason: str):
 def test_incomplete_chain_is_ok_because_firefox_fills_it_in() -> None:
     r = run(cert_error_once("unable to get local issuer certificate (_ssl.c:1032)"), "https://example.com/")
     assert r.status is Status.OK
-    assert "Zertifikat" in r.detail
+    assert [n.key for n in r.notes] == ["note.cert_chain"]
 
 
 def test_real_certificate_problem_is_error_but_reachable() -> None:
     r = run(cert_error_once("Hostname mismatch"), "https://example.com/")
     assert r.status is Status.ERROR
-    assert "erreichbar" in r.detail
+    assert [n.key for n in r.notes] == ["note.cert_warns"]
 
 
 def test_self_signed_local_device_is_fine() -> None:

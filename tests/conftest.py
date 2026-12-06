@@ -4,7 +4,16 @@ from pathlib import Path
 
 import pytest
 
-from bookmark_doctor import placesfn
+from bookmark_doctor import i18n, placesfn
+
+
+@pytest.fixture(autouse=True)
+def english_and_private_config(tmp_path_factory, monkeypatch):
+    """Each test starts in the default language and never sees the user's settings."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("config")))
+    i18n.set_language(i18n.DEFAULT)
+    yield
+    i18n.set_language(i18n.DEFAULT)
 
 SCHEMA = Path(__file__).parent / "fixtures" / "places_schema.sql"
 ROOTS = [

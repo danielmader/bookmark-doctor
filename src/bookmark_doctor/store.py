@@ -9,13 +9,14 @@ from pathlib import Path
 from typing import Literal
 
 from bookmark_doctor.checker import GONE, CheckResult, Status
+from bookmark_doctor.i18n import notes_from_json, notes_to_json
 from bookmark_doctor.profiles import Profile
 
 CONFIRM_AFTER = 20 * 3600  # a dead link must stay dead this long across checks
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS checks (
   url TEXT NOT NULL, checked_at REAL NOT NULL, status TEXT NOT NULL, detail TEXT,
-  http_status INTEGER, final_url TEXT, suggestion TEXT, elapsed REAL);
+  http_status INTEGER, final_url TEXT, suggestion TEXT, elapsed REAL, notes TEXT);
 CREATE INDEX IF NOT EXISTS checks_url ON checks (url, checked_at);
 CREATE TABLE IF NOT EXISTS ignored (url TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS pending (
@@ -58,6 +59,9 @@ class Store:
         self.path = path
         self.conn = sqlite3.connect(path)
         self.conn.executescript(_SCHEMA)
+        columns = {r[1] for r in self.conn.execute("PRAGMA table_info(checks)")}
+        if "notes" not in columns:  # state files from before translated details
+            self.conn.execute("ALTER TABLE checks ADD COLUMN notes TEXT")
 
     @classmethod
     def for_profile(cls, profile: Profile) -> "Store":
@@ -70,10 +74,11 @@ class Store:
     def record(self, results: Iterable[CheckResult]) -> None:
         with self.conn:
             self.conn.executemany(
-                "INSERT INTO checks VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO checks (url, checked_at, status, detail, http_status, final_url, suggestion,"
+                " elapsed, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
-                    (r.url, r.checked_at, r.status.value, r.detail, r.http_status,
-                     r.final_url, r.suggestion, r.elapsed)
+                    (r.url, r.checked_at, r.status.value, r.legacy_detail, r.http_status,
+                     r.final_url, r.suggestion, r.elapsed, notes_to_json(r.notes))
                     for r in results
                 ],
             )
@@ -82,13 +87,16 @@ class Store:
         out: dict[str, Verdict] = {}
         streak_ended: set[str] = set()
         rows = self.conn.execute(
-            "SELECT url, checked_at, status, detail, http_status, final_url, suggestion, elapsed"
+            "SELECT url, checked_at, status, detail, http_status, final_url, suggestion, elapsed, notes"
             " FROM checks ORDER BY url, checked_at DESC"
         )
-        for url, at, status, detail, code, final, suggestion, elapsed in rows:
+        for url, at, status, detail, code, final, suggestion, elapsed, notes in rows:
             current = out.get(url)
             if current is None:
-                latest = CheckResult(url, Status(status), detail or "", code, final, suggestion, at, elapsed or 0)
+                latest = CheckResult(
+                    url, Status(status), notes_from_json(notes) if notes else (), code, final, suggestion,
+                    at, elapsed or 0, legacy_detail=detail or "",
+                )
                 out[url] = Verdict(latest, 1, at)
             elif url in streak_ended:
                 continue
@@ -98,11 +106,12 @@ class Store:
                 streak_ended.add(url)
         return out
 
-    def history(self, url: str, limit: int = 8) -> list[tuple[float, str, str]]:
-        return self.conn.execute(
-            "SELECT checked_at, status, detail FROM checks WHERE url = ? ORDER BY checked_at DESC LIMIT ?",
+    def history(self, url: str, limit: int = 8) -> list[tuple[float, Status]]:
+        rows = self.conn.execute(
+            "SELECT checked_at, status FROM checks WHERE url = ? ORDER BY checked_at DESC LIMIT ?",
             (url, limit),
-        ).fetchall()
+        )
+        return [(at, Status(status)) for at, status in rows]
 
     def set_ignored(self, urls: Iterable[str], ignored: bool) -> None:
         sql = "INSERT OR IGNORE INTO ignored VALUES (?)" if ignored else "DELETE FROM ignored WHERE url = ?"

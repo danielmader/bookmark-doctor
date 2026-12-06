@@ -8,6 +8,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from bookmark_doctor.i18n import t
+
 HOME = Path.home()
 PROFILE_ROOTS: dict[str, tuple[Path, ...]] = {
     "native": (HOME / ".mozilla/firefox", HOME / ".config/mozilla/firefox"),
@@ -36,8 +38,9 @@ class Profile:
         return f"{st.st_dev}-{st.st_ino}"
 
     def label(self) -> str:
-        default = ", Standard" if self.is_default else ""
-        return f"{self.name} ({' + '.join(self.installs)}{default}) – {self.path}"
+        installs = [t("profile.path") if i == "path" else i for i in self.installs]
+        default = f", {t('profile.default')}" if self.is_default else ""
+        return f"{self.name} ({' + '.join(installs)}{default}) – {self.path}"
 
 
 def _read_ini(root: Path) -> list[tuple[str, Path, bool]]:
@@ -74,7 +77,7 @@ def discover_profiles(roots: dict[str, tuple[Path, ...]] = PROFILE_ROOTS) -> lis
 def find_profile(name_or_path: str | None) -> Profile:
     profiles = discover_profiles()
     if not profiles:
-        raise LookupError("Kein Firefox-Profil mit places.sqlite gefunden.")
+        raise LookupError(t("err.no_profiles"))
     if name_or_path is None:
         return profiles[0]
     for p in profiles:
@@ -82,8 +85,8 @@ def find_profile(name_or_path: str | None) -> Profile:
             return p
     path = Path(name_or_path).expanduser()
     if (path / "places.sqlite").exists():
-        return Profile(path.name, path.resolve(), installs=["Pfad"])
-    raise LookupError(f"Profil {name_or_path!r} nicht gefunden.")
+        return Profile(path.name, path.resolve(), installs=["path"])
+    raise LookupError(t("err.profile_not_found", name=repr(name_or_path)))
 
 
 def _parentlock(profile: Profile) -> Path:
@@ -115,7 +118,7 @@ def hold_profile_lock(profile: Profile) -> Iterator[None]:
         try:
             fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            raise RuntimeError("Firefox läuft noch mit diesem Profil. Bitte Firefox schließen.") from None
+            raise RuntimeError(t("err.firefox_running")) from None
         try:
             yield
         finally:

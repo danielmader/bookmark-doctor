@@ -4,6 +4,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 from bookmark_doctor.checker import Checker, CheckResult, Status
+from bookmark_doctor.i18n import t
 from bookmark_doctor.places import open_for_write
 from bookmark_doctor.profiles import Profile
 from bookmark_doctor.store import Store
@@ -20,13 +21,11 @@ async def check_and_record(
     urls = list(dict.fromkeys(urls))
     async with Checker() as checker:
         if not await checker.online():
-            raise RuntimeError("Keine Internetverbindung – nichts geprüft.")
+            raise RuntimeError(t("err.offline"))
         results = await checker.check_many(urls, on_result)
     failing = sum(1 for r in results if r.status in _NETWORKISH)
     if len(results) >= 20 and failing > _SUSPICIOUS_SHARE * len(results):
-        raise RuntimeError(
-            f"{failing} von {len(results)} Links fehlgeschlagen – eher ein Netzproblem. Ergebnisse verworfen."
-        )
+        raise RuntimeError(t("err.network", failing=failing, total=len(results)))
     store.record(results)
     return results
 

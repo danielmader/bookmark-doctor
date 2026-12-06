@@ -5,6 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from bookmark_doctor.checker import Status
+from bookmark_doctor.i18n import t
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.store import Change, Verdict
 
@@ -32,10 +33,10 @@ class Row:
     @property
     def status_label(self) -> str:
         if self.verdict is None:
-            return "ungeprüft"
-        label = self.verdict.result.status.value
+            return t("cat.unchecked")
+        label = status_label(self.verdict.result.status)
         if self.ignored:
-            return f"{label} (ignoriert)"
+            return t("row.ignored", label=label)
         if self.verdict.confirmed:
             return f"{label} ✔"
         if self.verdict.streak > 1:
@@ -47,37 +48,55 @@ class Row:
         if self.change is None:
             return ""
         if self.change.action == "delete":
-            return "löschen"
+            return t("row.delete")
         parts = [
-            name for name, value in (("Titel", self.change.title), ("URL", self.change.url), ("Tags", self.change.tags))
+            t(key) for key, value in (
+                ("ui.title", self.change.title), ("ui.url", self.change.url), ("ui.tags", self.change.tags),
+            )
             if value is not None
         ]
-        return "ändern: " + ", ".join(parts)
+        return t("row.change", parts=", ".join(parts))
+
+
+def status_key(status: Status) -> str:
+    """The category key of a link status."""
+    return status.name.lower()
+
+
+def status_label(status: Status) -> str:
+    return t(f"cat.{status_key(status)}")
 
 
 def _status_is(status: Status) -> Callable[[Row], bool]:
     return lambda r: r.status is status and not r.ignored
 
 
-Category = tuple[str, str, Callable[[Row], bool]]
+@dataclass(frozen=True)
+class Category:
+    key: str
+    pred: Callable[[Row], bool]
+
+    @property
+    def label(self) -> str:
+        return t(f"cat.{self.key}")
+
+
 CATEGORIES: list[Category] = [
-    ("probleme", "Alle Probleme", lambda r: r.link_problem or r.untagged or r.duplicate),
-    ("tot", "Tot", _status_is(Status.DEAD)),
-    ("geparkt", "Domain geparkt", _status_is(Status.PARKED)),
-    ("startseite", "Seite weg?", _status_is(Status.SOFT404)),
-    ("umgezogen", "Umgezogen", _status_is(Status.REDIRECT)),
-    ("nur-http", "Nur http", _status_is(Status.HTTP_ONLY)),
-    ("fehler", "Serverfehler", _status_is(Status.ERROR)),
-    ("langsam", "Langsam", _status_is(Status.TIMEOUT)),
-    ("botschutz", "Botschutz", _status_is(Status.BLOCKED)),
-    ("lokal", "Lokal/Intranet", _status_is(Status.LOCAL)),
-    ("ohne-tag", "Ohne Tag", lambda r: r.untagged),
-    ("doppelt", "Doppelt", lambda r: r.duplicate),
-    ("ungeprüft", "Ungeprüft", lambda r: r.verdict is None),
-    ("änderungen", "Geplante Änderungen", lambda r: r.change is not None),
-    ("ignoriert", "Ignoriert", lambda r: r.ignored),
-    ("ok", "OK", lambda r: r.status is Status.OK and not r.untagged and not r.duplicate),
-    ("alle", "Alle", lambda r: True),
+    Category("problems", lambda r: r.link_problem or r.untagged or r.duplicate),
+    *(
+        Category(status_key(s), _status_is(s))
+        for s in (
+            Status.DEAD, Status.PARKED, Status.SOFT404, Status.REDIRECT, Status.HTTP_ONLY, Status.ERROR,
+            Status.TIMEOUT, Status.BLOCKED, Status.LOCAL,
+        )
+    ),
+    Category("untagged", lambda r: r.untagged),
+    Category("duplicate", lambda r: r.duplicate),
+    Category("unchecked", lambda r: r.verdict is None),
+    Category("pending", lambda r: r.change is not None),
+    Category("ignored", lambda r: r.ignored),
+    Category("ok", lambda r: r.status is Status.OK and not r.untagged and not r.duplicate),
+    Category("all", lambda r: True),
 ]
 
 
@@ -92,8 +111,8 @@ def build_rows(
 
 
 def count(rows: list[Row]) -> dict[str, int]:
-    return {key: sum(1 for r in rows if pred(r)) for key, _, pred in CATEGORIES}
+    return {c.key: sum(1 for r in rows if c.pred(r)) for c in CATEGORIES}
 
 
 def category(key: str) -> Category:
-    return next(c for c in CATEGORIES if c[0] == key)
+    return next(c for c in CATEGORIES if c.key == key)

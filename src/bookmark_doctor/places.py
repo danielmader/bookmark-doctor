@@ -21,6 +21,7 @@ from datetime import datetime
 from pathlib import Path
 
 from bookmark_doctor import placesfn
+from bookmark_doctor.i18n import t
 from bookmark_doctor.profiles import Profile, hold_profile_lock
 
 # Places schema (PRAGMA user_version) that scripts/firefox_oracle.py has passed on.
@@ -29,12 +30,12 @@ TYPE_BOOKMARK, TYPE_FOLDER, TYPE_SEPARATOR = 1, 2, 3
 MAX_TAG_LENGTH = 100  # Bookmarks.sys.mjs
 DB_TITLE_LENGTH_MAX = 4096  # PlacesUtils.sys.mjs
 SYNC_NEW, SYNC_NORMAL = 1, 2
-ROOT_NAMES = {
-    "menu________": "Menü",
-    "toolbar_____": "Symbolleiste",
-    "unfiled_____": "Weitere Lesezeichen",
-    "mobile______": "Mobil",
-    "tags________": "Tags",
+ROOT_NAMES = {  # guid → text key of the folder name shown for it
+    "menu________": "root.menu",
+    "toolbar_____": "root.toolbar",
+    "unfiled_____": "root.unfiled",
+    "mobile______": "root.mobile",
+    "tags________": "root.tags",
 }
 _TAG_SEP = "\x1f"
 
@@ -79,7 +80,7 @@ def snapshot(profile: Profile, attempts: int = 3) -> Iterator[sqlite3.Connection
 
 
 def load_bookmarks(conn: sqlite3.Connection) -> list[Bookmark]:
-    names = " ".join(f"WHEN '{g}' THEN '{n}'" for g, n in ROOT_NAMES.items())
+    names = " ".join(f"WHEN '{g}' THEN '{t(key)}'" for g, key in ROOT_NAMES.items())
     rows = conn.execute(
         f"""
         WITH RECURSIVE folders(id, path) AS (
@@ -213,10 +214,7 @@ class PlacesWriter:
     def __init__(self, conn: sqlite3.Connection) -> None:
         schema = conn.execute("PRAGMA user_version").fetchone()[0]
         if schema != VERIFIED_SCHEMA:
-            raise RuntimeError(
-                f"places.sqlite hat Schema {schema}, geprüft ist nur {VERIFIED_SCHEMA}. Erst "
-                "scripts/firefox_oracle.py laufen lassen, dann VERIFIED_SCHEMA anheben."
-            )
+            raise RuntimeError(t("err.schema", schema=schema, verified=VERIFIED_SCHEMA))
         self.conn = conn
         self.now = int(time.time() * 1_000_000)
         _install_firefox_functions(conn)
@@ -274,7 +272,7 @@ class PlacesWriter:
         problems = self.verify()
         if problems:
             self.conn.rollback()
-            raise RuntimeError("Konsistenzprüfung fehlgeschlagen, nichts geschrieben: " + "; ".join(problems))
+            raise RuntimeError(t("err.consistency", problems="; ".join(problems)))
         self.conn.commit()
 
     def rollback(self) -> None:
@@ -295,11 +293,11 @@ class PlacesWriter:
                 continue
             url, url_hash, origin_id, foreign_count, expected = row
             if foreign_count != expected:
-                problems.append(f"foreign_count {foreign_count} ≠ {expected} für {url}")
+                problems.append(t("err.foreign_count", found=foreign_count, expected=expected, url=url))
             if url_hash != placesfn.hash_url(url):
-                problems.append(f"url_hash falsch für {url}")
+                problems.append(t("err.url_hash", url=url))
             if origin_id is None:
-                problems.append(f"origin fehlt für {url}")
+                problems.append(t("err.origin", url=url))
         for parent in sorted(self._parents):
             positions = [
                 r[0] for r in self.conn.execute(
@@ -307,9 +305,9 @@ class PlacesWriter:
                 )
             ]
             if positions != list(range(len(positions))):
-                problems.append(f"Positionen im Ordner {parent} nicht fortlaufend")
+                problems.append(t("err.positions", parent=parent))
         if self.conn.execute("PRAGMA quick_check").fetchone()[0] != "ok":
-            problems.append("PRAGMA quick_check meldet Fehler")
+            problems.append(t("err.quick_check"))
         return problems
 
     # -- Firefox internals --
@@ -328,7 +326,7 @@ class PlacesWriter:
             (value,),
         ).fetchone()
         if row is None:
-            raise LookupError(f"Lesezeichen {value!r} nicht gefunden")
+            raise LookupError(t("err.bookmark_not_found", guid=repr(value)))
         return _Item(*row)
 
     def _bookmark(self, guid: str) -> _Item:
@@ -421,7 +419,7 @@ class PlacesWriter:
         if item.type == TYPE_FOLDER and self.conn.execute(
             "SELECT 1 FROM moz_bookmarks WHERE parent = ?", (item.id,)
         ).fetchone():
-            raise ValueError("Nicht-leere Ordner werden nicht gelöscht.")
+            raise ValueError(t("err.folder_not_empty"))
         if item.fk is not None:
             self._places.add(item.fk)
         self.conn.execute("DELETE FROM moz_bookmarks WHERE id = ?", (item.id,))
@@ -549,7 +547,7 @@ def _clean_tags(tags: tuple[str, ...] | list[str]) -> dict[str, str]:
     for tag in tags:
         tag = tag.strip()
         if len(tag) > MAX_TAG_LENGTH:
-            raise ValueError(f"Tag länger als {MAX_TAG_LENGTH} Zeichen: {tag[:30]}…")
+            raise ValueError(t("err.tag_too_long", limit=MAX_TAG_LENGTH, tag=tag[:30]))
         if tag:
             desired.setdefault(tag.lower(), tag)
     return desired

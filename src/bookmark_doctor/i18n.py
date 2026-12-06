@@ -1,0 +1,271 @@
+"""All user-facing text, in English and German, and the language in use.
+
+Category names: English all lower case; German adjectives lower case, nouns capitalised.
+"""
+
+import json
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+LANGUAGES = ("en", "de")
+DEFAULT = "en"
+
+TEXTS: dict[str, dict[str, str]] = {
+    # -- categories and link status --
+    "cat.problems": {"en": "all problems", "de": "alle Probleme"},
+    "cat.dead": {"en": "dead", "de": "tot"},
+    "cat.parked": {"en": "parked", "de": "geparkt"},
+    "cat.soft404": {"en": "page gone?", "de": "Seite weg?"},
+    "cat.redirect": {"en": "moved", "de": "umgezogen"},
+    "cat.http_only": {"en": "http only", "de": "nur http"},
+    "cat.error": {"en": "error", "de": "Fehler"},
+    "cat.timeout": {"en": "slow", "de": "langsam"},
+    "cat.blocked": {"en": "blocked", "de": "Botschutz"},
+    "cat.local": {"en": "local", "de": "lokal"},
+    "cat.skipped": {"en": "skipped", "de": "übersprungen"},
+    "cat.ok": {"en": "ok", "de": "ok"},
+    "cat.untagged": {"en": "untagged", "de": "ohne Tag"},
+    "cat.duplicate": {"en": "duplicate", "de": "doppelt"},
+    "cat.unchecked": {"en": "unchecked", "de": "ungeprüft"},
+    "cat.pending": {"en": "planned changes", "de": "geplante Änderungen"},
+    "cat.ignored": {"en": "ignored", "de": "ignoriert"},
+    "cat.all": {"en": "all", "de": "alle"},
+    "row.ignored": {"en": "{label} (ignored)", "de": "{label} (ignoriert)"},
+    "row.delete": {"en": "delete", "de": "löschen"},
+    "row.change": {"en": "change: {parts}", "de": "ändern: {parts}"},
+    # -- details of a check --
+    "note.http": {"en": "HTTP {code}", "de": "HTTP {code}"},
+    "note.http_refused": {"en": "HTTP {code}: access denied", "de": "HTTP {code}: Zugriff verweigert"},
+    "note.http_bot": {"en": "HTTP {code}: {marker}", "de": "HTTP {code}: {marker}"},
+    "note.parked": {"en": "domain parked or for sale ({marker})", "de": "Domain geparkt/verkauft ({marker})"},
+    "note.soft404_title": {"en": "page says 'not found'", "de": "Seite meldet 'nicht gefunden'"},
+    "note.to_home": {"en": "redirected to the home page: {url}", "de": "auf Startseite umgeleitet: {url}"},
+    "note.moved": {"en": "moved to {url}", "de": "umgezogen nach {url}"},
+    "note.temp_redirect": {"en": "temporarily redirected to {url}", "de": "vorübergehend weitergeleitet nach {url}"},
+    "note.not_web": {"en": "not an http(s) link", "de": "kein http(s)-Link"},
+    "note.dns_trouble": {"en": "DNS trouble (temporary)", "de": "DNS gestört (vorübergehend)"},
+    "note.no_answer": {"en": "no answer within {seconds} s", "de": "keine Antwort in {seconds} s"},
+    "note.unresolvable": {"en": "name cannot be resolved: {host}", "de": "Name nicht auflösbar: {host}"},
+    "note.no_domain": {"en": "domain does not exist ({host})", "de": "Domain existiert nicht ({host})"},
+    "note.connect_failed": {"en": "connection failed: {error}", "de": "Verbindung fehlgeschlagen: {error}"},
+    "note.http_error": {"en": "{error}", "de": "{error}"},
+    "note.cert_chain": {
+        "en": "certificate chain incomplete (Firefox completes it)",
+        "de": "Zertifikatskette unvollständig (Firefox ergänzt sie)",
+    },
+    "note.cert_local": {"en": "certificate: {reason} (local device)", "de": "Zertifikat: {reason} (lokales Gerät)"},
+    "note.cert_warns": {
+        "en": "certificate: {reason} – page reachable, browser warns",
+        "de": "Zertifikat: {reason} – Seite erreichbar, Browser warnt",
+    },
+    "note.cert": {"en": "certificate: {reason}", "de": "Zertifikat: {reason}"},
+    "note.http_only": {"en": "https fails, http works", "de": "https geht nicht, http schon"},
+    # -- errors outside the TUI --
+    "err.offline": {
+        "en": "No internet connection – nothing checked.",
+        "de": "Keine Internetverbindung – nichts geprüft.",
+    },
+    "err.network": {
+        "en": "{failing} of {total} links failed – more likely a network problem. Results discarded.",
+        "de": "{failing} von {total} Links fehlgeschlagen – eher ein Netzproblem. Ergebnisse verworfen.",
+    },
+    "err.no_profiles": {
+        "en": "No Firefox profile with places.sqlite found.",
+        "de": "Kein Firefox-Profil mit places.sqlite gefunden.",
+    },
+    "err.profile_not_found": {"en": "Profile {name} not found.", "de": "Profil {name} nicht gefunden."},
+    "err.firefox_running": {
+        "en": "Firefox is still running with this profile. Please close Firefox.",
+        "de": "Firefox läuft noch mit diesem Profil. Bitte Firefox schließen.",
+    },
+    "err.schema": {
+        "en": "places.sqlite has schema {schema}, only {verified} is verified. "
+        "Run scripts/firefox_oracle.py first, then raise VERIFIED_SCHEMA.",
+        "de": "places.sqlite hat Schema {schema}, geprüft ist nur {verified}. "
+        "Erst scripts/firefox_oracle.py laufen lassen, dann VERIFIED_SCHEMA anheben.",
+    },
+    "err.consistency": {
+        "en": "Consistency check failed, nothing written: {problems}",
+        "de": "Konsistenzprüfung fehlgeschlagen, nichts geschrieben: {problems}",
+    },
+    "err.foreign_count": {"en": "foreign_count {found} ≠ {expected} for {url}", "de": "foreign_count {found} ≠ {expected} für {url}"},
+    "err.url_hash": {"en": "wrong url_hash for {url}", "de": "url_hash falsch für {url}"},
+    "err.origin": {"en": "origin missing for {url}", "de": "origin fehlt für {url}"},
+    "err.quick_check": {"en": "PRAGMA quick_check reports errors", "de": "PRAGMA quick_check meldet Fehler"},
+    "err.positions": {"en": "positions in folder {parent} not consecutive", "de": "Positionen im Ordner {parent} nicht fortlaufend"},
+    "err.bookmark_not_found": {"en": "Bookmark {guid} not found", "de": "Lesezeichen {guid} nicht gefunden"},
+    "err.folder_not_empty": {"en": "Non-empty folders are not deleted.", "de": "Nicht-leere Ordner werden nicht gelöscht."},
+    "err.tag_too_long": {"en": "Tag longer than {limit} characters: {tag}…", "de": "Tag länger als {limit} Zeichen: {tag}…"},
+    "err.invalid_url": {"en": "not a valid URL: {url}", "de": "keine gültige URL: {url}"},
+    # -- Firefox root folders --
+    "root.menu": {"en": "Menu", "de": "Menü"},
+    "root.toolbar": {"en": "Toolbar", "de": "Symbolleiste"},
+    "root.unfiled": {"en": "Other Bookmarks", "de": "Weitere Lesezeichen"},
+    "root.mobile": {"en": "Mobile", "de": "Mobil"},
+    "root.tags": {"en": "Tags", "de": "Tags"},
+    # -- profiles --
+    "profile.default": {"en": "default", "de": "Standard"},
+    "profile.path": {"en": "path", "de": "Pfad"},
+    "profile.running": {"en": "– running", "de": "– läuft"},
+    # -- command line --
+    "cli.description": {"en": "Check and repair Firefox bookmarks.", "de": "Firefox-Lesezeichen prüfen und reparieren."},
+    "cli.profile": {
+        "en": "profile name or path (without: choose in the TUI)",
+        "de": "Profilname oder Pfad (ohne: Auswahl in der TUI)",
+    },
+    "cli.lang": {
+        "en": "language: en or de (saved for next time; default en)",
+        "de": "Sprache: en oder de (wird gespeichert; Standard en)",
+    },
+    "cli.tui": {"en": "start the user interface (default)", "de": "Oberfläche starten (Standard)"},
+    "cli.check": {
+        "en": "check all links without the user interface (e.g. from a timer)",
+        "de": "alle Links prüfen, ohne Oberfläche (z.B. für einen Timer)",
+    },
+    "cli.problems_only": {
+        "en": "check again only links that had a problem",
+        "de": "nur bisher auffällige Links erneut prüfen",
+    },
+    "cli.apply": {
+        "en": "write planned changes (Firefox must be closed)",
+        "de": "vorgemerkte Änderungen schreiben (Firefox muss geschlossen sein)",
+    },
+    "cli.profiles": {"en": "list the profiles found", "de": "gefundene Profile anzeigen"},
+    "cli.checking": {
+        "en": "Profile {name}: checking {links} links ({bookmarks} bookmarks) …",
+        "de": "Profil {name}: prüfe {links} Links ({bookmarks} Lesezeichen) …",
+    },
+    "cli.applied": {
+        "en": "{applied} written, {gone} no longer there, {invalid} invalid. Backup: {backup}",
+        "de": "{applied} geschrieben, {gone} nicht mehr vorhanden, {invalid} ungültig. Backup: {backup}",
+    },
+    # -- TUI: keys --
+    "key.quit": {"en": "Quit", "de": "Beenden"},
+    "key.cancel": {"en": "Cancel", "de": "Abbrechen"},
+    "key.yes": {"en": "Yes", "de": "Ja"},
+    "key.save": {"en": "Save", "de": "Speichern"},
+    "key.check_visible": {"en": "Check list", "de": "Liste prüfen"},
+    "key.check_all": {"en": "Check all", "de": "Alle prüfen"},
+    "key.check_selected": {"en": "Recheck", "de": "Neu prüfen"},
+    "key.open": {"en": "Open", "de": "Öffnen"},
+    "key.open_batch": {"en": "Open next {n}", "de": "Nächste {n} öffnen"},
+    "key.mark": {"en": "Mark", "de": "Markieren"},
+    "key.mark_all": {"en": "Mark all", "de": "Alle markieren"},
+    "key.edit": {"en": "Edit", "de": "Bearbeiten"},
+    "key.suggestion": {"en": "Use suggestion", "de": "Vorschlag"},
+    "key.delete": {"en": "Delete", "de": "Löschen"},
+    "key.ignore": {"en": "Ignore", "de": "Ignorieren"},
+    "key.unqueue": {"en": "Drop change", "de": "Änderung verwerfen"},
+    "key.apply": {"en": "Apply", "de": "Anwenden"},
+    "key.profile": {"en": "Profile", "de": "Profil"},
+    "key.search": {"en": "Search", "de": "Suchen"},
+    "key.language": {"en": "Deutsch", "de": "English"},
+    # -- TUI: screens --
+    "ui.pick_profile": {"en": "Which Firefox profile should be checked?", "de": "Welches Firefox-Profil soll geprüft werden?"},
+    "ui.no": {"en": "No", "de": "Nein"},
+    "ui.edit_title": {"en": "Edit bookmark – {folder}", "de": "Lesezeichen bearbeiten – {folder}"},
+    "ui.title": {"en": "Title", "de": "Titel"},
+    "ui.url": {"en": "URL", "de": "URL"},
+    "ui.tags": {"en": "Tags", "de": "Tags"},
+    "ui.tags_hint": {"en": "Tags (comma-separated)", "de": "Tags (mit Komma getrennt)"},
+    "ui.folder": {"en": "Folder", "de": "Ordner"},
+    "ui.status": {"en": "Status", "de": "Status"},
+    "ui.info": {"en": "Info", "de": "Info"},
+    "ui.use_suggestion": {"en": "Use suggestion", "de": "Vorschlag übernehmen"},
+    "ui.wayback": {"en": "Wayback archive", "de": "Wayback-Archiv"},
+    "ui.check_url": {"en": "Check URL", "de": "URL prüfen"},
+    "ui.in_browser": {"en": "In browser", "de": "Im Browser"},
+    "ui.not_checked": {"en": "Not checked yet.", "de": "Noch nicht geprüft."},
+    "ui.status_line": {"en": "Status: {status}  {detail}", "de": "Status: {status}  {detail}"},
+    "ui.suggestion": {"en": "Suggestion: {url}", "de": "Vorschlag: {url}"},
+    "ui.suggestion_key": {"en": "Suggestion: {url}  (u applies it)", "de": "Vorschlag: {url}  (u übernimmt)"},
+    "ui.wayback_asking": {"en": "Asking the Wayback archive …", "de": "Frage das Wayback-Archiv …"},
+    "ui.wayback_down": {"en": "Wayback archive not reachable: {error}", "de": "Wayback-Archiv nicht erreichbar: {error}"},
+    "ui.wayback_used": {"en": "Archived copy inserted: {url}", "de": "Archivkopie eingesetzt: {url}"},
+    "ui.wayback_none": {"en": "No archived copy found.", "de": "Keine Archivkopie gefunden."},
+    "ui.checking": {"en": "Checking …", "de": "Prüfe …"},
+    "ui.search": {"en": "Search title, URL, folder, tags … (/)", "de": "Suchen in Titel, URL, Ordner, Tags … (/)"},
+    "ui.keyword": {"en": "Keyword: {keyword}", "de": "Schlüsselwort: {keyword}"},
+    "ui.lands_on": {"en": "Lands on: {url}", "de": "Landet auf: {url}"},
+    "ui.history": {"en": "History: {entries}", "de": "Verlauf: {entries}"},
+    "ui.planned": {"en": "Planned: {change}", "de": "Geplant: {change}"},
+    "ui.no_profile": {"en": "No Firefox profile found.", "de": "Kein Firefox-Profil gefunden."},
+    "ui.opened": {"en": "{n} link(s) opened in the browser.", "de": "{n} Link(s) im Browser geöffnet."},
+    "ui.batch_opened": {"en": "Tabs {first}–{last} of {total} opened. ", "de": "Tabs {first}–{last} von {total} geöffnet. "},
+    "ui.batch_more": {"en": "Press b again for the next ones.", "de": "Nochmal b für die nächsten."},
+    "ui.batch_done": {"en": "That was all of them.", "de": "Das waren alle."},
+    "ui.check_start": {"en": "Checking {n} links …", "de": "Prüfe {n} Links …"},
+    "ui.check_done": {"en": "Done: {n} checked, {problems} with problems.", "de": "Fertig: {n} geprüft, {problems} auffällig."},
+    "ui.queued": {
+        "en": "Change planned. Press a to apply (Firefox must be closed).",
+        "de": "Änderung vorgemerkt. Mit a anwenden (Firefox muss dafür zu sein).",
+    },
+    "ui.no_suggestion": {"en": "No suggestion for the selection.", "de": "Kein Vorschlag für die Auswahl."},
+    "ui.urls_queued": {"en": "{n} new URL(s) planned.", "de": "{n} neue URL(s) vorgemerkt."},
+    "ui.confirm_delete": {"en": "Plan to delete {n} bookmark(s)?", "de": "{n} Lesezeichen zum Löschen vormerken?"},
+    "ui.and_more": {"en": "… and {n} more", "de": "… und {n} weitere"},
+    "ui.ignored": {"en": "{n} link(s) ignored.", "de": "{n} Link(s) ignoriert."},
+    "ui.unignored": {"en": "{n} link(s) no longer ignored.", "de": "{n} Link(s) nicht mehr ignoriert."},
+    "ui.nothing_queued": {"en": "No changes planned.", "de": "Keine Änderungen vorgemerkt."},
+    "ui.close_firefox": {
+        "en": "Firefox is still running with this profile. Please close Firefox, then press a.",
+        "de": "Firefox läuft noch mit diesem Profil. Bitte Firefox schließen und dann a drücken.",
+    },
+    "ui.confirm_apply": {
+        "en": "Write {n} changes to Firefox?\n({deletes} delete, {updates} change)\n\n"
+        "places.sqlite is backed up first. Firefox Sync takes the changes at the next start.",
+        "de": "{n} Änderungen in Firefox schreiben?\n({deletes} löschen, {updates} ändern)\n\n"
+        "Vorher wird places.sqlite gesichert. Firefox Sync übernimmt die Änderungen beim nächsten Start.",
+    },
+    "ui.nothing_written": {"en": "Nothing written: {error}", "de": "Nichts geschrieben: {error}"},
+    "ui.written": {"en": "{n} changes written. Backup in {backup}", "de": "{n} Änderungen geschrieben. Backup in {backup}"},
+    "ui.gone": {"en": "{n} bookmark(s) no longer existed.", "de": "{n} Lesezeichen gab es nicht mehr."},
+    "ui.invalid": {"en": "Invalid (stays planned): {items}", "de": "Ungültig (bleibt vorgemerkt): {items}"},
+}
+
+_current = DEFAULT
+
+
+def language() -> str:
+    return _current
+
+
+def set_language(lang: str) -> None:
+    global _current
+    if lang not in LANGUAGES:
+        raise ValueError(f"language must be one of {', '.join(LANGUAGES)}, not {lang!r}")
+    _current = lang
+
+
+def t(key: str, /, **args: object) -> str:
+    """The text for `key` in the current language, with its placeholders filled in."""
+    return TEXTS[key][_current].format(**args)
+
+
+@dataclass(frozen=True)
+class Msg:
+    """A text kept as key and arguments, so it can be shown in whichever language is current."""
+
+    key: str
+    args: tuple[tuple[str, str], ...] = ()
+
+    def render(self) -> str:
+        return t(self.key, **dict(self.args))
+
+
+def msg(key: str, /, **args: object) -> Msg:
+    if key not in TEXTS:
+        raise KeyError(key)
+    return Msg(key, tuple((name, str(value)) for name, value in args.items()))
+
+
+def render(notes: Iterable[Msg]) -> str:
+    return "; ".join(n.render() for n in notes)
+
+
+def notes_to_json(notes: Iterable[Msg]) -> str:
+    return json.dumps([[n.key, dict(n.args)] for n in notes], ensure_ascii=False)
+
+
+def notes_from_json(text: str) -> tuple[Msg, ...]:
+    return tuple(Msg(key, tuple(args.items())) for key, args in json.loads(text))
