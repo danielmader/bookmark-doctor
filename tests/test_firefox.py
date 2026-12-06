@@ -106,7 +106,7 @@ def test_firefox_going_away_stops_the_run_with_a_message(tmp_path: Path) -> None
 
             return await actions.verify_in_firefox(store, urls, None, open_firefox)
 
-    with pytest.raises(RuntimeError):
+    with pytest.raises(firefox.FirefoxGone):
         asyncio.run(go())
 
 
@@ -127,8 +127,23 @@ def fake_process(monkeypatch, tmp_path: Path, command: list[str]) -> Path:
     return parent
 
 
+FAKE = [sys.executable, str(Path(__file__).with_name("fake_firefox.py"))]
+
+
+def spy_on_processes(monkeypatch) -> list[asyncio.subprocess.Process]:
+    started_procs = []
+    real = asyncio.create_subprocess_exec
+
+    async def spy(*args, **kwargs):
+        started_procs.append(await real(*args, **kwargs))
+        return started_procs[-1]
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spy)
+    return started_procs
+
+
 def test_headless_firefox_starts_reads_and_cleans_up(monkeypatch, tmp_path: Path) -> None:
-    parent = fake_process(monkeypatch, tmp_path, [sys.executable, str(Path(__file__).with_name("fake_firefox.py"))])
+    parent = fake_process(monkeypatch, tmp_path, FAKE)
 
     async def go():
         async with firefox.headless_firefox(settle=0) as ff:
@@ -153,11 +168,71 @@ def test_a_firefox_that_exits_at_once_fails_fast_and_cleans_up(monkeypatch, tmp_
     assert list(parent.iterdir()) == []
 
 
+def test_a_firefox_that_never_says_hello_is_ended_and_cleaned_up(monkeypatch, tmp_path: Path) -> None:
+    parent = fake_process(monkeypatch, tmp_path, [*FAKE, "--silent"])
+    monkeypatch.setattr(firefox, "_REPLY_LIMIT", 0.5)
+    procs = spy_on_processes(monkeypatch)
+
+    async def go():
+        async with firefox.headless_firefox(settle=0):
+            pass
+
+    started_at = time.monotonic()
+    with pytest.raises(RuntimeError):
+        asyncio.run(go())
+    assert time.monotonic() - started_at < 10
+    assert procs[0].returncode is not None
+    assert list(parent.iterdir()) == []
+
+
+def test_a_firefox_that_ignores_quit_is_killed(monkeypatch, tmp_path: Path) -> None:
+    parent = fake_process(monkeypatch, tmp_path, [*FAKE, "--stubborn"])
+    monkeypatch.setattr(firefox, "_QUIT_LIMIT", 0.2)
+    monkeypatch.setattr(firefox, "_EXIT_LIMIT", 0.5)
+    procs = spy_on_processes(monkeypatch)
+
+    async def go():
+        async with firefox.headless_firefox(settle=0) as ff:
+            return await ff.look("https://example.com/")
+
+    assert asyncio.run(go()) is not None
+    assert procs[0].returncode is not None
+    assert list(parent.iterdir()) == []
+
+
+def test_firefox_is_killed_when_its_shutdown_is_cancelled(monkeypatch, tmp_path: Path) -> None:
+    parent = fake_process(monkeypatch, tmp_path, [*FAKE, "--stubborn"])
+    monkeypatch.setattr(firefox, "_QUIT_LIMIT", 0.2)
+    procs = spy_on_processes(monkeypatch)
+
+    async def go():
+        async def use():
+            async with firefox.headless_firefox(settle=0):
+                await asyncio.Event().wait()
+
+        task = asyncio.create_task(use())
+        while not procs:
+            await asyncio.sleep(0.05)
+        await asyncio.sleep(1)
+        task.cancel()  # the run stops; Firefox ignores Quit and is waited for
+        await asyncio.sleep(0.5)
+        task.cancel()  # and the app quits while it waits
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        await asyncio.sleep(0.2)
+        return procs[0].returncode
+
+    assert asyncio.run(go()) is not None
+    assert list(parent.iterdir()) == []
+
+
 def test_flatpak_firefox_is_preferred_and_native_is_the_fallback(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(firefox.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(firefox, "flatpak_available", lambda: True)
     cmd = firefox.firefox_command(tmp_path)
-    assert cmd[:3] == ["flatpak", "run", firefox.FLATPAK_APP] and "--headless" in cmd and str(tmp_path) in cmd
+    # --die-with-parent: ending `flatpak run` alone leaves the Firefox in the sandbox running
+    assert cmd[:4] == ["flatpak", "run", "--die-with-parent", firefox.FLATPAK_APP]
+    assert "--headless" in cmd and str(tmp_path) in cmd
 
     monkeypatch.setattr(firefox, "flatpak_available", lambda: False)
     cmd = firefox.firefox_command(tmp_path)

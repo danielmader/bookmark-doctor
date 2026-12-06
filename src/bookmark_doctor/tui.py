@@ -339,6 +339,7 @@ class EditScreen(ModalScreen[Change | None]):
 
 class BookmarkDoctor(App):
     TITLE = "Bookmark Doctor"
+    _check_run = 0  # counts check runs, so a cancelled run cannot hide the next one's progress
     ENABLE_COMMAND_PALETTE = False  # unused, and its footer entry takes room
     CSS = """
     #categories { width: 28; border-right: solid $primary; }
@@ -657,8 +658,6 @@ class BookmarkDoctor(App):
             self.notify(t("ui.firefox_none"))
             return
         self._check([r.bookmark.url for r in rows], in_firefox=True)
-
-    _check_run = 0
 
     @work(exclusive=True, group="check")
     async def _check(self, urls: list[str], in_firefox: bool = False) -> None:

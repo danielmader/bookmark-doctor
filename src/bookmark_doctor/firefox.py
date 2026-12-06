@@ -20,6 +20,7 @@ from typing import Any, Protocol, Self
 
 from bookmark_doctor.browser import FLATPAK_APP, flatpak_available
 from bookmark_doctor.checker import (
+    READER_HEAD,
     CheckResult,
     Status,
     challenge_phrase,
@@ -34,13 +35,13 @@ _LOOK_LIMIT = 60.0
 _START_LIMIT = 60.0
 _REPLY_LIMIT = 30.0  # for the hello and the session setup
 _QUIT_LIMIT = 5.0
+_EXIT_LIMIT = 30.0
 _SCRIPT = """
 const text = document.body ? document.body.innerText : "";
 return {title: document.title, final: location.href, text: text.slice(0, 2000), uri: document.documentURI};
 """
 _NOT_FOUND_TITLE = re.compile(r"\b404\b|not found|nicht gefunden")
 _LOGIN_TITLE = re.compile(r"\b(anmelden|anmeldung|sign in|log in|login)\b")
-_HEAD = 300  # characters of visible text that count; further down, words like "blocked" are content
 
 
 @dataclass(frozen=True)
@@ -59,7 +60,7 @@ def judge(url: str, view: PageView | None, checked_at: float | None = None) -> C
     if view is None or not view.text.strip():  # a title alone is too little to judge by
         return None
     title = view.title.lower()
-    head = f"{title}\n{view.text[:_HEAD].lower()}"
+    head = f"{title}\n{view.text[:READER_HEAD].lower()}"
     shown = view.title.strip() or view.final_url
     note = None
     if challenge_phrase(head):
@@ -180,7 +181,8 @@ def _install() -> str:
 
 
 def firefox_command(profile_dir: Path, install: str | None = None) -> list[str]:
-    base = ["firefox"] if (install or _install()) == "native" else ["flatpak", "run", FLATPAK_APP]
+    # --die-with-parent: ending `flatpak run` alone leaves the Firefox in the sandbox running
+    base = ["firefox"] if (install or _install()) == "native" else ["flatpak", "run", "--die-with-parent", FLATPAK_APP]
     return [*base, "--headless", "--new-instance", "--marionette", "--profile", str(profile_dir), "about:blank"]
 
 
@@ -199,15 +201,16 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-def _why(exc: BaseException) -> str:
-    return str(exc) or type(exc).__name__  # a timeout has no message
+def _start_failed(exc: BaseException) -> RuntimeError:
+    why = str(exc) or type(exc).__name__  # a timeout has no message
+    return RuntimeError(t("err.firefox_start", error=why))
 
 
 async def _start(proc: asyncio.subprocess.Process, port: int, settle: float) -> Marionette:
     try:
         client = await Marionette.connect(port, settle, alive=lambda: proc.returncode is None)
     except (OSError, TimeoutError, FirefoxGone) as exc:
-        raise RuntimeError(t("err.firefox_start", error=_why(exc))) from exc
+        raise _start_failed(exc) from exc
     try:
         await asyncio.wait_for(client.command("WebDriver:NewSession", {}), _REPLY_LIMIT)
         await asyncio.wait_for(
@@ -215,11 +218,20 @@ async def _start(proc: asyncio.subprocess.Process, port: int, settle: float) -> 
         )
     except (TimeoutError, FirefoxGone, MarionetteError) as exc:
         await client.close()
-        raise RuntimeError(t("err.firefox_start", error=_why(exc))) from exc
+        raise _start_failed(exc) from exc
     except BaseException:
         await client.close()
         raise
     return client
+
+
+def _end(proc: asyncio.subprocess.Process, kill: bool = False) -> None:
+    if proc.returncode is None:
+        with contextlib.suppress(ProcessLookupError):
+            if kill:
+                proc.kill()
+            else:
+                proc.terminate()
 
 
 async def _stop(proc: asyncio.subprocess.Process, client: Marionette | None) -> None:
@@ -229,16 +241,18 @@ async def _stop(proc: asyncio.subprocess.Process, client: Marionette | None) -> 
             with contextlib.suppress(Exception):
                 await asyncio.wait_for(client.command("Marionette:Quit", {"flags": ["eAttemptQuit"]}), _QUIT_LIMIT)
             await client.close()
-        elif proc.returncode is None:
-            with contextlib.suppress(ProcessLookupError):
-                proc.terminate()
+        else:
+            _end(proc)
     finally:
         try:
-            await asyncio.wait_for(proc.wait(), 30)
+            await asyncio.wait_for(proc.wait(), _EXIT_LIMIT)
         except TimeoutError:
-            with contextlib.suppress(ProcessLookupError):
-                proc.kill()
+            _end(proc, kill=True)
             await proc.wait()
+        except asyncio.CancelledError:  # the app quits while Firefox shuts down: do not leave it running
+            _end(proc, kill=True)
+            await proc.wait()
+            raise
 
 
 @contextlib.asynccontextmanager
