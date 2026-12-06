@@ -2,10 +2,21 @@ import asyncio
 from pathlib import Path
 
 import pytest
+from textual.widgets import OptionList
 
 from bookmark_doctor import settings
+from bookmark_doctor.places import Bookmark
 from bookmark_doctor.profiles import Profile
-from bookmark_doctor.tui import BookmarkDoctor
+from bookmark_doctor.review import CATEGORIES, build_rows
+from bookmark_doctor.store import Change
+from bookmark_doctor.tui import (
+    COLORS,
+    RED,
+    YELLOW,
+    BookmarkDoctor,
+    _care_cell,
+    _status_cell,
+)
 
 
 @pytest.fixture
@@ -159,3 +170,40 @@ def test_language_switch_before_a_profile_is_chosen(monkeypatch) -> None:
     monkeypatch.setattr("bookmark_doctor.tui.discover_profiles", list)
     result = drive(BookmarkDoctor(None, "all"), ["L"])
     assert result == ["tui", "--category", "all"]
+
+
+def test_moving_through_the_sidebar_skips_headings_and_blank_lines(profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(profile, "problems")
+        async with app.run_test(size=(80, 40)) as pilot:
+            await pilot.pause()
+            options = app.query_one("#categories", OptionList)
+            options.focus()
+            seen = []
+            for key in ["down"] * len(CATEGORIES) + ["up"] * len(CATEGORIES):
+                await pilot.press(key)
+                await pilot.pause()
+                seen.append((options.highlighted_option.id, app.category_key))
+            return seen
+
+    seen = asyncio.run(go())
+    assert all(opt is not None and opt == key for opt, key in seen), seen
+    assert {key for _, key in seen} == {c.key for c in CATEGORIES}
+
+
+def test_every_category_has_a_colour() -> None:
+    assert COLORS.keys() == {c.key for c in CATEGORIES}
+
+
+def test_status_cell_marks_a_planned_delete_red_and_a_change_yellow() -> None:
+    url = "https://example.com/"
+    marks = [Bookmark(g, g, url + g, "Menu", ("t",), None, 0) for g in ("del", "edit")]
+    pending = {"del": Change("del", "delete"), "edit": Change("edit", "update", url="https://example.org/")}
+    cells = {r.bookmark.guid: _status_cell(r) for r in build_rows(marks, {}, set(), pending)}
+    assert cells["del"].plain.startswith("✎") and RED in str(cells["del"].style)
+    assert cells["edit"].plain.startswith("✎") and YELLOW in str(cells["edit"].style)
+
+
+def test_care_cell_shows_the_symbol_of_each_tidy_up_category() -> None:
+    (row,) = build_rows([Bookmark("g", "g", "https://example.com/?utm_source=x", "Menu", (), None, 0)], {}, set(), {})
+    assert _care_cell(row).plain == "◎#"
