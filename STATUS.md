@@ -7,8 +7,8 @@ erzwungen).
 
 Seit 2026-12-06 öffentlich unter MPL-2.0. Vorher wurde die Historie bereinigt: echte
 Lesezeichen-URLs in Testdaten, Gerätenamen und die private E-Mail-Adresse sind ersetzt; ein
-Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo heißt
-`bookmark-doctor-old` und soll gelöscht werden (macht Mad).
+Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
+`bookmark-doctor-old` hat Mad am 2026-12-06 auf GitHub gelöscht.
 
 ## Fertig
 
@@ -43,9 +43,8 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo 
 
 - Symbole und Farben (2026-12-06, Wunsch von Mad): jede Kategorie hat ein Symbol (auch in
   `check` und `categories`) und in der TUI eine Farbe; Pflege-Symbole in eigener Spalte;
-  Abschnitte der Leiste mit Abstand und farbiger Überschrift. Nur headless geprüft
-  (Bildschirmabzug als SVG), noch nicht in Mads Terminal. Die Oberfläche davor hat Mad am
-  2026-12-06 auf dem Laptop bestätigt.
+  Abschnitte der Leiste mit Abstand und farbiger Überschrift. Mad hat es am 2026-12-06
+  in seinem Terminal ausprobiert und bestätigt.
 
 ## Offen
 

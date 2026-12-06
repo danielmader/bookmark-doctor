@@ -41,7 +41,9 @@ uv run bookmark-doctor --lang de       # Deutsch (wird gespeichert; zurück mit 
 ```
 
 `check` druckt am Ende dieselbe Liste wie die Kategorie-Leiste der TUI: gleiche Namen,
-gleiche Zahlen. Was jede Kategorie bedeutet, zeigt `?` in der TUI oder `categories`.
+gleiche Zahlen, mit demselben Symbol pro Kategorie. In der TUI hat jede Kategorie dazu eine
+Farbe, und eine eigene Spalte zeigt die Pflege-Symbole einer Zeile (Tracker, ohne Tag,
+doppelt). Was jede Kategorie bedeutet, zeigt `?` in der TUI oder `categories`.
 
 Prüfen geht, während Firefox läuft (das Tool liest eine Kopie). **Schreiben geht nur bei
 geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
@@ -107,8 +109,8 @@ Anderer Browser: `BOOKMARK_DOCTOR_BROWSER="xdg-open"`.
 
 ## Lizenz
 
-[Mozilla Public License 2.0](LICENSE). `places.py` und `placesfn.py` enthalten Code, der aus
-Firefox (ebenfalls MPL-2.0) portiert ist.
+[Mozilla Public License 2.0](LICENSE). `placesfn.py` ist aus Firefox (ebenfalls MPL-2.0)
+portiert; `places.py` bildet die Schreibwege von Firefox nach.
 
 ## Entwicklung
 
