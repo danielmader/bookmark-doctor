@@ -49,14 +49,16 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Befund (vorher 18 und 88 Meldungen); beide als Dev-Abhängigkeit festgelegt. Dabei behoben:
   Im Profil-Dialog stürzten `c`, `C`, `r`, `i`, `x` und `a` ab; jetzt wirken die
   Lesezeichen-Tasten erst mit geladenem Profil.
+- Firefox Sync übernimmt die Änderungen: Was `apply` geschrieben hat, kam per Sync auf Mads
+  anderen Geräten an (Mad, 2026-12-06).
+- Erkennung nachgeschärft (2026-12-06, Wunsch von Mad), gemessen an allen 2323 Seiten einer
+  neuen Prüfung von Mads Profil; ein Firefox ohne Fenster diente als Vergleich. Neu erkannt:
+  Botschutz-Seiten, die mit HTTP 200 kommen (11, vorher „ok“), geparkte GoDaddy-Domains
+  (`/lander`) und Seiten, die ihre eigene Domain zum Verkauf anbieten (3, vorher „ok“);
+  401 heißt jetzt „Anmeldung nötig“. Die übrigen 2303 Urteile blieben gleich.
 
 ## Offen
 
-- **Sync-Upload nicht beobachtet.** Die Zähler stehen wie bei Firefox selbst, aber ein
-  echter Sync-Lauf nach `apply` wurde noch nicht geprüft. Vorschlag: erste echte Anwendung
-  mit 1–2 Änderungen, dann auf einem zweiten Gerät nachsehen. Erster echter Test
-  (2026-12-05, Mad): ein Lesezeichen im Profil `default-release` gelöscht, funktioniert;
-  dort ist Sync nicht eingerichtet, der Sync-Teil bleibt also offen.
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`
   liefert wie Firefox. Wenn nicht, legt ein URL-Wechsel eine zweite `moz_places`-Zeile für
   dieselbe Seite an (harmlos, aber unschön). Prüfbar mit einem Fall im Orakel-Skript.
@@ -64,5 +66,7 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   auflösbar ist) erscheinen als „tot“. Abhilfe: Domain mit `w` von der Prüfung ausnehmen.
 - 18 Links eines Netzwerks mit Anmeldepflicht landen auf der Startseite; sie
   stehen unter „Seite weg?“, nicht unter „tot“.
-- Erkennung von Botschutz und geparkten Domains beruht auf Textmustern; nach den ersten
-  echten Läufen nachschärfen.
+- Botschutz ist meist kein Problem des Links: Ein Firefox ohne Fenster (Marionette, leeres
+  Profil) zeigte am 2026-12-06 von 166 Botschutz-Links aus Mads Profil 121 mit echtem Inhalt;
+  25 blieben in der Prüfung hängen, 6 waren weg (404), 7 verlangten eine Anmeldung, 7 luden
+  nicht. Idee: Botschutz-Links per Firefox nachprüfen; noch nicht entschieden.
