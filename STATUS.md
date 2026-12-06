@@ -57,8 +57,9 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   (`/lander`) und Seiten, die ihre eigene Domain zum Verkauf anbieten (3, vorher „ok“);
   401 heißt jetzt „Anmeldung nötig“ (6 Links, Status bleibt Botschutz). Ein Link auf eine
   Startseite (`/de/`, `/index.php`, `/home/`), der auf `/` landet, ist nicht mehr „Seite weg?“
-  (9 Links; 6 jetzt „umgezogen“, 3 „ok“). Die übrigen 2294 Urteile blieben gleich; alle
-  29 Änderungen von Hand geprüft.
+  (8 Links; 6 jetzt „umgezogen“, 2 „ok“). Die übrigen 2295 Urteile blieben gleich; alle
+  28 Änderungen von Hand geprüft. Ein zweites Review fand zu weite Muster für „zum Verkauf“
+  und „geparkt“ (z.B. „example.com is not for sale“); enger gefasst, die 28 Änderungen bleiben.
 - Firefox-Nachprüfung (2026-12-06, Mad hat sie gewünscht): Taste `f` und Befehl `firefox`
   öffnen Botschutz-Links in einem Firefox ohne Fenster (Marionette, Wegwerf-Profil). Lauf über
   eine Kopie von Mads Zustand: 166 Botschutz-Links in 1531 s (gut 9 s pro Link); danach 122 ok,

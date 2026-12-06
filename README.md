@@ -26,8 +26,9 @@ Was es anders macht als Browser-Erweiterungen:
 - **Englisch und Deutsch.** Standard ist Englisch.
 - **Zweite Meinung von Firefox.** Links mit Botschutz öffnet auf Wunsch ein Firefox ohne
   Fenster (Taste `f`, Befehl `firefox`). Zeigt er echten Inhalt, gilt der Link als ok; zeigt
-  er „nicht gefunden“, eine Anmeldeseite oder eine geparkte Domain, steht das beim Link.
-  Das dauert etwa 8–10 Sekunden pro Link.
+  er „nicht gefunden“, die Startseite, eine Anmeldeseite oder eine geparkte Domain, steht das
+  beim Link. Das dauert etwa 8–10 Sekunden pro Link. Wird eine normale Prüfung danach wieder
+  abgewiesen, bleibt das Urteil von Firefox 30 Tage lang stehen.
 - **Firefox Sync:** Das Tool führt die Sync-Zähler (`syncChangeCounter`) und die
   Löschmarken (Tombstones) so nach, wie Firefox' Quellcode es tut. Sync hat die
   geschriebenen Änderungen auf andere Geräte übertragen (siehe `STATUS.md`).
