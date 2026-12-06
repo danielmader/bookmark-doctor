@@ -1,6 +1,6 @@
 # Status
 
-Stand 2026-12-05.
+Stand 2026-12-06.
 
 ## Fertig
 
@@ -16,6 +16,16 @@ Stand 2026-12-05.
   wegen fehlender Zwischenzertifikate waren Fehlalarme (6 von 11); seitdem behoben.
 - TUI: prüfen, Kategorien stapelweise im Browser öffnen, bearbeiten (Tags, Wayback,
   Vorschlag), löschen, ignorieren, anwenden.
+- Oberfläche überarbeitet (2026-12-06, Wunsch von Mad): passt in 80 Spalten (mit Textual
+  headless bei 80, 100, 140 und 200 Spalten getestet), Hilfe mit `?`, Englisch/Deutsch
+  (Standard Englisch, `L` oder `--lang`), Kategorie „mit Tracker“ und Whitelist (`w`).
+  CLI und TUI zeigen dieselben Kategorien mit denselben Zahlen; „ok“ zählt jetzt jeden
+  funktionierenden Link, auch ohne Tag. Alte Prüfergebnisse zeigen ihren gespeicherten
+  deutschen Detailtext, bis der Link neu geprüft wird.
+  Ein Review mit frischem Kontext fand danach 10 Punkte (u.a. Absturz bei `[` im Titel,
+  `c`/`r` prüften Whitelist-Domains, kaputte `settings.json` verhinderte den Start); alle
+  behoben und mit Tests abgedeckt. Bewusst so gelassen: „Diese Domain wieder prüfen“ entfernt
+  auch einen Eintrag der Elterndomain, der die Domain abdeckt.
 - Schreibweg nach Firefox-Quellcode; geprüft mit `scripts/firefox_oracle.py` gegen
   Firefox 161 (Schema 88): URL-Wechsel mit Tags und Schlüsselwort, Tag setzen, Löschen
   mit Tombstone, Konsistenz. Ein unabhängiger Review gegen den Firefox-Quellcode fand
@@ -34,10 +44,12 @@ Stand 2026-12-05.
   liefert wie Firefox. Wenn nicht, legt ein URL-Wechsel eine zweite `moz_places`-Zeile für
   dieselbe Seite an (harmlos, aber unschön). Prüfbar mit einem Fall im Orakel-Skript.
 - Intranet-Hosts unter einer öffentlichen Domain (z.B. ein Firmenrechner, der nur im VPN
-  auflösbar ist) erscheinen als „tot“. Abhilfe heute: mit `i` ignorieren.
+  auflösbar ist) erscheinen als „tot“. Abhilfe: Domain mit `w` von der Prüfung ausnehmen.
 - 18 Links eines Netzwerks mit Anmeldepflicht landen auf der Startseite; sie
   stehen unter „Seite weg?“, nicht unter „tot“.
 - Erkennung von Botschutz und geparkten Domains beruht auf Textmustern; nach den ersten
   echten Läufen nachschärfen.
+- Noch nicht von Mad in einem echten Terminal ausprobiert: die neue Oberfläche auf dem
+  Laptop, `L`-Umschalten (startet den Prozess neu) und der Whitelist-Dialog.
 - Keine Lizenz festgelegt. `places.py` und `placesfn.py` enthalten aus Firefox übernommenen
   Code (MPL-2.0).

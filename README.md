@@ -10,15 +10,20 @@ Was es anders macht als Browser-Erweiterungen:
   und nimmt Tags und Schlüsselwort auf die neue URL mit, so wie Firefox' eigener
   Bearbeiten-Dialog.
 - **Wenig Fehlalarme.** „Tot“ heißt nur: Domain existiert nicht, HTTP 404/410 oder Domain
-  geparkt. Botschutz (Cloudflare, Captcha, 403/429), langsame Server, Serverfehler und
+  geparkt. Botschutz (Cloudflare, Captcha, 403/429), langsame Server, Fehler und
   Intranet-Adressen bekommen eigene Kategorien. Ein toter Link gilt erst als **bestätigt (✔)**,
   wenn er bei zwei Prüfungen im Abstand von mindestens 20 Stunden tot war.
 - **Zertifikate wie im Browser.** Fehlt dem Server ein Zwischenzertifikat, ergänzt Firefox
   es selbst; das Tool wertet solche Seiten deshalb normal. Abgelaufene oder falsche
-  Zertifikate landen unter „Serverfehler“, mit dem Hinweis, dass die Seite erreichbar ist.
+  Zertifikate landen unter „Fehler“, mit dem Hinweis, dass die Seite erreichbar ist.
 - **Weiterleitungen werden zu Vorschlägen.** Umgezogene Seiten und http→https kann man mit
   einer Taste übernehmen. Geht nur noch http, schlägt das Tool die http-Adresse vor.
-- **Lesezeichen ohne Tag** und **doppelte Lesezeichen** sind eigene Kategorien.
+- **Lesezeichen ohne Tag**, **doppelte Lesezeichen** und **URLs mit Tracker** (`utm_…`,
+  `fbclid`, `gclid` …) sind eigene Kategorien. Für Tracker schlägt das Tool die bereinigte
+  URL vor.
+- **Whitelist:** Tracker-Parameter, die eine Seite wirklich braucht, lassen sich pro Domain
+  erlauben, und ganze Domains (z.B. Intranet) lassen sich von der Prüfung ausnehmen.
+- **Englisch und Deutsch.** Standard ist Englisch.
 - **Firefox Sync:** Das Tool führt die Sync-Zähler (`syncChangeCounter`) und die
   Löschmarken (Tombstones) so nach, wie Firefox' Quellcode es tut. Den Upload über Sync
   selbst hat noch kein Test beobachtet (siehe `STATUS.md`).
@@ -31,7 +36,12 @@ uv run bookmark-doctor -p work    # TUI direkt mit Profil "work"
 uv run bookmark-doctor profiles   # gefundene Profile anzeigen
 uv run bookmark-doctor -p work check   # alle Links prüfen, ohne Oberfläche
 uv run bookmark-doctor -p work apply   # vorgemerkte Änderungen schreiben
+uv run bookmark-doctor categories      # alle Kategorien erklären
+uv run bookmark-doctor --lang de       # Deutsch (wird gespeichert; zurück mit --lang en)
 ```
+
+`check` druckt am Ende dieselbe Liste wie die Kategorie-Leiste der TUI: gleiche Namen,
+gleiche Zahlen. Was jede Kategorie bedeutet, zeigt `?` in der TUI oder `categories`.
 
 Prüfen geht, während Firefox läuft (das Tool liest eine Kopie). **Schreiben geht nur bei
 geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
@@ -40,18 +50,38 @@ geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
 
 | Taste | Wirkung |
 |---|---|
+| `?` | Hilfe: alle Kategorien und Tasten |
 | `C` / `c` / `r` | alle Links / die angezeigte Liste / Auswahl prüfen |
 | `o` | Auswahl im Browser öffnen |
 | `b` | die nächsten 10 Links der Liste als Tabs öffnen (nochmal `b`: die nächsten 10) |
 | `Leertaste` / `m` | Zeile markieren / alle markieren |
 | `e` | bearbeiten: Titel, URL, Tags; mit Wayback-Archiv, Vorschlag, Live-Prüfung |
-| `u` | vorgeschlagene URL übernehmen |
+| `u` | vorgeschlagene URL übernehmen (neue Adresse, ohne Tracker) |
 | `d` | zum Löschen vormerken |
-| `i` | Link ignorieren (z.B. Intranet) |
+| `i` | Link ignorieren (wird nicht mehr geprüft und zählt nicht als Problem) |
+| `w` | Whitelist: Tracker-Parameter der Domain erlauben oder Domain nicht mehr prüfen |
 | `x` | vorgemerkte Änderung verwerfen |
 | `a` | Änderungen in Firefox schreiben |
 | `p` | Profil wechseln |
 | `/` | suchen |
+| `L` | Sprache wechseln (startet die Oberfläche neu; Markierungen und Suche gehen verloren) |
+
+Die Fußzeile zeigt nur die häufigsten Tasten, damit sie in 80 Spalten passt.
+
+## Einstellungen
+
+Sprache und Whitelist stehen in `~/.config/bookmark-doctor/settings.json` und gelten für
+alle Profile. Die TUI schreibt sie mit `L` und `w`; die Datei lässt sich auch von Hand ändern:
+
+```json
+{
+  "language": "de",
+  "allowed_params": {"shop.example": ["utm_source"]},
+  "skip_domains": ["intranet.example"]
+}
+```
+
+Eine Domain in `skip_domains` gilt mit allen Subdomains.
 
 Das Tool öffnet Links im laufenden Firefox (Flatpak oder nativ) mit dem gewählten Profil.
 Anderer Browser: `BOOKMARK_DOCTOR_BROWSER="xdg-open"`.
