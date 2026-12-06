@@ -1,9 +1,10 @@
 import asyncio
-import json
+import sys
 import time
-from collections.abc import Collection
+from contextlib import asynccontextmanager
 from pathlib import Path
 
+import fake_firefox as marionette_fake
 import pytest
 
 from bookmark_doctor import actions, firefox
@@ -25,8 +26,15 @@ def view(title: str, text: str = "Some text.", final: str = "https://example.com
     (view("Seite nicht gefunden"), Status.SOFT404),
     (view("Example Sheets: Anmelden", "E-Mail oder Telefonnummer"), Status.BLOCKED),
     (view("example.com steht zum Verkauf"), Status.PARKED),
-    (view("", "example.com wird kostenlos von einem Anbieter geparkt."), Status.PARKED),
     (view("Car sharing", "Zum Verkauf: example.com Sie können die Domain hier kaufen."), Status.PARKED),
+    (view("", "example.com wird kostenlos von Registrar.example geparkt. Diese Domain erwerben."), Status.PARKED),
+    (view("Houses for sale in Springfield"), Status.OK),
+    (view("Domain kaufen | Example Registrar"), Status.OK),
+    (view("Boats", "example.com – used boats for sale"), Status.OK),
+    (view("Parkhaus am Markt", "Hier wird geparkt, 24 Stunden am Tag."), Status.OK),
+    (view("Access to this page has been denied", "Press & Hold to confirm you are a human"), Status.BLOCKED),
+    (view("Request unsuccessful", "Request unsuccessful. Incapsula incident ID: 123"), Status.BLOCKED),
+    (view("Example", "Checking your browser before accessing example.com."), Status.BLOCKED),
 ])
 def test_judge_reads_the_page_a_reader_sees(page: PageView, status: Status) -> None:
     result = judge("https://example.com/", page, checked_at=1)
@@ -35,38 +43,32 @@ def test_judge_reads_the_page_a_reader_sees(page: PageView, status: Status) -> N
     assert firefox.seen_in_firefox(result)
 
 
+def test_a_deep_link_that_lands_on_the_home_page_is_gone() -> None:
+    url = "https://example.com/news/item-1"
+    home = judge(url, view("Example News", final="https://example.com/"), checked_at=1)
+    assert home is not None and home.status is Status.SOFT404
+    same = judge(url, view("Item 1", final=url), checked_at=1)
+    assert same is not None and same.status is Status.OK
+
+
 @pytest.mark.parametrize("page", [None, view("", ""), view("example.com", "  ")])
 def test_an_empty_or_missing_page_gives_no_verdict(page: PageView | None) -> None:
     assert judge("https://example.com/", page, checked_at=1) is None
 
 
-async def fake_marionette(pages: dict[str, dict], failing: Collection[str] = ()):
-    """A tiny server that speaks Marionette's framing: hello, then [0, id, name, params] → [1, id, error, result]."""
-    current = {"url": "about:blank"}
+async def started(handler) -> tuple[asyncio.Server, int]:
+    srv = await asyncio.start_server(handler, "127.0.0.1", 0)
+    return srv, srv.sockets[0].getsockname()[1]
 
-    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        def send(obj) -> None:
-            data = json.dumps(obj).encode()
-            writer.write(str(len(data)).encode() + b":" + data)
 
-        send({"applicationType": "gecko", "marionetteProtocol": 3})
-        while True:
-            try:
-                size = int((await reader.readuntil(b":"))[:-1])
-            except asyncio.IncompleteReadError:
-                return
-            _, msg_id, name, params = json.loads(await reader.readexactly(size))
-            if name == "WebDriver:Navigate":
-                current["url"] = params["url"]
-                error = {"error": "timeout", "message": "slow"} if params["url"] in failing else None
-                send([1, msg_id, error, None])
-            elif name == "WebDriver:ExecuteScript":
-                send([1, msg_id, None, {"value": pages.get(current["url"], {"title": "", "final": "", "text": ""})}])
-            else:
-                send([1, msg_id, None, {}])
-            await writer.drain()
-
-    return await asyncio.start_server(handle, "127.0.0.1", 0)
+async def look_all(handler, urls: list[str]) -> list[PageView | None]:
+    srv, port = await started(handler)
+    async with srv:
+        client = await Marionette.connect(port, settle=0)
+        try:
+            return [await client.look(u) for u in urls]
+        finally:
+            await client.close()
 
 
 def test_marionette_client_reports_title_text_and_final_url() -> None:
@@ -75,21 +77,80 @@ def test_marionette_client_reports_title_text_and_final_url() -> None:
         "https://example.com/err": {"title": "Problem", "final": "", "text": "Hmm.", "uri": "about:neterror?e=x"},
     }
 
-    async def go():
-        server = await fake_marionette(pages, failing={"https://example.com/a"})
-        port = server.sockets[0].getsockname()[1]
-        async with server:
-            client = await Marionette.connect(port, settle=0)
-            try:
-                urls = ("https://example.com/a", "https://example.com/none", "https://example.com/err")
-                return [await client.look(u) for u in urls]
-            finally:
-                await client.close()
-
-    seen, empty, error_page = asyncio.run(go())
+    urls = ["https://example.com/a", "https://example.com/none", "https://example.com/err"]
+    seen, empty, error_page = asyncio.run(look_all(marionette_fake.server(pages, slow={urls[0]}), urls))
     assert seen == PageView(title="A page", text="Hello", final_url="https://example.com/a2")
-    assert empty == PageView(title="", text="", final_url="")
+    assert empty == PageView(title="", text="", final_url="https://example.com/none")
     assert error_page is None  # Firefox's own "could not load" page says nothing about the link
+
+
+def test_a_link_that_never_loads_does_not_show_the_previous_page() -> None:
+    pages = {"https://example.com/a": {"title": "A page", "final": "https://example.com/a", "text": "Hi", "uri": "x"}}
+    urls = ["https://example.com/a", "https://example.com/stuck"]
+    seen, stale = asyncio.run(look_all(marionette_fake.server(pages, stuck={urls[1]}), urls))
+    assert seen is not None and stale is None
+
+
+def test_firefox_going_away_stops_the_run_with_a_message(tmp_path: Path) -> None:
+    store = Store(tmp_path / "state.sqlite")
+    urls = ["https://example.com/a", "https://example.com/b"]
+
+    async def go():
+        srv, port = await started(marionette_fake.server({}, dies_on={urls[1]}))
+        async with srv:
+            client = await Marionette.connect(port, settle=0)
+
+            @asynccontextmanager
+            async def open_firefox():
+                yield client
+
+            return await actions.verify_in_firefox(store, urls, None, open_firefox)
+
+    with pytest.raises(RuntimeError):
+        asyncio.run(go())
+
+
+def test_no_links_start_no_firefox(tmp_path: Path) -> None:
+    def must_not_start():
+        raise AssertionError("Firefox started")
+
+    assert asyncio.run(actions.verify_in_firefox(Store(tmp_path / "s.sqlite"), [], None, must_not_start)) == []
+
+
+def fake_process(monkeypatch, tmp_path: Path, command: list[str]) -> Path:
+    """Start `command` instead of Firefox; throwaway profiles go below the returned folder."""
+    parent = tmp_path / "profiles"
+    parent.mkdir()
+    monkeypatch.setattr(firefox, "_install", lambda: "native")
+    monkeypatch.setattr(firefox, "_profile_parent", lambda install: parent)
+    monkeypatch.setattr(firefox, "firefox_command", lambda profile, install=None: [*command, "--profile", str(profile)])
+    return parent
+
+
+def test_headless_firefox_starts_reads_and_cleans_up(monkeypatch, tmp_path: Path) -> None:
+    parent = fake_process(monkeypatch, tmp_path, [sys.executable, str(Path(__file__).with_name("fake_firefox.py"))])
+
+    async def go():
+        async with firefox.headless_firefox(settle=0) as ff:
+            return await ff.look("https://example.com/")
+
+    seen = asyncio.run(go())
+    assert seen is not None and seen.title == "Example Domain"
+    assert list(parent.iterdir()) == []  # the throwaway profile is gone
+
+
+def test_a_firefox_that_exits_at_once_fails_fast_and_cleans_up(monkeypatch, tmp_path: Path) -> None:
+    parent = fake_process(monkeypatch, tmp_path, [sys.executable, "-c", "pass"])
+
+    async def go():
+        async with firefox.headless_firefox(settle=0):
+            pass
+
+    started_at = time.monotonic()
+    with pytest.raises(RuntimeError):
+        asyncio.run(go())
+    assert time.monotonic() - started_at < 10
+    assert list(parent.iterdir()) == []
 
 
 def test_flatpak_firefox_is_preferred_and_native_is_the_fallback(monkeypatch, tmp_path: Path) -> None:
@@ -116,13 +177,30 @@ class FakeViewer:
 
 
 def fake_firefox(pages: dict[str, PageView | None]):
-    from contextlib import asynccontextmanager
-
     @asynccontextmanager
     async def open_firefox():
         yield FakeViewer(pages)
 
     return open_firefox
+
+
+def plain_check_turned_away(monkeypatch, at: float) -> None:
+    """Every later plain check is turned away again, at time `at`."""
+
+    class StillBlocked:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return None
+
+        async def online(self) -> bool:
+            return True
+
+        async def check_many(self, urls, on_result=None):
+            return [CheckResult(u, Status.BLOCKED, checked_at=at) for u in urls]
+
+    monkeypatch.setattr(actions, "Checker", StillBlocked)
 
 
 def test_firefox_verdicts_are_stored_and_survive_the_next_plain_check(tmp_path: Path, monkeypatch) -> None:
@@ -138,26 +216,26 @@ def test_firefox_verdicts_are_stored_and_survive_the_next_plain_check(tmp_path: 
     verdicts = store.verdicts()
     assert (verdicts[fine].result.status, verdicts[silent].result.status) == (Status.OK, Status.BLOCKED)
 
-    class StillBlocked:
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *exc):
-            return None
-
-        async def online(self) -> bool:
-            return True
-
-        async def check_many(self, urls, on_result=None):
-            return [CheckResult(u, Status.BLOCKED, checked_at=later) for u in urls]
-
     later = time.time() + 1000  # after the Firefox verdicts
-    monkeypatch.setattr(actions, "Checker", StillBlocked)
+    plain_check_turned_away(monkeypatch, at=later)
     asyncio.run(actions.check_and_record(store, [fine, gone, silent]))
     verdicts = store.verdicts()
     assert verdicts[fine].result.status is Status.OK
     assert verdicts[gone].result.status is Status.SOFT404
     assert verdicts[silent].result.checked_at == later  # no Firefox verdict to keep
+
+
+def test_an_old_firefox_verdict_gives_way_to_a_new_check(tmp_path: Path, monkeypatch) -> None:
+    store = Store(tmp_path / "state.sqlite")
+    url = "https://fine.example/"
+    now = time.time()
+    seen = judge(url, view("Fine page"), checked_at=now - 31 * 86400)
+    assert seen is not None
+    store.record([seen])
+
+    plain_check_turned_away(monkeypatch, at=now)
+    asyncio.run(actions.check_and_record(store, [url]))
+    assert store.verdicts()[url].result.status is Status.BLOCKED
 
 
 @pytest.fixture
@@ -211,3 +289,30 @@ def test_f_in_the_tui_opens_the_visible_links_with_bot_protection(blocked_profil
     assert asked == []
     asyncio.run(go("all"))
     assert asked == ["https://shy.example/"]
+
+
+def test_a_new_run_keeps_its_progress_bar_when_the_old_one_is_cancelled(blocked_profile, monkeypatch) -> None:
+    from textual.widgets import ProgressBar
+
+    from bookmark_doctor.tui import BookmarkDoctor
+
+    async def never_done(store, urls, on_result=None):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await asyncio.sleep(0.2)  # Firefox takes a moment to quit
+        return []
+
+    monkeypatch.setattr(actions, "verify_in_firefox", never_done)
+
+    async def go() -> bool:
+        app = BookmarkDoctor(blocked_profile, "all")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await pilot.press("f")
+            await pilot.pause()
+            await pilot.press("f")  # the first run is cancelled, the second one goes on
+            await pilot.pause(0.5)
+            return app.query_one("#progress", ProgressBar).has_class("running")
+
+    assert asyncio.run(go())

@@ -130,6 +130,9 @@ TEXTS: dict[str, dict[str, str]] = {
     "note.firefox_not_found": {
         "en": "Firefox shows a 'not found' page: {title}", "de": "Firefox zeigt „nicht gefunden“: {title}",
     },
+    "note.firefox_to_home": {
+        "en": "Firefox lands on the home page: {url}", "de": "Firefox landet auf der Startseite: {url}",
+    },
     "note.firefox_login": {"en": "Firefox shows a login page: {title}", "de": "Firefox zeigt eine Anmeldeseite: {title}"},
     "note.firefox_parked": {
         "en": "Firefox shows a parked domain: {title}", "de": "Firefox zeigt eine geparkte Domain: {title}",
@@ -161,12 +164,16 @@ TEXTS: dict[str, dict[str, str]] = {
     "note.http_only": {"en": "https fails, http works", "de": "https geht nicht, http schon"},
     # -- errors outside the TUI --
     "err.no_firefox": {
-        "en": "No Firefox found (neither 'firefox' nor 'flatpak' on PATH).",
-        "de": "Kein Firefox gefunden (weder 'firefox' noch 'flatpak' im PATH).",
+        "en": "No Firefox found: neither the Flatpak org.mozilla.firefox nor a 'firefox' command on PATH.",
+        "de": "Kein Firefox gefunden: weder das Flatpak org.mozilla.firefox noch ein Befehl 'firefox' im PATH.",
     },
     "err.firefox_start": {
         "en": "Firefox did not start or did not answer: {error}",
         "de": "Firefox ist nicht gestartet oder antwortet nicht: {error}",
+    },
+    "err.firefox_lost": {
+        "en": "The connection to Firefox broke: {error}",
+        "de": "Die Verbindung zu Firefox ist abgebrochen: {error}",
     },
     "err.offline": {
         "en": "No internet connection – nothing checked.",

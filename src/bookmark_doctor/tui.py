@@ -658,12 +658,16 @@ class BookmarkDoctor(App):
             return
         self._check([r.bookmark.url for r in rows], in_firefox=True)
 
+    _check_run = 0
+
     @work(exclusive=True, group="check")
     async def _check(self, urls: list[str], in_firefox: bool = False) -> None:
         assert self.store is not None
         urls = list(dict.fromkeys(urls))
         if not urls:
             return
+        self._check_run += 1
+        run_id = self._check_run  # a cancelled run that ends later must not hide this run's bar
         progress = self.query_one("#progress", ProgressBar)
         progress.update(total=len(urls), progress=0)
         progress.add_class("running")
@@ -675,7 +679,8 @@ class BookmarkDoctor(App):
             self.notify(str(exc), severity="error", timeout=10)
             return
         finally:
-            progress.remove_class("running")
+            if run_id == self._check_run:
+                progress.remove_class("running")
         self.rebuild()
         problems = sum(1 for r in results if r.status not in (Status.OK, Status.SKIPPED))
         self.notify(t("ui.check_done", n=len(results), problems=problems))

@@ -14,6 +14,8 @@ from bookmark_doctor.store import Store
 # More failures than this share in one run points at our network, not the links.
 _SUSPICIOUS_SHARE = 0.5
 _NETWORKISH = {Status.ERROR, Status.TIMEOUT, Status.DEAD}
+# A site can change in a month; then a plain check that is turned away counts again.
+_FIREFOX_VERDICT_LIFE = 30 * 86400
 
 
 async def check_and_record(
@@ -38,7 +40,10 @@ def _keep_firefox_verdicts(store: Store, results: list[CheckResult]) -> list[Che
 
     def kept(r: CheckResult) -> bool:
         v = verdicts.get(r.url)
-        return r.status is Status.BLOCKED and v is not None and firefox.seen_in_firefox(v.result)
+        return (
+            r.status is Status.BLOCKED and v is not None and firefox.seen_in_firefox(v.result)
+            and r.checked_at - v.result.checked_at < _FIREFOX_VERDICT_LIFE
+        )
 
     return [r for r in results if not kept(r)]
 
@@ -48,9 +53,12 @@ async def verify_in_firefox(
     open_firefox: Callable[[], AbstractAsyncContextManager[firefox.Viewer]] = firefox.headless_firefox,
 ) -> list[CheckResult]:
     """Open each link in a headless Firefox and store what it showed; one link at a time."""
+    unique = list(dict.fromkeys(urls))
+    if not unique:
+        return []
     results = []
     async with open_firefox() as viewer:
-        for url in dict.fromkeys(urls):
+        for url in unique:
             result = firefox.judge(url, await viewer.look(url))
             if result is not None:
                 store.record([result])  # one by one, so stopping early keeps what was seen

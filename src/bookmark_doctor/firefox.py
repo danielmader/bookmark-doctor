@@ -13,30 +13,31 @@ import shutil
 import socket
 import tempfile
 import time
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, Self
 
 from bookmark_doctor.browser import FLATPAK_APP, flatpak_available
-from bookmark_doctor.checker import CheckResult, Status, parked_marker
+from bookmark_doctor.checker import (
+    CheckResult,
+    Status,
+    challenge_phrase,
+    parked_marker,
+    sent_home,
+)
 from bookmark_doctor.i18n import msg, t
 
 SETTLE = 8.0  # seconds after loading, for bot checks and parking pages to run their scripts
 _PAGE_LOAD_MS = 30_000
 _LOOK_LIMIT = 60.0
 _START_LIMIT = 60.0
+_REPLY_LIMIT = 30.0  # for the hello and the session setup
+_QUIT_LIMIT = 5.0
 _SCRIPT = """
 const text = document.body ? document.body.innerText : "";
 return {title: document.title, final: location.href, text: text.slice(0, 2000), uri: document.documentURI};
 """
-_CHALLENGE = re.compile(
-    r"nur einen moment|just a moment|attention required|client challenge|challenge validation|security check"
-    r"|sicherheitsüberprüfung|are you a robot|verify you are human|ungewöhnlichen datenverkehr|unusual traffic"
-    r"|access denied|zugriff verweigert|anfrage wurde blockiert|request (was )?blocked"
-)
-_FOR_SALE_TITLE = re.compile(r"zum verkauf|for sale|domain kaufen|buy this domain")
-_PARKED_TEXT = re.compile(r"\bgeparkt\b|\bis parked\b|parked free")
 _NOT_FOUND_TITLE = re.compile(r"\b404\b|not found|nicht gefunden")
 _LOGIN_TITLE = re.compile(r"\b(anmelden|anmeldung|sign in|log in|login)\b")
 _HEAD = 300  # characters of visible text that count; further down, words like "blocked" are content
@@ -60,18 +61,21 @@ def judge(url: str, view: PageView | None, checked_at: float | None = None) -> C
     title = view.title.lower()
     head = f"{title}\n{view.text[:_HEAD].lower()}"
     shown = view.title.strip() or view.final_url
-    if _CHALLENGE.search(head):
+    note = None
+    if challenge_phrase(head):
         status, key = Status.BLOCKED, "note.firefox_blocked"
-    elif _FOR_SALE_TITLE.search(title) or _PARKED_TEXT.search(head) or parked_marker(url, head):
+    elif parked_marker(url, head):
         status, key = Status.PARKED, "note.firefox_parked"
     elif _NOT_FOUND_TITLE.search(title):
         status, key = Status.SOFT404, "note.firefox_not_found"
+    elif view.final_url and sent_home(url, view.final_url):
+        status, note = Status.SOFT404, msg("note.firefox_to_home", url=view.final_url)
     elif _LOGIN_TITLE.search(title):
         status, key = Status.BLOCKED, "note.firefox_login"
     else:
         status, key = Status.OK, "note.firefox_ok"
     return CheckResult(
-        url, status, (msg(key, title=shown),), final_url=view.final_url or None,
+        url, status, (note or msg(key, title=shown),), final_url=view.final_url or None,
         checked_at=checked_at if checked_at is not None else time.time(),
     )
 
@@ -81,7 +85,11 @@ def seen_in_firefox(result: CheckResult) -> bool:
 
 
 class MarionetteError(Exception):
-    pass
+    """Firefox answered a command with an error."""
+
+
+class FirefoxGone(RuntimeError):
+    """The connection to Firefox broke; no later command can work."""
 
 
 class Marionette:
@@ -92,29 +100,42 @@ class Marionette:
         self._next_id = 0
 
     @classmethod
-    async def connect(cls, port: int, settle: float = SETTLE, wait: float = _START_LIMIT) -> Self:
+    async def connect(
+        cls, port: int, settle: float = SETTLE, wait: float = _START_LIMIT, alive: Callable[[], bool] = lambda: True,
+    ) -> Self:
+        """Connect once Firefox listens; give up early when `alive` says it has exited."""
         deadline = time.monotonic() + wait
         while True:
             try:
                 reader, writer = await asyncio.open_connection("127.0.0.1", port)
                 break
             except OSError:
-                if time.monotonic() > deadline:
+                if not alive() or time.monotonic() > deadline:
                     raise
                 await asyncio.sleep(0.5)
         client = cls(reader, writer, settle)
-        await client._read()  # the server's hello
+        try:
+            await asyncio.wait_for(client._read(), _REPLY_LIMIT)  # the server's hello
+        except BaseException:
+            await client.close()
+            raise
         return client
 
     async def _read(self) -> Any:
-        size = int((await self._reader.readuntil(b":"))[:-1])
-        return json.loads(await self._reader.readexactly(size))
+        try:
+            size = int((await self._reader.readuntil(b":"))[:-1])
+            return json.loads(await self._reader.readexactly(size))
+        except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, OSError, ValueError) as exc:
+            raise FirefoxGone(t("err.firefox_lost", error=exc)) from exc
 
     async def command(self, name: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         self._next_id += 1
         data = json.dumps([0, self._next_id, name, params or {}]).encode()
-        self._writer.write(str(len(data)).encode() + b":" + data)
-        await self._writer.drain()
+        try:
+            self._writer.write(str(len(data)).encode() + b":" + data)
+            await self._writer.drain()
+        except OSError as exc:
+            raise FirefoxGone(t("err.firefox_lost", error=exc)) from exc
         while True:
             _, msg_id, error, result = await self._read()
             if msg_id == self._next_id:
@@ -130,6 +151,8 @@ class Marionette:
             return None
 
     async def _look(self, url: str) -> PageView | None:
+        with contextlib.suppress(MarionetteError):  # so a link that never loads cannot show the previous page
+            await self.command("WebDriver:Navigate", {"url": "about:blank"})
         with contextlib.suppress(MarionetteError):  # a page that loads slowly may still show enough
             await self.command("WebDriver:Navigate", {"url": url})
         await asyncio.sleep(self._settle)
@@ -176,37 +199,68 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+def _why(exc: BaseException) -> str:
+    return str(exc) or type(exc).__name__  # a timeout has no message
+
+
+async def _start(proc: asyncio.subprocess.Process, port: int, settle: float) -> Marionette:
+    try:
+        client = await Marionette.connect(port, settle, alive=lambda: proc.returncode is None)
+    except (OSError, TimeoutError, FirefoxGone) as exc:
+        raise RuntimeError(t("err.firefox_start", error=_why(exc))) from exc
+    try:
+        await asyncio.wait_for(client.command("WebDriver:NewSession", {}), _REPLY_LIMIT)
+        await asyncio.wait_for(
+            client.command("WebDriver:SetTimeouts", {"pageLoad": _PAGE_LOAD_MS, "script": 10_000}), _REPLY_LIMIT,
+        )
+    except (TimeoutError, FirefoxGone, MarionetteError) as exc:
+        await client.close()
+        raise RuntimeError(t("err.firefox_start", error=_why(exc))) from exc
+    except BaseException:
+        await client.close()
+        raise
+    return client
+
+
+async def _stop(proc: asyncio.subprocess.Process, client: Marionette | None) -> None:
+    """Ask Firefox to quit; a Firefox that never answered, or does not exit, is ended."""
+    try:
+        if client is not None:
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(client.command("Marionette:Quit", {"flags": ["eAttemptQuit"]}), _QUIT_LIMIT)
+            await client.close()
+        elif proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                proc.terminate()
+    finally:
+        try:
+            await asyncio.wait_for(proc.wait(), 30)
+        except TimeoutError:
+            with contextlib.suppress(ProcessLookupError):
+                proc.kill()
+            await proc.wait()
+
+
 @contextlib.asynccontextmanager
 async def headless_firefox(settle: float = SETTLE) -> AsyncGenerator[Viewer]:
     """A headless Firefox in an empty profile that is deleted afterwards; the user's profiles stay untouched."""
     install, port = _install(), _free_port()
     profile = Path(tempfile.mkdtemp(prefix="bookmark-doctor-firefox-", dir=_profile_parent(install)))
-    (profile / "user.js").write_text(
-        f'user_pref("marionette.port", {port});\n'
-        'user_pref("browser.shell.checkDefaultBrowser", false);\n'
-        'user_pref("datareporting.policy.dataSubmissionEnabled", false);\n',
-        encoding="utf-8",
-    )
-    proc = await asyncio.create_subprocess_exec(
-        *firefox_command(profile, install), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
-    )
-    client: Marionette | None = None
     try:
+        (profile / "user.js").write_text(
+            f'user_pref("marionette.port", {port});\n'
+            'user_pref("browser.shell.checkDefaultBrowser", false);\n'
+            'user_pref("datareporting.policy.dataSubmissionEnabled", false);\n',
+            encoding="utf-8",
+        )
+        proc = await asyncio.create_subprocess_exec(
+            *firefox_command(profile, install), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+        )
+        client: Marionette | None = None
         try:
-            client = await Marionette.connect(port, settle)
-        except OSError as exc:
-            raise RuntimeError(t("err.firefox_start", error=exc)) from exc
-        await client.command("WebDriver:NewSession", {})
-        await client.command("WebDriver:SetTimeouts", {"pageLoad": _PAGE_LOAD_MS, "script": 10_000})
-        yield client
+            client = await _start(proc, port, settle)
+            yield client
+        finally:
+            await _stop(proc, client)
     finally:
-        if client is not None:
-            with contextlib.suppress(MarionetteError, OSError, asyncio.IncompleteReadError):
-                await client.command("Marionette:Quit", {"flags": ["eAttemptQuit"]})
-            await client.close()
-        try:
-            await asyncio.wait_for(proc.wait(), 30)
-        except TimeoutError:
-            proc.kill()
-            await proc.wait()
         shutil.rmtree(profile, ignore_errors=True)
