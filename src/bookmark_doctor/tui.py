@@ -488,7 +488,7 @@ class BookmarkDoctor(App):
         history = self.store.history(b.url, 5)
         if history:
             lines.append(t("ui.history", entries=" | ".join(
-                f"{datetime.fromtimestamp(at):%d.%m. %H:%M} {status_label(status)}" for at, status in history
+                f"{datetime.fromtimestamp(at).strftime(t('fmt.time'))} {status_label(status)}" for at, status in history
             )))
         if r.change:
             lines.append(f"[yellow]{escape(t('ui.planned', change=r.change_label))}[/yellow]")

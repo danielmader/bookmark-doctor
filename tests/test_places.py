@@ -224,3 +224,24 @@ def test_origin_flagged_for_recalc_when_tag_entry_sets_frecency(db) -> None:
     write(db, **{guid: {"url": NEW}})
     flag = db.conn.execute("SELECT recalc_frecency FROM moz_origins WHERE host = 'new.example.org'")
     assert flag.fetchone()[0] == 1
+
+
+def test_root_names_with_an_apostrophe_do_not_break_the_query(db, monkeypatch) -> None:
+    from bookmark_doctor import i18n
+    from bookmark_doctor.places import load_bookmarks
+
+    db.bookmark("https://x.example/")
+    monkeypatch.setitem(i18n.TEXTS["root.menu"], "en", "Signets de l'appareil")
+    (mark,) = load_bookmarks(db.conn)
+    assert mark.folder == "Signets de l'appareil"
+
+
+def test_not_a_bookmark_is_reported_in_the_current_language(db) -> None:
+    from bookmark_doctor.places import PlacesWriter
+
+    folder = db.folder("F")
+    guid = db.guid(folder)
+    db.conn.commit()
+    writer = PlacesWriter(db.conn)
+    with pytest.raises(LookupError, match="is not a bookmark"):
+        writer.update_bookmark(guid, title="x")

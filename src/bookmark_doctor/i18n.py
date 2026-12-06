@@ -113,6 +113,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "help.symbol_streak": {"en": "the same result 3 checks in a row", "de": "3 Prüfungen hintereinander dasselbe Ergebnis"},
     "help.symbol_marked": {"en": "marked row (space)", "de": "markierte Zeile (Leertaste)"},
     "help.close": {"en": "Esc or ? closes the help.", "de": "Esc oder ? schließt die Hilfe."},
+    "fmt.time": {"en": "%m/%d %H:%M", "de": "%d.%m. %H:%M"},
     # -- details of a check --
     "note.http": {"en": "HTTP {code}", "de": "HTTP {code}"},
     "note.http_refused": {"en": "HTTP {code}: access denied", "de": "HTTP {code}: Zugriff verweigert"},
@@ -178,6 +179,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "err.quick_check": {"en": "PRAGMA quick_check reports errors", "de": "PRAGMA quick_check meldet Fehler"},
     "err.positions": {"en": "positions in folder {parent} not consecutive", "de": "Positionen im Ordner {parent} nicht fortlaufend"},
     "err.bookmark_not_found": {"en": "Bookmark {guid} not found", "de": "Lesezeichen {guid} nicht gefunden"},
+    "err.not_a_bookmark": {"en": "{guid} is not a bookmark", "de": "{guid} ist kein Lesezeichen"},
     "err.folder_not_empty": {"en": "Non-empty folders are not deleted.", "de": "Nicht-leere Ordner werden nicht gelöscht."},
     "err.tag_too_long": {"en": "Tag longer than {limit} characters: {tag}…", "de": "Tag länger als {limit} Zeichen: {tag}…"},
     "err.invalid_url": {"en": "not a valid URL: {url}", "de": "keine gültige URL: {url}"},
@@ -373,4 +375,9 @@ def notes_to_json(notes: Iterable[Msg]) -> str:
 
 
 def notes_from_json(text: str) -> tuple[Msg, ...]:
-    return tuple(Msg(key, tuple(args.items())) for key, args in json.loads(text))
+    """Raises ValueError for text that is not a list of known messages."""
+    notes = tuple(Msg(key, tuple(args.items())) for key, args in json.loads(text))
+    unknown = [n.key for n in notes if n.key not in TEXTS]
+    if unknown:
+        raise ValueError(f"unknown message keys: {unknown}")
+    return notes

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 from bookmark_doctor.checker import GONE, CheckResult, Status
-from bookmark_doctor.i18n import notes_from_json, notes_to_json
+from bookmark_doctor.i18n import Msg, notes_from_json, notes_to_json
 from bookmark_doctor.profiles import Profile
 
 CONFIRM_AFTER = 20 * 3600  # a dead link must stay dead this long across checks
@@ -53,6 +53,14 @@ class Verdict:
         )
 
 
+def _notes(text: str | None) -> tuple[Msg, ...]:
+    """Notes of a stored check; unreadable ones give way to the stored detail text."""
+    try:
+        return notes_from_json(text) if text else ()
+    except (ValueError, TypeError):
+        return ()
+
+
 class Store:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -77,7 +85,7 @@ class Store:
                 "INSERT INTO checks (url, checked_at, status, detail, http_status, final_url, suggestion,"
                 " elapsed, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
-                    (r.url, r.checked_at, r.status.value, r.legacy_detail, r.http_status,
+                    (r.url, r.checked_at, r.status.value, r.detail, r.http_status,
                      r.final_url, r.suggestion, r.elapsed, notes_to_json(r.notes))
                     for r in results
                 ],
@@ -94,7 +102,7 @@ class Store:
             current = out.get(url)
             if current is None:
                 latest = CheckResult(
-                    url, Status(status), notes_from_json(notes) if notes else (), code, final, suggestion,
+                    url, Status(status), _notes(notes), code, final, suggestion,
                     at, elapsed or 0, legacy_detail=detail or "",
                 )
                 out[url] = Verdict(latest, 1, at)

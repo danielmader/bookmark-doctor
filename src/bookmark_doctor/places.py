@@ -80,7 +80,8 @@ def snapshot(profile: Profile, attempts: int = 3) -> Iterator[sqlite3.Connection
 
 
 def load_bookmarks(conn: sqlite3.Connection) -> list[Bookmark]:
-    names = " ".join(f"WHEN '{g}' THEN '{t(key)}'" for g, key in ROOT_NAMES.items())
+    names = " ".join("WHEN ? THEN ?" for _ in ROOT_NAMES)
+    name_params = [v for g, key in ROOT_NAMES.items() for v in (g, t(key))]
     rows = conn.execute(
         f"""
         WITH RECURSIVE folders(id, path) AS (
@@ -105,7 +106,8 @@ def load_bookmarks(conn: sqlite3.Connection) -> list[Bookmark]:
           AND b.parent <> (SELECT id FROM tags_root)
           AND parent.parent <> (SELECT id FROM tags_root)
         ORDER BY f.path, b.position
-        """
+        """,
+        name_params,
     ).fetchall()
     return [
         Bookmark(
@@ -332,7 +334,7 @@ class PlacesWriter:
     def _bookmark(self, guid: str) -> _Item:
         item = self._item("guid", guid)
         if item.type != TYPE_BOOKMARK or self.tags_root in (item.parent, item.grandparent):
-            raise LookupError(f"{guid!r} ist kein Lesezeichen")
+            raise LookupError(t("err.not_a_bookmark", guid=repr(guid)))
         return item
 
     def _place_id(self, url: str) -> int:

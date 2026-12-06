@@ -125,3 +125,17 @@ def test_labels_follow_the_language(tmp_path: Path) -> None:
     i18n.set_language("de")
     assert (row.status_label, row.change_label) == ("tot (ignoriert)", "ändern: URL")
     assert [c.label for c in CATEGORIES][:2] == ["Probleme", "vorgemerkt"]
+
+
+def test_unreadable_notes_fall_back_to_the_stored_text(tmp_path: Path) -> None:
+    store = Store(tmp_path / "s.sqlite")
+    store.record([CheckResult(URL, Status.DEAD, (msg("note.http", code=404),), checked_at=1)])
+    store.conn.execute("UPDATE checks SET notes = '[[\"note.renamed\", {}]]'")
+    store.conn.commit()
+    assert store.verdicts()[URL].result.detail == "HTTP 404"
+
+
+def test_new_checks_keep_a_readable_detail_for_older_versions(tmp_path: Path) -> None:
+    store = Store(tmp_path / "s.sqlite")
+    store.record([CheckResult(URL, Status.DEAD, (msg("note.http", code=404),), checked_at=1)])
+    assert store.conn.execute("SELECT detail FROM checks").fetchone()[0] == "HTTP 404"
