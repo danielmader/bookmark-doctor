@@ -237,7 +237,7 @@ def test_a_planned_change_stays_visible_in_a_full_detail_panel(busy_profile: Pro
     assert "planned" in visible.lower(), visible
 
 
-@pytest.mark.parametrize("key", ["o", "b"])
-def test_opening_links_before_a_profile_is_chosen_does_nothing(key: str, monkeypatch) -> None:
+@pytest.mark.parametrize("key", ["c", "C", "r", "o", "b", "space", "m", "e", "u", "d", "i", "w", "x", "a", "slash"])
+def test_bookmark_keys_do_nothing_before_a_profile_is_chosen(key: str, monkeypatch) -> None:
     monkeypatch.setattr("bookmark_doctor.tui.discover_profiles", list)
     drive(BookmarkDoctor(None, "all"), [key])  # raises if the app crashed

@@ -381,6 +381,9 @@ class BookmarkDoctor(App):
         Binding("question_mark", "help", t("key.help")),
         Binding("q", "quit", t("key.quit")),
     ]
+    # These keys stay live in the profile picker; all others need a loaded profile.
+    WITHOUT_PROFILE = frozenset({"pick_profile", "toggle_language", "help", "quit"})
+    NEEDS_PROFILE = frozenset(b.action for b in BINDINGS if isinstance(b, Binding)) - WITHOUT_PROFILE
 
     def __init__(self, profile: Profile | None = None, category_key: str = "problems") -> None:
         super().__init__()
@@ -413,6 +416,9 @@ class BookmarkDoctor(App):
         else:
             self.action_pick_profile()
 
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        return self._profile is not None or action not in self.NEEDS_PROFILE
+
     # -- data --
 
     @property
@@ -428,6 +434,7 @@ class BookmarkDoctor(App):
         self.marked.clear()
         self.batch_offset.clear()
         self.sub_title = profile.label()
+        self.refresh_bindings()  # the bookmark keys come alive, see check_action
         self.reload()
 
     def reload(self) -> None:
@@ -614,8 +621,7 @@ class BookmarkDoctor(App):
 
     def action_open(self) -> None:
         urls = [r.bookmark.url for r in self.targets()]
-        if urls:
-            browser.open_urls(self.profile, urls)
+        browser.open_urls(self.profile, urls)
         self.notify(t("ui.opened", n=len(urls)))
 
     def action_open_batch(self) -> None:
@@ -624,9 +630,9 @@ class BookmarkDoctor(App):
         if start >= len(rows):
             start = 0
         batch = rows[start : start + BATCH]
+        browser.open_urls(self.profile, [r.bookmark.url for r in batch])
         self.batch_offset[self.category_key] = start + len(batch)
         if batch:
-            browser.open_urls(self.profile, [r.bookmark.url for r in batch])
             table = self.query_one("#table", DataTable)
             table.move_cursor(row=table.get_row_index(batch[0].bookmark.guid))
         self.notify(
