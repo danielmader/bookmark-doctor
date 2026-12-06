@@ -7,10 +7,12 @@ import os
 import sys
 from datetime import datetime
 
+from rich.text import Text
 from textual import on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, Vertical
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.markup import escape
 from textual.screen import ModalScreen
 from textual.widgets import (
     Button,
@@ -19,6 +21,7 @@ from textual.widgets import (
     Header,
     Input,
     Label,
+    Markdown,
     OptionList,
     ProgressBar,
     Static,
@@ -37,6 +40,7 @@ from bookmark_doctor.review import (
     build_rows,
     category,
     count,
+    explained,
     status_label,
 )
 from bookmark_doctor.settings import host_of
@@ -58,6 +62,48 @@ def _merge(old: Change | None, new: Change) -> Change:
 
 def _tags(text: str) -> tuple[str, ...]:
     return tuple(t.strip() for t in text.split(",") if t.strip())
+
+
+def _columns(width: int) -> list[tuple[str, str, int]]:
+    """Table columns for `width` cells; the title takes what the others leave. URL and info sit below."""
+    fixed = [("", "mark", 1), (t("ui.status"), "status", 13)]
+    if width >= 70:
+        fixed.append(("Host", "host", 18))
+    if width >= 110:
+        fixed += [(t("ui.folder"), "folder", 18), (t("ui.tags"), "tags", 14)]
+    padding = 2 * (len(fixed) + 1) + 2  # one cell left and right of each column, plus the scrollbar
+    title = max(10, width - padding - sum(w for *_, w in fixed))
+    return [*fixed[:2], (t("ui.title"), "title", title), *fixed[2:]]
+
+
+def _help_markdown(keys: list[tuple[str, str]]) -> str:
+    lines = [f"# {t('help.title')}", "", f"## {t('help.categories')}"]
+    for heading, entries in explained():
+        lines += ["", f"### {heading}", ""]
+        lines += [f"- **{label}** – {text}" for label, text in entries]
+    lines += [
+        "", f"## {t('help.symbols')}", "",
+        f"- `✔` {t('help.symbol_confirmed')}", f"- `3×` {t('help.symbol_streak')}", f"- `●` {t('help.symbol_marked')}",
+        "", f"## {t('help.keys')}", "", "| | |", "|---|---|",
+        *(f"| `{key}` | {description} |" for key, description in keys),
+        "", t("help.close"),
+    ]
+    return "\n".join(lines)
+
+
+class HelpScreen(ModalScreen[None]):
+    BINDINGS = [Binding("escape,question_mark", "close", t("key.cancel"))]
+
+    def __init__(self, keys: list[tuple[str, str]]) -> None:
+        super().__init__()
+        self.keys = keys
+
+    def compose(self) -> ComposeResult:
+        with VerticalScroll(classes="dialog help"):
+            yield Markdown(_help_markdown(self.keys), id="help-text")
+
+    def action_close(self) -> None:
+        self.dismiss(None)
 
 
 def _category_options() -> list[Option]:
@@ -170,10 +216,11 @@ class EditScreen(ModalScreen[Change | None]):
                 yield Button(t("key.save"), id="save", variant="primary")
                 if self.row.suggestion:
                     yield Button(t("ui.use_suggestion"), id="suggest")
+                yield Button(t("key.cancel"), id="cancel")
+            with Horizontal(classes="buttons"):
                 yield Button(t("ui.wayback"), id="wayback")
                 yield Button(t("ui.check_url"), id="check")
                 yield Button(t("ui.in_browser"), id="open")
-                yield Button(t("key.cancel"), id="cancel")
 
     @staticmethod
     def _status_text(result: CheckResult | None, suggestion: str | None) -> str:
@@ -244,14 +291,18 @@ class EditScreen(ModalScreen[Change | None]):
 
 class BookmarkDoctor(App):
     TITLE = "Bookmark Doctor"
+    ENABLE_COMMAND_PALETTE = False  # unused, and its footer entry takes room
     CSS = """
-    #categories { width: 30; border-right: solid $primary; }
+    #categories { width: 24; border-right: solid $primary; }
     #search { margin: 0 0; }
+    #table { height: 1fr; }
     #detail { height: 9; border-top: solid $primary; padding: 0 1; }
     #progress { display: none; }
     #progress.running { display: block; }
-    .dialog { width: 90; height: auto; max-height: 90%; padding: 1 2; border: thick $primary; background: $surface; }
+    .dialog { width: 90; max-width: 100%; height: auto; max-height: 90%; padding: 1 2; border: thick $primary;
+              background: $surface; }
     .dialog.wide { width: 120; }
+    .dialog.help { height: 90%; }
     .dialog-title { text-style: bold; margin-bottom: 1; }
     .buttons { height: auto; margin-top: 1; }
     .buttons Button { margin-right: 1; }
@@ -260,23 +311,25 @@ class BookmarkDoctor(App):
     ModalScreen { align: center middle; }
     """
     BINDINGS = [
+        # The footer shows only the everyday keys, so it fits 80 columns; ? lists them all.
         Binding("c", "check_visible", t("key.check_visible")),
-        Binding("C", "check_all", t("key.check_all")),
-        Binding("r", "check_selected", t("key.check_selected")),
+        Binding("C", "check_all", t("key.check_all"), show=False),
+        Binding("r", "check_selected", t("key.check_selected"), show=False),
         Binding("o", "open", t("key.open")),
-        Binding("b", "open_batch", t("key.open_batch", n=BATCH)),
-        Binding("space", "mark", t("key.mark")),
-        Binding("m", "mark_all", t("key.mark_all")),
+        Binding("b", "open_batch", t("key.open_batch", n=BATCH), show=False),
+        Binding("space", "mark", t("key.mark"), show=False),
+        Binding("m", "mark_all", t("key.mark_all"), show=False),
         Binding("e", "edit", t("key.edit")),
-        Binding("u", "accept_suggestion", t("key.suggestion")),
+        Binding("u", "accept_suggestion", t("key.suggestion"), show=False),
         Binding("d", "delete", t("key.delete")),
-        Binding("i", "ignore", t("key.ignore")),
-        Binding("w", "whitelist", t("key.whitelist")),
-        Binding("x", "unqueue", t("key.unqueue")),
+        Binding("i", "ignore", t("key.ignore"), show=False),
+        Binding("w", "whitelist", t("key.whitelist"), show=False),
+        Binding("x", "unqueue", t("key.unqueue"), show=False),
         Binding("a", "apply", t("key.apply")),
-        Binding("p", "pick_profile", t("key.profile")),
-        Binding("slash", "search", t("key.search")),
-        Binding("L", "toggle_language", t("key.language")),
+        Binding("p", "pick_profile", t("key.profile"), show=False),
+        Binding("slash", "search", t("key.search"), show=False),
+        Binding("L", "toggle_language", t("key.language"), show=False),
+        Binding("question_mark", "help", t("key.help")),
         Binding("q", "quit", t("key.quit")),
     ]
 
@@ -290,6 +343,7 @@ class BookmarkDoctor(App):
         self.marked: set[str] = set()
         self.batch_offset: dict[str, int] = {}
         self._preselected = profile
+        self._table_width = 0
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -303,13 +357,7 @@ class BookmarkDoctor(App):
         yield Footer()
 
     def on_mount(self) -> None:
-        table = self.query_one("#table", DataTable)
-        for label, key, width in (
-            ("", "mark", 1), (t("ui.status"), "status", 14), (t("ui.title"), "title", 40),
-            (t("ui.folder"), "folder", 22), (t("ui.tags"), "tags", 18), (t("ui.url"), "url", 50),
-            (t("ui.info"), "info", 50),
-        ):
-            table.add_column(label, key=key, width=width)
+        self.fit_columns()
         if self._preselected:
             self.load_profile(self._preselected)
         else:
@@ -359,23 +407,40 @@ class BookmarkDoctor(App):
             ]
         return rows
 
-    def refresh_table(self) -> None:
+    def refresh_table(self, current: str | None = None) -> None:
         table = self.query_one("#table", DataTable)
-        current = self.current_guid()
+        current = current or self.current_guid()
         table.clear()
+        keys = [c.key.value or "" for c in table.ordered_columns]
         for r in self.visible_rows():
             b = r.bookmark
-            info = r.change_label or (r.verdict.result.detail if r.verdict else "")
-            table.add_row(
-                "●" if b.guid in self.marked else "", r.status_label, b.title, b.folder,
-                ", ".join(b.tags) or "–", b.url, info, key=b.guid,
-            )
+            cells = {
+                "mark": "●" if b.guid in self.marked else "",
+                "status": Text(r.change_label, style="yellow") if r.change else r.status_label,
+                "title": b.title, "host": host_of(b.url), "folder": b.folder, "tags": ", ".join(b.tags) or "–",
+            }
+            table.add_row(*(cells[k] for k in keys), key=b.guid)
         if current and current in self.by_guid:
             try:
                 table.move_cursor(row=table.get_row_index(current))
             except Exception:
                 pass
         self.show_detail()
+
+    def on_resize(self) -> None:
+        self.call_after_refresh(self.fit_columns)
+
+    def fit_columns(self) -> None:
+        table = self.query_one("#table", DataTable)
+        width = table.size.width or self.size.width - 24
+        if width == self._table_width:
+            return
+        self._table_width = width
+        current = self.current_guid()
+        table.clear(columns=True)
+        for label, key, cells in _columns(width):
+            table.add_column(label, key=key, width=cells)
+        self.refresh_table(current)
 
     def current_guid(self) -> str | None:
         table = self.query_one("#table", DataTable)
@@ -400,15 +465,19 @@ class BookmarkDoctor(App):
             return
         r = self.by_guid[guid]
         b = r.bookmark
-        lines = [f"[b]{b.title}[/b]  –  {b.folder}", b.url]
+        lines = [f"[b]{escape(b.title)}[/b]  –  {escape(b.folder)}", escape(b.url)]
+        if r.verdict:
+            lines.append(escape(f"{r.status_label}  {r.verdict.result.detail}".strip()))
+        if b.tags:
+            lines.append(escape(f"{t('ui.tags')}: {', '.join(b.tags)}"))
         if b.keyword:
-            lines.append(t("ui.keyword", keyword=b.keyword))
+            lines.append(escape(t("ui.keyword", keyword=b.keyword)))
         if r.verdict:
             res = r.verdict.result
             if res.final_url and res.final_url != b.url:
-                lines.append(t("ui.lands_on", url=res.final_url))
+                lines.append(escape(t("ui.lands_on", url=res.final_url)))
         if r.suggestion:
-            lines.append(t("ui.suggestion_key", url=r.suggestion))
+            lines.append(escape(t("ui.suggestion_key", url=r.suggestion)))
         if r.domain_skipped:
             lines.append(t("ui.domain_skipped"))
         history = self.store.history(b.url, 5)
@@ -417,7 +486,7 @@ class BookmarkDoctor(App):
                 f"{datetime.fromtimestamp(at):%d.%m. %H:%M} {status_label(status)}" for at, status in history
             )))
         if r.change:
-            lines.append(f"[yellow]{t('ui.planned', change=r.change_label)}[/yellow]")
+            lines.append(f"[yellow]{escape(t('ui.planned', change=r.change_label))}[/yellow]")
         detail.update("\n".join(lines))
 
     # -- events --
@@ -458,6 +527,10 @@ class BookmarkDoctor(App):
         saved.language = "de" if i18n.language() == "en" else "en"
         settings.save(saved)
         self.exit(["-p", str(self.profile.path), "tui", "--category", self.category_key])
+
+    def action_help(self) -> None:
+        keys = [(self.get_key_display(b), b.description) for b in self.BINDINGS if isinstance(b, Binding)]
+        self.push_screen(HelpScreen(keys))
 
     def action_search(self) -> None:
         self.query_one("#search", Input).focus()

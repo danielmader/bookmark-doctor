@@ -142,6 +142,14 @@ def category(key: str) -> Category:
     return next(c for c in CATEGORIES if c.key == key)
 
 
+def explained() -> list[tuple[str, list[tuple[str, str]]]]:
+    """Per group: its heading and (name, explanation) of each category."""
+    return [
+        (t(f"group.{g}"), [(c.label, t(f"help.cat.{c.key}")) for c in CATEGORIES if c.group == g])
+        for g in GROUPS
+    ]
+
+
 def summary_lines(rows: list[Row]) -> list[str]:
     """The sidebar as text: group headings, then each category with its count."""
     counts = count(rows)

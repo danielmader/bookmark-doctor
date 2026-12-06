@@ -15,7 +15,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "group.work": {"en": "work", "de": "Arbeit"},
     "group.status": {"en": "link status", "de": "Link-Status"},
     "group.care": {"en": "tidy up", "de": "Pflege"},
-    "cat.problems": {"en": "all problems", "de": "alle Probleme"},
+    "cat.problems": {"en": "problems", "de": "Probleme"},
     "cat.dead": {"en": "dead", "de": "tot"},
     "cat.parked": {"en": "parked", "de": "geparkt"},
     "cat.soft404": {"en": "page gone?", "de": "Seite weg?"},
@@ -31,12 +31,88 @@ TEXTS: dict[str, dict[str, str]] = {
     "cat.untagged": {"en": "untagged", "de": "ohne Tag"},
     "cat.duplicate": {"en": "duplicate", "de": "doppelt"},
     "cat.unchecked": {"en": "unchecked", "de": "ungeprüft"},
-    "cat.pending": {"en": "planned changes", "de": "geplante Änderungen"},
+    "cat.pending": {"en": "planned", "de": "vorgemerkt"},
     "cat.ignored": {"en": "ignored", "de": "ignoriert"},
     "cat.all": {"en": "all", "de": "alle"},
     "row.ignored": {"en": "{label} (ignored)", "de": "{label} (ignoriert)"},
     "row.delete": {"en": "delete", "de": "löschen"},
     "row.change": {"en": "change: {parts}", "de": "ändern: {parts}"},
+    "help.cat.problems": {
+        "en": "Everything that needs a look: link problems, trackers, missing tags, duplicates.",
+        "de": "Alles, was einen Blick braucht: Link-Probleme, Tracker, fehlende Tags, Doppelte.",
+    },
+    "help.cat.pending": {
+        "en": "Changes planned with e, u or d. a writes them to Firefox.",
+        "de": "Mit e, u oder d vorgemerkte Änderungen. a schreibt sie in Firefox.",
+    },
+    "help.cat.all": {"en": "Every bookmark.", "de": "Alle Lesezeichen."},
+    "help.cat.dead": {
+        "en": "The page is gone for sure: the domain does not exist, or the server answers 404 or 410.",
+        "de": "Die Seite ist sicher weg: Die Domain existiert nicht, oder der Server antwortet 404 oder 410.",
+    },
+    "help.cat.parked": {
+        "en": "The domain is parked or for sale; the old content is gone.",
+        "de": "Die Domain ist geparkt oder steht zum Verkauf; der alte Inhalt ist weg.",
+    },
+    "help.cat.soft404": {
+        "en": "The server answers, but the page says 'not found' or sends you to the home page. "
+        "Often a login wall: look in the browser.",
+        "de": "Der Server antwortet, aber die Seite meldet 'nicht gefunden' oder leitet auf die Startseite um. "
+        "Oft eine Anmeldung: im Browser ansehen.",
+    },
+    "help.cat.redirect": {
+        "en": "The page moved for good (301/308), or only to https or www. u takes the new address.",
+        "de": "Die Seite ist dauerhaft umgezogen (301/308) oder nur auf https oder www. u übernimmt die neue Adresse.",
+    },
+    "help.cat.http_only": {
+        "en": "https fails, but http works. u takes the http address.",
+        "de": "https geht nicht, http schon. u übernimmt die http-Adresse.",
+    },
+    "help.cat.error": {
+        "en": "Server error (5xx or another 4xx), failed connection or certificate problem. "
+        "Often temporary: check again later.",
+        "de": "Serverfehler (5xx oder anderer 4xx), Verbindungsfehler oder Zertifikatsproblem. "
+        "Oft vorübergehend: später neu prüfen.",
+    },
+    "help.cat.timeout": {"en": "No answer within 40 seconds.", "de": "Keine Antwort innerhalb von 40 Sekunden."},
+    "help.cat.blocked": {
+        "en": "The site turns away programs (403, 429, captcha, Cloudflare). The page probably exists: open it in the browser.",
+        "de": "Die Seite weist Programme ab (403, 429, Captcha, Cloudflare). Sie existiert wahrscheinlich: im Browser öffnen.",
+    },
+    "help.cat.local": {
+        "en": "A device or server in the home network or intranet. Not reachable from here does not mean dead.",
+        "de": "Ein Gerät oder Server im Heimnetz oder Intranet. Von hier nicht erreichbar heißt nicht tot.",
+    },
+    "help.cat.skipped": {
+        "en": "Not a web link (for example place: or javascript:). Not checked.",
+        "de": "Kein Weblink (z.B. place: oder javascript:). Wird nicht geprüft.",
+    },
+    "help.cat.ok": {"en": "The link works.", "de": "Der Link funktioniert."},
+    "help.cat.unchecked": {"en": "Not checked yet. c checks the list, C all.", "de": "Noch nicht geprüft. c prüft die Liste, C alle."},
+    "help.cat.ignored": {
+        "en": "Ignored with i, or the domain is on the whitelist (w). Not a problem; C and check leave it out.",
+        "de": "Mit i ignoriert oder Domain auf der Whitelist (w). Kein Problem; C und check lassen es aus.",
+    },
+    "help.cat.tracker": {
+        "en": "The URL carries tracking parameters (utm_…, fbclid, gclid …). u removes them; w allows them on this domain.",
+        "de": "Die URL enthält Tracking-Parameter (utm_…, fbclid, gclid …). u entfernt sie; w erlaubt sie auf dieser Domain.",
+    },
+    "help.cat.untagged": {"en": "Bookmark without a tag. e adds tags.", "de": "Lesezeichen ohne Tag. e fügt Tags hinzu."},
+    "help.cat.duplicate": {
+        "en": "The same URL is bookmarked more than once.",
+        "de": "Dieselbe URL ist mehrfach als Lesezeichen gespeichert.",
+    },
+    "help.title": {"en": "Help", "de": "Hilfe"},
+    "help.categories": {"en": "Categories", "de": "Kategorien"},
+    "help.keys": {"en": "Keys", "de": "Tasten"},
+    "help.symbols": {"en": "Signs in the status column", "de": "Zeichen in der Status-Spalte"},
+    "help.symbol_confirmed": {
+        "en": "dead in two checks at least 20 hours apart",
+        "de": "tot bei zwei Prüfungen im Abstand von mindestens 20 Stunden",
+    },
+    "help.symbol_streak": {"en": "the same result 3 checks in a row", "de": "3 Prüfungen hintereinander dasselbe Ergebnis"},
+    "help.symbol_marked": {"en": "marked row (space)", "de": "markierte Zeile (Leertaste)"},
+    "help.close": {"en": "Esc or ? closes the help.", "de": "Esc oder ? schließt die Hilfe."},
     # -- details of a check --
     "note.http": {"en": "HTTP {code}", "de": "HTTP {code}"},
     "note.http_refused": {"en": "HTTP {code}: access denied", "de": "HTTP {code}: Zugriff verweigert"},
@@ -134,6 +210,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "write planned changes (Firefox must be closed)",
         "de": "vorgemerkte Änderungen schreiben (Firefox muss geschlossen sein)",
     },
+    "cli.categories": {"en": "explain the categories", "de": "Kategorien erklären"},
     "cli.profiles": {"en": "list the profiles found", "de": "gefundene Profile anzeigen"},
     "cli.checking": {
         "en": "Profile {name}: checking {links} links ({bookmarks} bookmarks) …",
@@ -148,7 +225,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "key.cancel": {"en": "Cancel", "de": "Abbrechen"},
     "key.yes": {"en": "Yes", "de": "Ja"},
     "key.save": {"en": "Save", "de": "Speichern"},
-    "key.check_visible": {"en": "Check list", "de": "Liste prüfen"},
+    "key.check_visible": {"en": "Check", "de": "Prüfen"},
     "key.check_all": {"en": "Check all", "de": "Alle prüfen"},
     "key.check_selected": {"en": "Recheck", "de": "Neu prüfen"},
     "key.open": {"en": "Open", "de": "Öffnen"},
@@ -164,6 +241,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "key.profile": {"en": "Profile", "de": "Profil"},
     "key.search": {"en": "Search", "de": "Suchen"},
     "key.whitelist": {"en": "Whitelist", "de": "Whitelist"},
+    "key.help": {"en": "Help", "de": "Hilfe"},
     "key.language": {"en": "Deutsch", "de": "English"},
     # -- TUI: screens --
     "ui.pick_profile": {"en": "Which Firefox profile should be checked?", "de": "Welches Firefox-Profil soll geprüft werden?"},

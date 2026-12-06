@@ -124,4 +124,4 @@ def test_labels_follow_the_language(tmp_path: Path) -> None:
     assert (row.status_label, row.change_label) == ("dead (ignored)", "change: URL")
     i18n.set_language("de")
     assert (row.status_label, row.change_label) == ("tot (ignoriert)", "ändern: URL")
-    assert [c.label for c in CATEGORIES][:2] == ["alle Probleme", "geplante Änderungen"]
+    assert [c.label for c in CATEGORIES][:2] == ["Probleme", "vorgemerkt"]

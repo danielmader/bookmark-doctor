@@ -71,3 +71,30 @@ def test_whitelist_can_stop_checking_a_domain(profile: Profile) -> None:
     run_keys_and_click(app, ["w"], "#skip")
     assert settings.load().skip_domains == ["example.com"]
     assert all(r.domain_skipped and r.ignored for r in app.rows)
+
+
+@pytest.mark.parametrize("width", [80, 100, 140, 200])
+def test_table_fits_the_terminal(profile: Profile, width: int) -> None:
+    async def go():
+        app = BookmarkDoctor(profile, "all")
+        async with app.run_test(size=(width, 24)) as pilot:
+            await pilot.pause()
+            table = app.query_one("#table")
+            return table.virtual_size.width, table.scrollable_content_region.width
+
+    needed, available = asyncio.run(go())
+    assert needed <= available
+
+
+def test_help_opens_with_the_category_explanations(profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(profile)
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await pilot.press("question_mark")
+            await pilot.pause()
+            return type(app.screen).__name__, app.screen.query_one("#help-text").source
+
+    screen, text = asyncio.run(go())
+    assert screen == "HelpScreen"
+    assert "tracking parameters" in text

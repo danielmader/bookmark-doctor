@@ -126,3 +126,16 @@ def test_check_leaves_out_whitelisted_domains(db, places_path: Path, monkeypatch
     monkeypatch.setattr(actions, "check_and_record", fake_check)
     cli.main(["-p", str(places_path.parent), "check"])
     assert checked == ["https://a.example/"]
+
+
+def test_every_category_has_a_name_and_an_explanation() -> None:
+    for c in CATEGORIES:
+        assert f"cat.{c.key}" in i18n.TEXTS and f"help.cat.{c.key}" in i18n.TEXTS, c.key
+
+
+def test_categories_command_explains_each_category(capsys) -> None:
+    assert cli.main(["--lang", "de", "categories"]) == 0
+    out = capsys.readouterr().out
+    assert "Link-Status" in out
+    for c in CATEGORIES:
+        assert c.label in out and i18n.t(f"help.cat.{c.key}") in out, c.key

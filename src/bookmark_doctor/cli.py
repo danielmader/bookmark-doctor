@@ -9,7 +9,7 @@ from bookmark_doctor.checker import Status
 from bookmark_doctor.i18n import t
 from bookmark_doctor.places import load_bookmarks, snapshot
 from bookmark_doctor.profiles import discover_profiles, find_profile, firefox_running
-from bookmark_doctor.review import build_rows, summary_lines
+from bookmark_doctor.review import build_rows, explained, summary_lines
 from bookmark_doctor.store import Store
 
 
@@ -36,6 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--problems-only", action="store_true", help=t("cli.problems_only"))
     sub.add_parser("apply", help=t("cli.apply"))
     sub.add_parser("profiles", help=t("cli.profiles"))
+    sub.add_parser("categories", help=t("cli.categories"))
     return parser
 
 
@@ -43,6 +44,12 @@ def main(argv: list[str] | None = None) -> int:
     choose_language(argv)
     args = build_parser().parse_args(argv)
 
+    if args.command == "categories":
+        for heading, entries in explained():
+            print(f"\n{heading}")
+            for label, text in entries:
+                print(f"  {label}: {text}")
+        return 0
     if args.command == "profiles":
         for p in discover_profiles():
             print(p.label(), t("profile.running") if firefox_running(p) else "")
