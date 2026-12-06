@@ -175,6 +175,16 @@ def test_a_small_page_selling_posters_is_not_parked() -> None:
     assert run(lambda req: html(page), "https://example.com/1/").status is Status.OK
 
 
+@pytest.mark.parametrize("text", [
+    "example.com – used boats for sale",
+    "example.com: cars for sale near you",
+    "Houses for sale in Springfield, listed on example.com",
+])
+def test_a_small_page_that_sells_other_things_is_not_parked(text: str) -> None:
+    page = f"<html><title>Shop</title><body><p>{text}</p></body></html>"
+    assert run(lambda req: html(page), "https://example.com/").status is Status.OK
+
+
 def test_a_page_that_links_to_a_lander_is_not_parked() -> None:
     page = f"<html><body>{'<p>Text.</p>' * 400}<a href=\"/lander\">Landing pages we built</a></body></html>"
     assert run(lambda req: html(page), "https://example.com/").status is Status.OK
@@ -221,6 +231,16 @@ def test_deep_link_redirected_to_home_page_is_soft_404() -> None:
 
     r = run(handler, "https://example.com/artikel/123")
     assert r.status is Status.SOFT404
+
+
+@pytest.mark.parametrize("path", ["/de/", "/en-us", "/index.php", "/home/", "/de/index.html"])
+def test_a_link_to_the_home_page_that_lands_on_the_home_page_is_not_gone(path: str) -> None:
+    def handler(req):
+        if req.url.path != "/":
+            return httpx.Response(301, headers={"location": "https://example.com/"})
+        return html("home")
+
+    assert run(handler, f"https://example.com{path}").status is Status.REDIRECT
 
 
 def test_trailing_slash_redirect_is_ok() -> None:

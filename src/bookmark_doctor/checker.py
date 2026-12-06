@@ -42,24 +42,30 @@ _PARKED_BODY = (
     "hugedomains.com", "afternic", "dan.com/buy-domain", "this domain has expired",
     "domain is parked", "parked domain",
 )
-# Challenge pages sent with 200 are small; real pages can load the same scripts, so only
-# small pages count, and only by their title or a phrase meant for the reader.
+# What bot checks tell the reader. Challenge pages sent with 200 are small, and real pages can
+# load the same scripts, so only small pages count, by their title or visible text.
+CHALLENGE_PHRASES = (
+    "just a moment", "nur einen moment", "attention required", "client challenge", "challenge validation",
+    "security check", "sicherheitsüberprüfung", "are you a robot", "verify you are human",
+    "verifying you are human", "browser wird überprüft", "checking your browser", "press & hold",
+    "has been denied", "incapsula incident", "ungewöhnlichen datenverkehr", "unusual traffic",
+    "anfrage wurde blockiert", "request was blocked", "request blocked", "zugriff verweigert", "access denied",
+    "ddos-guard",
+)
 _CHALLENGE_MAX = 16 * 1024
-_CHALLENGE_TITLE = re.compile(
-    r"<title[^>]*>[^<]*(just a moment|nur einen moment|attention required|client challenge|challenge validation"
-    r"|security check|security checkpoint|sicherheitsüberprüfung|are you a robot)[^<]*</title>",
-    re.IGNORECASE,
-)
-_CHALLENGE_BODY = (
-    "_incapsula_resource", "browser wird überprüft", "checking your browser", "verify you are human",
-)
+_TITLE = re.compile(r"<title[^>]*>([^<]*)</title>")
+_HIDDEN = re.compile(r"<(script|style)\b.*?</\1>", re.DOTALL)
+_TAG = re.compile(r"<[^>]*>")
 # GoDaddy parks a domain with a near-empty page whose script jumps to /lander, its sales page.
 _PARKING_LANDER = re.compile(r"""location(?:\.href)?\s*=\s*["'][^"']*/lander\b""")
 _LANDER_MAX = 4 * 1024
-# A small page whose text puts its own domain right next to "for sale" offers the domain itself.
+# A small page that says its own domain is for sale or parked, in a sentence about the domain.
 _SELLS_ITSELF_MAX = 8 * 1024
-_FOR_SALE = "(zum verkauf|for sale)"
-_TAG = re.compile(r"<[^>]*>")
+_OWN_DOMAIN = (
+    r"{own}\s+(?:is|ist|steht)\b[^\n]{{0,60}}?(zum verkauf|for sale)",
+    r"(zum verkauf|for sale)\s*:\s*{own}",
+    r"{own}\s+(?:\S+\s+){{0,6}}?(geparkt|parked)\b",
+)
 _PARKED_HOSTS = ("sedo.com", "dan.com", "hugedomains.com", "afternic.com", "parkingcrew.net", "bodis.com")
 _SOFT404_TITLE = re.compile(
     r"<title[^>]*>[^<]*(404|not found|nicht gefunden|page not found|seite nicht gefunden)[^<]*</title>",
@@ -145,13 +151,22 @@ def _canonical(url: str) -> tuple[str, str, str]:
 Notes = tuple[Msg, ...]
 
 
-def _challenge(page: str, lowered: str) -> str | None:
+def visible_text(lowered: str) -> str:
+    return _TAG.sub(" ", _HIDDEN.sub(" ", lowered))
+
+
+def challenge_phrase(text: str) -> str | None:
+    return next((p for p in CHALLENGE_PHRASES if p in text), None)
+
+
+def _challenge(lowered: str) -> str | None:
     """What marks a small page as a bot check, if anything."""
-    if len(page) >= _CHALLENGE_MAX:
+    if len(lowered) >= _CHALLENGE_MAX:
         return None
-    if m := _CHALLENGE_TITLE.search(page):
-        return m[1].lower()
-    return next((m for m in _CHALLENGE_BODY if m in lowered), None)
+    if "_incapsula_resource" in lowered:
+        return "_incapsula_resource"
+    title = m[1] if (m := _TITLE.search(lowered)) else ""
+    return challenge_phrase(title) or challenge_phrase(visible_text(lowered))
 
 
 def parked_marker(url: str, lowered: str) -> str | None:
@@ -160,11 +175,22 @@ def parked_marker(url: str, lowered: str) -> str | None:
         return "/lander"
     host = (urlsplit(url).hostname or "").removeprefix("www.")
     if host and len(lowered) < _SELLS_ITSELF_MAX:
-        text = _TAG.sub(" ", lowered)
-        own = re.escape(host)
-        if m := re.search(rf"{own}[^.!?]{{0,80}}?{_FOR_SALE}|{_FOR_SALE}\W{{0,20}}{own}", text):
-            return m[1] or m[2]
+        text, own = visible_text(lowered), re.escape(host)
+        for pattern in _OWN_DOMAIN:
+            if m := re.search(pattern.format(own=own), text):
+                return m[1]
     return next((m for m in _PARKED_BODY if m in lowered), None)
+
+
+# Path parts that still name a home page: a language, an index file, "home".
+_HOME_PART = re.compile(r"[a-z]{2}(?:[-_][a-z]{2})?|index\.\w+|home", re.IGNORECASE)
+
+
+def sent_home(url: str, final_url: str) -> bool:
+    """A link deep into a site that ends on its bare home page: the page itself is gone."""
+    final = urlsplit(final_url)
+    deep = any(not _HOME_PART.fullmatch(part) for part in urlsplit(url).path.split("/") if part)
+    return deep and final.path in ("", "/") and not final.query
 
 
 def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
@@ -183,7 +209,7 @@ def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
         return Status.BLOCKED, (note,), None
     if code >= 400:
         return Status.ERROR, (msg("note.http", code=code),), None
-    challenge = _challenge(f.body, body)
+    challenge = _challenge(body)
     if challenge:
         return Status.BLOCKED, (msg("note.http_bot", code=code, marker=challenge),), None
     final_host = urlsplit(f.final_url).netloc.lower()
@@ -194,8 +220,7 @@ def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
         return Status.SOFT404, (msg("note.soft404_title"),), None
     if not f.history or _same_page(url, f.final_url):
         return Status.OK, (), None
-    final = urlsplit(f.final_url)
-    if urlsplit(url).path.strip("/") and final.path in ("", "/") and not final.query:
+    if sent_home(url, f.final_url):
         return Status.SOFT404, (msg("note.to_home", url=f.final_url),), None
     permanent = all(hop in (301, 308) for hop, _ in f.history)
     if permanent or _canonical(url) == _canonical(f.final_url):
