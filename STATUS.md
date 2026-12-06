@@ -56,6 +56,11 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Botschutz-Seiten, die mit HTTP 200 kommen (11, vorher „ok“), geparkte GoDaddy-Domains
   (`/lander`) und Seiten, die ihre eigene Domain zum Verkauf anbieten (3, vorher „ok“);
   401 heißt jetzt „Anmeldung nötig“. Die übrigen 2303 Urteile blieben gleich.
+- Firefox-Nachprüfung (2026-12-06, Mad hat sie gewünscht): Taste `f` und Befehl `firefox`
+  öffnen Botschutz-Links in einem Firefox ohne Fenster (Marionette, Wegwerf-Profil). Lauf über
+  eine Kopie von Mads Zustand: 166 Botschutz-Links in 1531 s (gut 9 s pro Link); danach 122 ok,
+  5 „Seite weg?“, 39 weiter Botschutz (25 hängen auch in Firefox in der Bot-Prüfung, 7
+  Anmeldeseiten, 7 ohne Urteil). Mads echter Zustand ist noch unverändert.
 
 ## Offen
 
@@ -66,7 +71,3 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   auflösbar ist) erscheinen als „tot“. Abhilfe: Domain mit `w` von der Prüfung ausnehmen.
 - 18 Links eines Netzwerks mit Anmeldepflicht landen auf der Startseite; sie
   stehen unter „Seite weg?“, nicht unter „tot“.
-- Botschutz ist meist kein Problem des Links: Ein Firefox ohne Fenster (Marionette, leeres
-  Profil) zeigte am 2026-12-06 von 166 Botschutz-Links aus Mads Profil 121 mit echtem Inhalt;
-  25 blieben in der Prüfung hängen, 6 waren weg (404), 7 verlangten eine Anmeldung, 7 luden
-  nicht. Idee: Botschutz-Links per Firefox nachprüfen; noch nicht entschieden.
