@@ -43,8 +43,10 @@ def test_sidebar_shows_groups_and_counts(profile: Profile) -> None:
             return [str(options.get_option_at_index(i).prompt) for i in range(options.option_count)]
 
     prompts = asyncio.run(go())
-    assert prompts[0] == "[b]work[/b]"
-    assert "all (2)" in prompts and "unchecked (2)" in prompts and "[b]link status[/b]" in prompts
+    assert prompts[0].startswith("━ work ━")
+    assert prompts.index("") < prompts.index(next(p for p in prompts if p.startswith("━ link status ━")))
+    assert any(p.startswith("∑ all") and p.endswith(" 2") for p in prompts)
+    assert any(p.startswith("○ unchecked") and p.endswith(" 2") for p in prompts)
 
 
 def run_keys_and_click(app: BookmarkDoctor, keys: list[str], button: str) -> None:

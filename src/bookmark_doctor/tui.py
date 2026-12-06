@@ -36,17 +36,20 @@ from bookmark_doctor.profiles import Profile, discover_profiles, firefox_running
 from bookmark_doctor.review import (
     CATEGORIES,
     GROUPS,
+    Category,
     Row,
     build_rows,
     category,
     count,
     explained,
+    row_category,
     status_label,
 )
 from bookmark_doctor.settings import host_of
 from bookmark_doctor.store import Change, Store
 
 BATCH = 10
+SIDEBAR_TEXT = 22  # text cells inside the sidebar: its width minus border, padding and scrollbar
 
 
 def _merge(old: Change | None, new: Change) -> Change:
@@ -66,24 +69,25 @@ def _tags(text: str) -> tuple[str, ...]:
 
 def _columns(width: int) -> list[tuple[str, str, int]]:
     """Table columns for `width` cells; the title takes what the others leave. URL and info sit below."""
-    fixed = [("", "mark", 1), (t("ui.status"), "status", 13)]
+    fixed = [("", "mark", 1), (t("ui.status"), "status", 15), ("", "care", 3)]
     if width >= 70:
         fixed.append(("Host", "host", 18))
     if width >= 110:
         fixed += [(t("ui.folder"), "folder", 18), (t("ui.tags"), "tags", 14)]
     padding = 2 * (len(fixed) + 1) + 2  # one cell left and right of each column, plus the scrollbar
     title = max(10, width - padding - sum(w for *_, w in fixed))
-    return [*fixed[:2], (t("ui.title"), "title", title), *fixed[2:]]
+    return [*fixed[:3], (t("ui.title"), "title", title), *fixed[3:]]
 
 
 def _help_markdown(keys: list[tuple[str, str]]) -> str:
     lines = [f"# {t('help.title')}", "", f"## {t('help.categories')}"]
     for heading, entries in explained():
         lines += ["", f"### {heading}", ""]
-        lines += [f"- **{label}** – {text}" for label, text in entries]
+        lines += [f"- `{c.symbol}` **{c.label}** – {text}" for c, text in entries]
     lines += [
         "", f"## {t('help.symbols')}", "",
         f"- `✔` {t('help.symbol_confirmed')}", f"- `3×` {t('help.symbol_streak')}", f"- `●` {t('help.symbol_marked')}",
+        f"- `✎` {t('help.symbol_planned')}", f"- {t('help.symbol_care')}",
         "", f"## {t('help.keys')}", "", "| | |", "|---|---|",
         *(f"| `{key}` | {description} |" for key, description in keys),
         "", t("help.close"),
@@ -106,11 +110,52 @@ class HelpScreen(ModalScreen[None]):
         self.dismiss(None)
 
 
-def _category_options() -> list[Option]:
-    options = []
+# One colour per category, used for its symbol in the sidebar, the status column and the detail panel.
+RED, ORANGE, YELLOW, GREEN = "#e5534b", "#f0883e", "#d4a72c", "#57ab5a"
+CYAN, BLUE, MAGENTA, PURPLE, PINK, GREY = "#39c5cf", "#539bf5", "#c96198", "#986ee2", "#e275ad", "#768390"
+COLORS = {
+    "problems": RED, "pending": YELLOW, "all": BLUE,
+    "dead": RED, "parked": RED, "soft404": ORANGE, "redirect": CYAN, "http_only": YELLOW, "error": ORANGE,
+    "timeout": YELLOW, "blocked": MAGENTA, "local": BLUE, "skipped": GREY, "ok": GREEN, "unchecked": GREY,
+    "ignored": GREY, "tracker": YELLOW, "untagged": PINK, "duplicate": PURPLE,
+}
+CARE = [c for c in CATEGORIES if c.group == "care"]
+
+
+def _symbol(c: Category) -> tuple[str, str]:
+    return c.symbol, f"bold {COLORS[c.key]}"
+
+
+def _status_cell(r: Row) -> Text:
+    if r.change is not None:
+        color = RED if r.change.action == "delete" else YELLOW
+        return Text("✎ " + r.change_label, style=f"bold {color}")
+    c = row_category(r)
+    return Text.assemble(_symbol(c), " ", (r.status_label, COLORS[c.key]))
+
+
+def _care_cell(r: Row) -> Text:
+    """Symbols of the tidy-up categories the row is in, e.g. tracker and untagged."""
+    return Text.assemble(*(_symbol(c) for c in CARE if c.pred(r)))
+
+
+def _category_prompt(c: Category, n: int, width: int) -> Text:
+    label = c.label[: width - 8]
+    line = Text.assemble(_symbol(c), " ", label, " " * (width - 2 - len(label) - len(str(n))), str(n))
+    if n == 0:
+        line.stylize("dim")
+    return line
+
+
+def _category_options(counts: dict[str, int], width: int) -> list[Option | None]:
+    options: list[Option | None] = []
     for group in GROUPS:
-        options.append(Option(f"[b]{t(f'group.{group}')}[/b]", id=f"group-{group}", disabled=True))
-        options += [Option(c.label, id=c.key) for c in CATEGORIES if c.group == group]
+        if options:
+            options.append(Option("", disabled=True))
+        heading = f" {t(f'group.{group}')} "
+        options.append(Option(Text(f"━{heading}".ljust(width, "━"), style="bold #539bf5"), disabled=True))
+        options += [Option(_category_prompt(c, counts.get(c.key, 0), width), id=c.key)
+                    for c in CATEGORIES if c.group == group]
     return options
 
 
@@ -293,7 +338,7 @@ class BookmarkDoctor(App):
     TITLE = "Bookmark Doctor"
     ENABLE_COMMAND_PALETTE = False  # unused, and its footer entry takes room
     CSS = """
-    #categories { width: 24; border-right: solid $primary; }
+    #categories { width: 28; border-right: solid $primary; }
     #search { margin: 0 0; }
     #table { height: 1fr; }
     #detail { height: 9; border-top: solid $primary; padding: 0 1; }
@@ -348,7 +393,7 @@ class BookmarkDoctor(App):
     def compose(self) -> ComposeResult:
         yield Header()
         with Horizontal():
-            yield OptionList(*_category_options(), id="categories")
+            yield OptionList(*_category_options({}, SIDEBAR_TEXT), id="categories")
             with Vertical():
                 yield Input(placeholder=t("ui.search"), id="search")
                 yield DataTable(id="table", cursor_type="row", zebra_stripes=True)
@@ -389,10 +434,10 @@ class BookmarkDoctor(App):
         )
         self.by_guid = {r.bookmark.guid: r for r in self.rows}
         self.marked &= set(self.by_guid)
-        counts = count(self.rows)
         options = self.query_one("#categories", OptionList)
+        counts = count(self.rows)
         for c in CATEGORIES:
-            options.replace_option_prompt(c.key, f"{c.label} ({counts[c.key]})")
+            options.replace_option_prompt(c.key, _category_prompt(c, counts[c.key], SIDEBAR_TEXT))
         options.highlighted = options.get_option_index(self.category_key)
         self.refresh_table()
 
@@ -415,9 +460,10 @@ class BookmarkDoctor(App):
         for r in self.visible_rows():
             b = r.bookmark
             cells = {
-                "mark": "●" if b.guid in self.marked else "",
-                "status": Text(r.change_label, style="yellow") if r.change else r.status_label,
-                "title": Text(b.title), "host": Text(host_of(b.url)), "folder": Text(b.folder),
+                "mark": Text("●" if b.guid in self.marked else "", style=f"bold {CYAN}"),
+                "status": _status_cell(r), "care": _care_cell(r),
+                "title": Text(b.title, style="strike dim" if r.change and r.change.action == "delete" else ""),
+                "host": Text(host_of(b.url)), "folder": Text(b.folder),
                 "tags": Text(", ".join(b.tags) or "–"),
             }
             table.add_row(*(cells[k] for k in keys), key=b.guid)
@@ -437,7 +483,7 @@ class BookmarkDoctor(App):
 
     def fit_columns(self) -> None:
         table = self.query_one("#table", DataTable)
-        width = table.size.width or self.size.width - 24
+        width = table.size.width or self.size.width - 28
         if width == self._table_width:
             return
         self._table_width = width
@@ -471,8 +517,12 @@ class BookmarkDoctor(App):
         r = self.by_guid[guid]
         b = r.bookmark
         lines = [f"[b]{escape(b.title)}[/b]  –  {escape(b.folder)}", escape(b.url)]
-        if r.verdict:
-            lines.append(escape(f"{r.status_label}  {r.verdict.result.detail}".strip()))
+        c = row_category(r)
+        detail_text = r.verdict.result.detail if r.verdict else ""
+        lines.append(f"[bold {COLORS[c.key]}]{c.symbol} {escape(r.status_label)}[/]  {escape(detail_text)}".rstrip())
+        care = [f"[bold {COLORS[k.key]}]{k.symbol} {escape(k.label)}[/]" for k in CARE if k.pred(r)]
+        if care:
+            lines.append("   ".join(care))
         if b.tags:
             lines.append(escape(f"{t('ui.tags')}: {', '.join(b.tags)}"))
         if b.keyword:
@@ -546,7 +596,7 @@ class BookmarkDoctor(App):
         if guid:
             self.marked ^= {guid}
             table = self.query_one("#table", DataTable)
-            table.update_cell(guid, "mark", "●" if guid in self.marked else "")
+            table.update_cell(guid, "mark", Text("●" if guid in self.marked else "", style=f"bold {CYAN}"))
             table.action_cursor_down()
 
     def action_mark_all(self) -> None:

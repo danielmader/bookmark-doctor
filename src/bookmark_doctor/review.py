@@ -84,6 +84,7 @@ def _status_is(status: Status) -> Callable[[Row], bool]:
 class Category:
     key: str
     group: str  # "work", "status" (every bookmark in exactly one) or "care"
+    symbol: str  # one terminal cell, shown in the sidebar, the table and the check summary
     pred: Callable[[Row], bool]
 
     @property
@@ -92,20 +93,21 @@ class Category:
 
 
 GROUPS = ("work", "status", "care")
-_STATUS_ORDER = (
-    Status.DEAD, Status.PARKED, Status.SOFT404, Status.REDIRECT, Status.HTTP_ONLY, Status.ERROR,
-    Status.TIMEOUT, Status.BLOCKED, Status.LOCAL, Status.SKIPPED, Status.OK,
-)
+STATUS_SYMBOLS = {
+    Status.DEAD: "✗", Status.PARKED: "⊘", Status.SOFT404: "?", Status.REDIRECT: "→", Status.HTTP_ONLY: "↓",
+    Status.ERROR: "!", Status.TIMEOUT: "◷", Status.BLOCKED: "⊠", Status.LOCAL: "⌂", Status.SKIPPED: "·",
+    Status.OK: "✓",
+}
 CATEGORIES: list[Category] = [
-    Category("problems", "work", lambda r: r.link_problem or r.untagged or r.duplicate or r.tracker),
-    Category("pending", "work", lambda r: r.change is not None),
-    Category("all", "work", lambda r: True),
-    *(Category(status_key(s), "status", _status_is(s)) for s in _STATUS_ORDER),
-    Category("unchecked", "status", lambda r: r.verdict is None and not r.ignored),
-    Category("ignored", "status", lambda r: r.ignored),
-    Category("tracker", "care", lambda r: r.tracker),
-    Category("untagged", "care", lambda r: r.untagged),
-    Category("duplicate", "care", lambda r: r.duplicate),
+    Category("problems", "work", "◆", lambda r: r.link_problem or r.untagged or r.duplicate or r.tracker),
+    Category("pending", "work", "✎", lambda r: r.change is not None),
+    Category("all", "work", "∑", lambda r: True),
+    *(Category(status_key(s), "status", sym, _status_is(s)) for s, sym in STATUS_SYMBOLS.items()),
+    Category("unchecked", "status", "○", lambda r: r.verdict is None and not r.ignored),
+    Category("ignored", "status", "–", lambda r: r.ignored),
+    Category("tracker", "care", "◎", lambda r: r.tracker),
+    Category("untagged", "care", "#", lambda r: r.untagged),
+    Category("duplicate", "care", "≡", lambda r: r.duplicate),
 ]
 
 
@@ -142,20 +144,25 @@ def category(key: str) -> Category:
     return next(c for c in CATEGORIES if c.key == key)
 
 
-def explained() -> list[tuple[str, list[tuple[str, str]]]]:
-    """Per group: its heading and (name, explanation) of each category."""
+def explained() -> list[tuple[str, list[tuple[Category, str]]]]:
+    """Per group: its heading and each category with its explanation."""
     return [
-        (t(f"group.{g}"), [(c.label, t(f"help.cat.{c.key}")) for c in CATEGORIES if c.group == g])
+        (t(f"group.{g}"), [(c, t(f"help.cat.{c.key}")) for c in CATEGORIES if c.group == g])
         for g in GROUPS
     ]
+
+
+def row_category(r: Row) -> Category:
+    """The link-status category a row belongs to (exactly one)."""
+    return next(c for c in CATEGORIES if c.group == "status" and c.pred(r))
 
 
 def summary_lines(rows: list[Row]) -> list[str]:
     """The sidebar as text: group headings, then each category with its count."""
     counts = count(rows)
-    width = max(len(c.label) for c in CATEGORIES) + 2
+    width = max(len(c.label) for c in CATEGORIES)
     lines = []
     for group in GROUPS:
-        lines.append(t(f"group.{group}"))
-        lines += [f"{c.label:>{width}}: {counts[c.key]}" for c in CATEGORIES if c.group == group]
+        lines += ["", t(f"group.{group}")] if lines else [t(f"group.{group}")]
+        lines += [f"  {c.symbol} {c.label:<{width}} {counts[c.key]:>6}" for c in CATEGORIES if c.group == group]
     return lines

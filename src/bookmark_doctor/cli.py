@@ -49,8 +49,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "categories":
         for heading, entries in explained():
             print(f"\n{heading}")
-            for label, text in entries:
-                print(f"  {label}: {text}")
+            for c, text in entries:
+                print(f"  {c.symbol} {c.label}: {text}")
         return 0
     if args.command == "profiles":
         for p in discover_profiles():
