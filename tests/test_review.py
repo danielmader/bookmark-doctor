@@ -1,3 +1,5 @@
+import re
+import unicodedata
 from pathlib import Path
 
 from bookmark_doctor import actions, cli, i18n, settings
@@ -47,14 +49,25 @@ def test_skipped_links_have_their_own_category() -> None:
     assert members == {"SKIPPED"}
 
 
-def test_summary_lists_every_category_in_sidebar_order_with_its_count() -> None:
+ENTRY = re.compile(r"^  (\S) (.+?) +(\d+)$")
+
+
+def entries(lines: list[str]) -> list[tuple[str, str, int]]:
+    """(symbol, name, count) of each category line of a summary."""
+    return [(m[1], m[2], int(m[3])) for m in map(ENTRY.match, lines) if m]
+
+
+def test_summary_lists_every_category_in_sidebar_order_with_symbol_and_count() -> None:
     rows = mixed_rows()
-    lines = summary_lines(rows)
     counts = count(rows)
-    for c in CATEGORIES:
-        assert any(line.strip() == f"{c.label}: {counts[c.key]}" for line in lines), c.key
-    labels = [line.split(":")[0].strip() for line in lines if ":" in line]
-    assert labels == [c.label for c in CATEGORIES]
+    assert entries(summary_lines(rows)) == [(c.symbol, c.label, counts[c.key]) for c in CATEGORIES]
+
+
+def test_every_category_has_its_own_single_cell_symbol() -> None:
+    symbols = [c.symbol for c in CATEGORIES]
+    assert len(set(symbols)) == len(symbols)
+    for sym in symbols:
+        assert len(sym) == 1 and unicodedata.east_asian_width(sym) not in ("W", "F"), sym
 
 
 def test_check_prints_the_same_summary_as_the_sidebar(db, places_path: Path, monkeypatch, capsys) -> None:
@@ -74,12 +87,10 @@ def test_check_prints_the_same_summary_as_the_sidebar(db, places_path: Path, mon
     assert cli.main(["--lang", "de", "-p", str(places_path.parent), "check"]) == 0
     out = capsys.readouterr()
     assert "prüfe 2 Links (3 Lesezeichen)" in out.err
-    lines = out.out.splitlines()
-    assert "tot: 1" in [x.strip() for x in lines]
-    assert "ok: 2" in [x.strip() for x in lines]
-    assert "doppelt: 2" in [x.strip() for x in lines]
-    assert "ohne Tag: 0" in [x.strip() for x in lines]  # Firefox tags the URL, so the twin shares "x"
-    assert [x.split(":")[0].strip() for x in lines if ":" in x] == [c.label for c in CATEGORIES]
+    found = {name: n for _, name, n in entries(out.out.splitlines())}
+    assert (found["tot"], found["ok"], found["doppelt"]) == (1, 2, 2)
+    assert found["ohne Tag"] == 0  # Firefox tags the URL, so the twin shares "x"
+    assert list(found) == [c.label for c in CATEGORIES]
 
 
 def test_tracked_urls_get_their_own_category_and_a_clean_suggestion() -> None:

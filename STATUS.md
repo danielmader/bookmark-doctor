@@ -2,6 +2,14 @@
 
 Stand 2026-12-06.
 
+Arbeit läuft auf `testing`; `main` bekommt Änderungen nur per Pull Request (auf GitHub
+erzwungen).
+
+Seit 2026-12-06 öffentlich unter MPL-2.0. Vorher wurde die Historie bereinigt: echte
+Lesezeichen-URLs in Testdaten, Gerätenamen und die private E-Mail-Adresse sind ersetzt; ein
+Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
+`bookmark-doctor-old` hat Mad am 2026-12-06 auf GitHub gelöscht.
+
 ## Fertig
 
 - Lesen aller Profile (nativ + Flatpak, gleiche Dateien werden zusammengefasst), Profilauswahl.
@@ -33,6 +41,11 @@ Stand 2026-12-06.
   Namen in anderer Schreibweise, Längengrenzen, unnötige Sync-Zähler, Frecency-Trigger);
   alle behoben und als Tests in `tests/test_places.py` festgehalten.
 
+- Symbole und Farben (2026-12-06, Wunsch von Mad): jede Kategorie hat ein Symbol (auch in
+  `check` und `categories`) und in der TUI eine Farbe; Pflege-Symbole in eigener Spalte;
+  Abschnitte der Leiste mit Abstand und farbiger Überschrift. Mad hat es am 2026-12-06
+  in seinem Terminal ausprobiert und bestätigt.
+
 ## Offen
 
 - **Sync-Upload nicht beobachtet.** Die Zähler stehen wie bei Firefox selbst, aber ein
@@ -49,7 +62,3 @@ Stand 2026-12-06.
   stehen unter „Seite weg?“, nicht unter „tot“.
 - Erkennung von Botschutz und geparkten Domains beruht auf Textmustern; nach den ersten
   echten Läufen nachschärfen.
-- Noch nicht von Mad in einem echten Terminal ausprobiert: die neue Oberfläche auf dem
-  Laptop, `L`-Umschalten (startet den Prozess neu) und der Whitelist-Dialog.
-- Keine Lizenz festgelegt. `places.py` und `placesfn.py` enthalten aus Firefox übernommenen
-  Code (MPL-2.0).

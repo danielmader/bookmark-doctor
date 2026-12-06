@@ -111,6 +111,14 @@ TEXTS: dict[str, dict[str, str]] = {
         "de": "tot bei zwei Prüfungen im Abstand von mindestens 20 Stunden",
     },
     "help.symbol_streak": {"en": "the same result 3 checks in a row", "de": "3 Prüfungen hintereinander dasselbe Ergebnis"},
+    "help.symbol_planned": {
+        "en": "planned change (yellow) or deletion (red, title struck through)",
+        "de": "vorgemerkte Änderung (gelb) oder Löschung (rot, Titel durchgestrichen)",
+    },
+    "help.symbol_care": {
+        "en": "The narrow column after the status shows the tidy-up symbols `◎` `#` `≡` of the row.",
+        "de": "Die schmale Spalte nach dem Status zeigt die Pflege-Symbole `◎` `#` `≡` der Zeile.",
+    },
     "help.symbol_marked": {"en": "marked row (space)", "de": "markierte Zeile (Leertaste)"},
     "help.close": {"en": "Esc or ? closes the help.", "de": "Esc oder ? schließt die Hilfe."},
     "fmt.time": {"en": "%m/%d %H:%M", "de": "%d.%m. %H:%M"},

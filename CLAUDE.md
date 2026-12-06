@@ -10,3 +10,8 @@
 - Never touch the user's real places.sqlite in tests or experiments. Read through
   `places.snapshot()`; write only to copies.
 - Status of the work: `STATUS.md`.
+- Branches: work on `testing`, merge into `main` only by pull request (Mad, 2026-12-06). GitHub
+  enforces it: `main` requires a pull request (also for admins) and refuses force pushes and
+  deletion.
+- The repository is public. Test data and docs use neutral examples only (`example.com`,
+  profile `work`), never URLs, titles or hosts from a real places.sqlite (Mad, 2026-12-06).

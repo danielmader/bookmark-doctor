@@ -3,6 +3,8 @@ name = "bookmark-doctor"
 version = "0.1.0"
 description = "Check Firefox bookmarks for broken links and fix them without losing tags"
 readme = "README.md"
+license = "MPL-2.0"
+license-files = ["LICENSE"]
 authors = [
     { name = "danielmader", email = "10500110+danielmader@users.noreply.github.com" }
 ]

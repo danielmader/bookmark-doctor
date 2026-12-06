@@ -2,10 +2,22 @@ import asyncio
 from pathlib import Path
 
 import pytest
+from textual.geometry import Region
+from textual.widgets import OptionList
 
 from bookmark_doctor import settings
+from bookmark_doctor.places import Bookmark
 from bookmark_doctor.profiles import Profile
-from bookmark_doctor.tui import BookmarkDoctor
+from bookmark_doctor.review import CATEGORIES, build_rows
+from bookmark_doctor.store import Change
+from bookmark_doctor.tui import (
+    COLORS,
+    RED,
+    YELLOW,
+    BookmarkDoctor,
+    _care_cell,
+    _status_cell,
+)
 
 
 @pytest.fixture
@@ -43,8 +55,10 @@ def test_sidebar_shows_groups_and_counts(profile: Profile) -> None:
             return [str(options.get_option_at_index(i).prompt) for i in range(options.option_count)]
 
     prompts = asyncio.run(go())
-    assert prompts[0] == "[b]work[/b]"
-    assert "all (2)" in prompts and "unchecked (2)" in prompts and "[b]link status[/b]" in prompts
+    assert prompts[0].startswith("━ work ━")
+    assert prompts.index("") < prompts.index(next(p for p in prompts if p.startswith("━ link status ━")))
+    assert any(p.startswith("∑ all") and p.endswith(" 2") for p in prompts)
+    assert any(p.startswith("○ unchecked") and p.endswith(" 2") for p in prompts)
 
 
 def run_keys_and_click(app: BookmarkDoctor, keys: list[str], button: str) -> None:
@@ -157,3 +171,67 @@ def test_language_switch_before_a_profile_is_chosen(monkeypatch) -> None:
     monkeypatch.setattr("bookmark_doctor.tui.discover_profiles", list)
     result = drive(BookmarkDoctor(None, "all"), ["L"])
     assert result == ["tui", "--category", "all"]
+
+
+def test_moving_through_the_sidebar_skips_headings_and_blank_lines(profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(profile, "problems")
+        async with app.run_test(size=(80, 40)) as pilot:
+            await pilot.pause()
+            options = app.query_one("#categories", OptionList)
+            options.focus()
+            seen = []
+            for key in ["down"] * len(CATEGORIES) + ["up"] * len(CATEGORIES):
+                await pilot.press(key)
+                await pilot.pause()
+                option = options.highlighted_option
+                assert option is not None
+                seen.append((option.id, app.category_key))
+            return seen
+
+    seen = asyncio.run(go())
+    assert all(opt is not None and opt == key for opt, key in seen), seen
+    assert {key for _, key in seen} == {c.key for c in CATEGORIES}
+
+
+def test_every_category_has_a_colour() -> None:
+    assert COLORS.keys() == {c.key for c in CATEGORIES}
+
+
+def test_status_cell_marks_a_planned_delete_red_and_a_change_yellow() -> None:
+    url = "https://example.com/"
+    marks = [Bookmark(g, g, url + g, "Menu", ("t",), None, 0) for g in ("del", "edit")]
+    pending = {"del": Change("del", "delete"), "edit": Change("edit", "update", url="https://example.org/")}
+    cells = {r.bookmark.guid: _status_cell(r) for r in build_rows(marks, {}, set(), pending)}
+    assert cells["del"].plain.startswith("✎") and RED in str(cells["del"].style)
+    assert cells["edit"].plain.startswith("✎") and YELLOW in str(cells["edit"].style)
+
+
+def test_care_cell_shows_the_symbol_of_each_tidy_up_category() -> None:
+    (row,) = build_rows([Bookmark("g", "g", "https://example.com/?utm_source=x", "Menu", (), None, 0)], {}, set(), {})
+    assert _care_cell(row).plain == "◎#"
+
+
+@pytest.fixture
+def busy_profile(db, places_path: Path, monkeypatch) -> Profile:
+    monkeypatch.setenv("XDG_DATA_HOME", str(places_path.parent / "data"))
+    folder = db.folder("A folder with a rather long name for the detail panel")
+    url = "https://example.com/" + "/".join(["section"] * 12) + "?utm_source=newsletter&id=7"
+    db.bookmark(url, "A long title " * 8, parent=folder, tags=("one", "two"), keyword="kw")
+    db.conn.close()
+    return Profile("test", places_path.parent)
+
+
+def test_a_planned_change_stays_visible_in_a_full_detail_panel(busy_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(busy_profile, "all")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await pilot.press("d", "y")
+            await pilot.pause()
+            box, text = app.query_one("#detail"), app.query_one("#detail-text")
+            shown = Region(0, 0, text.size.width, box.scrollable_content_region.height)
+            return "\n".join(s.text for s in text.render_lines(shown))
+
+    visible = asyncio.run(go())
+    assert "planned" in visible.lower(), visible
