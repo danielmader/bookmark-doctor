@@ -179,6 +179,11 @@ def test_a_small_page_selling_posters_is_not_parked() -> None:
     "example.com – used boats for sale",
     "example.com: cars for sale near you",
     "Houses for sale in Springfield, listed on example.com",
+    "example.com is a marketplace where you can find cars for sale",
+    "example.com is not for sale",
+    "example.com is the leading site. Houses for sale",
+    "example.com guide to parked cars",
+    "example.com is about parked cars",
 ])
 def test_a_small_page_that_sells_other_things_is_not_parked(text: str) -> None:
     page = f"<html><title>Shop</title><body><p>{text}</p></body></html>"
@@ -241,6 +246,22 @@ def test_a_link_to_the_home_page_that_lands_on_the_home_page_is_not_gone(path: s
         return html("home")
 
     assert run(handler, f"https://example.com{path}").status is Status.REDIRECT
+
+
+@pytest.mark.parametrize("path", ["/go", "/index.php?page=foo", "/de/go"])
+def test_a_short_deep_link_that_lands_on_the_home_page_is_gone(path: str) -> None:
+    def handler(req):
+        if req.url.path != "/":
+            return httpx.Response(301, headers={"location": "https://example.com/"})
+        return html("home")
+
+    assert run(handler, f"https://example.com{path}").status is Status.SOFT404
+
+
+def test_a_small_page_that_mentions_a_security_check_further_down_is_ok() -> None:
+    page = f"<html><title>Club news</title><body><p>{'Our club met on Monday. ' * 20}</p>" \
+        "<p>The security check at the gate was quick.</p></body></html>"
+    assert run(lambda req: html(page), "https://example.com/").status is Status.OK
 
 
 def test_trailing_slash_redirect_is_ok() -> None:

@@ -53,6 +53,7 @@ CHALLENGE_PHRASES = (
     "ddos-guard",
 )
 _CHALLENGE_MAX = 16 * 1024
+READER_HEAD = 300  # characters of visible text that count; further down, words like "blocked" are content
 _TITLE = re.compile(r"<title[^>]*>([^<]*)</title>")
 _HIDDEN = re.compile(r"<(script|style)\b.*?</\1>", re.DOTALL)
 _TAG = re.compile(r"<[^>]*>")
@@ -62,9 +63,13 @@ _LANDER_MAX = 4 * 1024
 # A small page that says its own domain is for sale or parked, in a sentence about the domain.
 _SELLS_ITSELF_MAX = 8 * 1024
 _OWN_DOMAIN = (
-    r"{own}\s+(?:is|ist|steht)\b[^\n]{{0,60}}?(zum verkauf|for sale)",
+    (
+        r"{own}\s+(?:is|ist|steht)\s+(?:(?:now|currently|jetzt|derzeit|nun)\s+)?(?:für\s+\S+(?:\s+\S+)?\s+)?"
+        r"(zum verkauf|for sale)\b"
+    ),
     r"(zum verkauf|for sale)\s*:\s*{own}",
-    r"{own}\s+(?:\S+\s+){{0,6}}?(geparkt|parked)\b",
+    r"{own}\s+(?:is|has been)\s+(?:(?:now|currently)\s+)?(parked)\b",
+    r"{own}\s+wird\s+[^\n]{{0,60}}?\b(geparkt)\b",
 )
 _PARKED_HOSTS = ("sedo.com", "dan.com", "hugedomains.com", "afternic.com", "parkingcrew.net", "bodis.com")
 _SOFT404_TITLE = re.compile(
@@ -166,7 +171,8 @@ def _challenge(lowered: str) -> str | None:
     if "_incapsula_resource" in lowered:
         return "_incapsula_resource"
     title = m[1] if (m := _TITLE.search(lowered)) else ""
-    return challenge_phrase(title) or challenge_phrase(visible_text(lowered))
+    head = " ".join(visible_text(lowered).split())[:READER_HEAD]
+    return challenge_phrase(f"{title}\n{head}")
 
 
 def parked_marker(url: str, lowered: str) -> str | None:
@@ -182,14 +188,15 @@ def parked_marker(url: str, lowered: str) -> str | None:
     return next((m for m in _PARKED_BODY if m in lowered), None)
 
 
-# Path parts that still name a home page: a language, an index file, "home".
-_HOME_PART = re.compile(r"[a-z]{2}(?:[-_][a-z]{2})?|index\.\w+|home", re.IGNORECASE)
+# Paths that still name a home page: a language first, then an index file or "home".
+_LANGUAGES = "ar|bg|cs|da|de|el|en|es|et|fi|fr|he|hr|hu|it|ja|ko|lt|lv|nl|no|pl|pt|ro|ru|sk|sl|sv|tr|uk|zh"
+_HOME_PATH = re.compile(rf"(?:/(?:{_LANGUAGES})(?:[-_][a-z]{{2}})?)?(?:/index\.\w+|/home)?/?", re.IGNORECASE)
 
 
 def sent_home(url: str, final_url: str) -> bool:
     """A link deep into a site that ends on its bare home page: the page itself is gone."""
-    final = urlsplit(final_url)
-    deep = any(not _HOME_PART.fullmatch(part) for part in urlsplit(url).path.split("/") if part)
+    link, final = urlsplit(url), urlsplit(final_url)
+    deep = link.path not in ("", "/") and (bool(link.query) or not _HOME_PATH.fullmatch(link.path))
     return deep and final.path in ("", "/") and not final.query
 
 
