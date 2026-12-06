@@ -243,3 +243,13 @@ def test_not_a_bookmark_is_reported_in_the_current_language(db) -> None:
     writer = PlacesWriter(db.conn)
     with pytest.raises(LookupError, match="is not a bookmark"):
         writer.update_bookmark(guid, title="x")
+
+
+def test_a_bookmark_row_without_a_place_counts_as_gone(db) -> None:
+    from bookmark_doctor.places import PlacesWriter
+
+    guid = db.guid(db.item(2, 1))  # type 1 is a bookmark; Firefox never leaves fk empty
+    db.conn.commit()
+    writer = PlacesWriter(db.conn)
+    with pytest.raises(LookupError, match="is not a bookmark"):
+        writer.update_bookmark(guid, title="x")

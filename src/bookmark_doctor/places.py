@@ -237,7 +237,8 @@ class PlacesWriter:
     ) -> None:
         item = self._bookmark(guid)
         fk, old_url = item.fk, item.url
-        assert fk is not None and old_url is not None  # a bookmark always points at a place
+        if fk is None or old_url is None:  # a damaged row: no URL to change
+            raise LookupError(t("err.not_a_bookmark", guid=repr(guid)))
         self._places.add(fk)
         # Validate everything before the first write.
         new_url = placesfn.normalize_url(url) if url is not None else old_url
