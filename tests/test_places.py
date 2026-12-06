@@ -1,5 +1,3 @@
-import sqlite3
-
 import pytest
 
 from bookmark_doctor import placesfn
@@ -137,7 +135,7 @@ def test_verify_catches_broken_foreign_count(db) -> None:
 def test_bookmark_is_frozen_dataclass() -> None:
     b = Bookmark("g", "t", "u", "f", (), None, 0)
     with pytest.raises(AttributeError):
-        b.title = "x"  # type: ignore[misc]
+        b.title = "x"  # ty: ignore[invalid-assignment]  # the point of the test
 
 
 def test_writer_refuses_unverified_schema(db) -> None:

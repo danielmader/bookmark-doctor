@@ -18,7 +18,7 @@ import shutil
 import sqlite3
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -59,7 +59,7 @@ class Bookmark:
 
 
 @contextmanager
-def snapshot(profile: Profile, attempts: int = 3) -> Iterator[sqlite3.Connection]:
+def snapshot(profile: Profile, attempts: int = 3) -> Generator[sqlite3.Connection]:
     """A private copy of places.sqlite (with its WAL); safe while Firefox runs."""
     with tempfile.TemporaryDirectory(prefix="bookmark-doctor-") as tmp:
         for attempt in range(attempts):
@@ -236,9 +236,10 @@ class PlacesWriter:
         tags: tuple[str, ...] | list[str] | None = None,
     ) -> None:
         item = self._bookmark(guid)
-        self._places.add(item.fk)
+        fk, old_url = item.fk, item.url
+        assert fk is not None and old_url is not None  # a bookmark always points at a place
+        self._places.add(fk)
         # Validate everything before the first write.
-        old_url = item.url
         new_url = placesfn.normalize_url(url) if url is not None else old_url
         wanted_tags = _clean_tags(tags) if tags is not None else None
         if title is not None:
@@ -261,12 +262,12 @@ class PlacesWriter:
             )
         if new_url != old_url:
             self._places.add(self._place_id(new_url))
-            self._reassign_keywords(item.fk, self._place_id(new_url))
+            self._reassign_keywords(fk, self._place_id(new_url))
             if original_tags:
                 # EditUrl untags first, but Firefox drops empty tag folders later
                 # (dispatched), so the folders survive; tagging first keeps them too.
                 self._tag(new_url, original_tags)
-                if not self._is_bookmarked(item.fk):
+                if not self._is_bookmarked(fk):
                     self._untag(old_url, original_tags)
         if wanted_tags is not None:
             self._set_tags(new_url, wanted_tags)
@@ -411,14 +412,16 @@ class PlacesWriter:
             {"url": url, "type": type_, "parent": parent, "title": title, "now": self.now,
              "guid": placesfn.make_guid(), "status": SYNC_NEW},
         )
+        item_id = cur.lastrowid
+        assert item_id is not None  # set by every INSERT
         self._parents.add(parent)
-        position = self._one("SELECT position FROM moz_bookmarks WHERE id = ?", (cur.lastrowid,))
+        position = self._one("SELECT position FROM moz_bookmarks WHERE id = ?", (item_id,))
         self._bump_separators(parent, position + 1)
         grandparent = self._one("SELECT parent FROM moz_bookmarks WHERE id = ?", (parent,))
         if url is not None and grandparent == self.tags_root:
             self._bump_bookmarks_with_url(url)
         self._set_ancestors_last_modified(parent)
-        return cur.lastrowid
+        return item_id
 
     def _remove(self, item: _Item) -> None:
         # Bookmarks.sys.mjs removeBookmarks for one item (folders only when empty).
@@ -578,7 +581,7 @@ def backup_places(profile: Profile, backup_dir: Path, keep: int = 20) -> Path:
 
 
 @contextmanager
-def open_for_write(profile: Profile, backup_dir: Path) -> Iterator[PlacesWriter]:
+def open_for_write(profile: Profile, backup_dir: Path) -> Generator[PlacesWriter]:
     """Lock the profile, back up places.sqlite, and yield a writer.
 
     The writer commits when the block ends without error, else rolls back.

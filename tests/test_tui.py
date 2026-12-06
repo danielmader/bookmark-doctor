@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from textual.geometry import Region
-from textual.widgets import OptionList
+from textual.widgets import Markdown, OptionList
 
 from bookmark_doctor import settings
 from bookmark_doctor.places import Bookmark
@@ -51,7 +51,7 @@ def test_sidebar_shows_groups_and_counts(profile: Profile) -> None:
         app = BookmarkDoctor(profile)
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
-            options = app.query_one("#categories")
+            options = app.query_one("#categories", OptionList)
             return [str(options.get_option_at_index(i).prompt) for i in range(options.option_count)]
 
     prompts = asyncio.run(go())
@@ -107,7 +107,7 @@ def test_help_opens_with_the_category_explanations(profile: Profile) -> None:
             await pilot.pause()
             await pilot.press("question_mark")
             await pilot.pause()
-            return type(app.screen).__name__, app.screen.query_one("#help-text").source
+            return type(app.screen).__name__, app.screen.query_one("#help-text", Markdown).source
 
     screen, text = asyncio.run(go())
     assert screen == "HelpScreen"
@@ -235,3 +235,9 @@ def test_a_planned_change_stays_visible_in_a_full_detail_panel(busy_profile: Pro
 
     visible = asyncio.run(go())
     assert "planned" in visible.lower(), visible
+
+
+@pytest.mark.parametrize("key", ["o", "b"])
+def test_opening_links_before_a_profile_is_chosen_does_nothing(key: str, monkeypatch) -> None:
+    monkeypatch.setattr("bookmark_doctor.tui.discover_profiles", list)
+    drive(BookmarkDoctor(None, "all"), [key])  # raises if the app crashed

@@ -4,14 +4,15 @@ import pytest
 
 from bookmark_doctor import placesfn
 
-
 # Pairs read from a Firefox 161 places.sqlite (moz_places.url, url_hash).
 FIREFOX_HASHES = [
     ("https://www.example.com/de/products/demo/", 47359944037274),
     ("place:sort=14&type=6&maxResults=10&queryType=1", 268505310461816),
     (
-        "place:parent=menu________&parent=unfiled_____&parent=toolbar_____"
-        "&sort=12&excludeQueries=1&maxResults=10&queryType=1",
+        (
+            "place:parent=menu________&parent=unfiled_____&parent=toolbar_____"
+            "&sort=12&excludeQueries=1&maxResults=10&queryType=1"
+        ),
         268507663888154,
     ),
     ("https://example.org/questions/1234567", 47359169490919),

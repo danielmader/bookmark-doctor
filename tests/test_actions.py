@@ -34,6 +34,7 @@ def test_apply_writes_changes_backs_up_and_clears_queue(db, profile) -> None:
     assert set(store.pending()) == {bad}
     assert list(Path(report.backup_dir).glob("places-*.sqlite"))
     import sqlite3
+
     from conftest import PlacesDB
     check = PlacesDB(sqlite3.connect(profile.places))
     assert check.tags_of("https://moved.example/") == {"x", "neu"}

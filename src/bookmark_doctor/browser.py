@@ -29,7 +29,7 @@ def _running_installs() -> set[str]:
 
 def _flatpak_available() -> bool:
     return shutil.which("flatpak") is not None and subprocess.run(
-        ["flatpak", "info", FLATPAK_APP], capture_output=True
+        ["flatpak", "info", FLATPAK_APP], capture_output=True, check=False
     ).returncode == 0
 
 

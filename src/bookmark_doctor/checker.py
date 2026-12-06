@@ -14,6 +14,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Self
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -159,7 +160,14 @@ def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
 
 async def _system_resolve(host: str) -> list[str]:
     infos = await asyncio.get_running_loop().getaddrinfo(host, None, type=socket.SOCK_STREAM)
-    return [info[4][0] for info in infos]
+    return [str(info[4][0]) for info in infos]
+
+
+def _client(transport: httpx.AsyncBaseTransport | None, verify: bool = True) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        http2=transport is None, follow_redirects=True, max_redirects=10,
+        headers=BROWSER_HEADERS, transport=transport, verify=verify,
+    )
 
 
 class _Pacer:
@@ -225,15 +233,11 @@ class Checker:
         self._dns_backoff, self._dns_retries = dns_backoff, dns_retries
         self._dns_ok = asyncio.Event()
         self._dns_ok.set()
-        client_args = dict(
-            http2=transport is None, follow_redirects=True, max_redirects=10,
-            headers=BROWSER_HEADERS, transport=transport,
-        )
-        self._client = httpx.AsyncClient(**client_args)
+        self._client = _client(transport)
         # Only to see whether a page behind a certificate error exists at all.
-        self._unverified = httpx.AsyncClient(verify=False, **client_args)
+        self._unverified = _client(transport, verify=False)
 
-    async def __aenter__(self) -> "Checker":
+    async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *exc: object) -> None:

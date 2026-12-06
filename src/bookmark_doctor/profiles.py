@@ -3,7 +3,7 @@
 import configparser
 import fcntl
 import os
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -111,7 +111,7 @@ def firefox_running(profile: Profile) -> bool:
 
 
 @contextmanager
-def hold_profile_lock(profile: Profile) -> Iterator[None]:
+def hold_profile_lock(profile: Profile) -> Generator[None]:
     """Take Firefox's own profile lock, so Firefox cannot start while we write."""
     fd = os.open(_parentlock(profile), os.O_RDWR | os.O_CREAT, 0o644)
     try:
