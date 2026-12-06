@@ -58,7 +58,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "check":
         with snapshot(profile) as conn:
             bookmarks = load_bookmarks(conn)
-        rows = build_rows(bookmarks, store.verdicts(), store.ignored(), store.pending())
+        prefs = settings.load()
+        rows = build_rows(bookmarks, store.verdicts(), store.ignored(), store.pending(), prefs)
         candidates = [r for r in rows if not r.ignored]
         if args.problems_only:
             candidates = [r for r in candidates if r.status not in (None, Status.OK)]
@@ -69,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
         except RuntimeError as exc:
             print(exc, file=sys.stderr)
             return 2
-        rows = build_rows(bookmarks, store.verdicts(), store.ignored(), store.pending())
+        rows = build_rows(bookmarks, store.verdicts(), store.ignored(), store.pending(), prefs)
         print("\n".join(summary_lines(rows)))
         return 0
     if args.command == "apply":

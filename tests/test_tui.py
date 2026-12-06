@@ -45,3 +45,29 @@ def test_sidebar_shows_groups_and_counts(profile: Profile) -> None:
     prompts = asyncio.run(go())
     assert prompts[0] == "[b]work[/b]"
     assert "all (2)" in prompts and "unchecked (2)" in prompts and "[b]link status[/b]" in prompts
+
+
+def run_keys_and_click(app: BookmarkDoctor, keys: list[str], button: str) -> None:
+    async def go():
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await pilot.press(*keys)
+            await pilot.pause()
+            await pilot.click(button)
+            await pilot.pause()
+
+    asyncio.run(go())
+
+
+def test_whitelist_allows_the_tracker_parameters_of_the_row(profile: Profile) -> None:
+    app = BookmarkDoctor(profile, "tracker")
+    run_keys_and_click(app, ["w"], "#allow_params")
+    assert settings.load().allowed_params == {"example.com": ["utm_source"]}
+    assert [r.bookmark.title for r in app.rows if r.tracker] == []
+
+
+def test_whitelist_can_stop_checking_a_domain(profile: Profile) -> None:
+    app = BookmarkDoctor(profile, "all")
+    run_keys_and_click(app, ["w"], "#skip")
+    assert settings.load().skip_domains == ["example.com"]
+    assert all(r.domain_skipped and r.ignored for r in app.rows)

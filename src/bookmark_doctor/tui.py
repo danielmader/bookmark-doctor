@@ -26,7 +26,7 @@ from textual.widgets import (
 from textual.widgets.option_list import Option
 
 from bookmark_doctor import actions, browser, i18n, settings
-from bookmark_doctor.checker import Checker, Status
+from bookmark_doctor.checker import Checker, CheckResult, Status
 from bookmark_doctor.i18n import t
 from bookmark_doctor.places import load_bookmarks, snapshot
 from bookmark_doctor.profiles import Profile, discover_profiles, firefox_running
@@ -39,6 +39,7 @@ from bookmark_doctor.review import (
     count,
     status_label,
 )
+from bookmark_doctor.settings import host_of
 from bookmark_doctor.store import Change, Store
 
 BATCH = 10
@@ -112,6 +113,36 @@ class ConfirmScreen(ModalScreen[bool]):
         self.dismiss(event.button.id == "yes")
 
 
+class WhitelistScreen(ModalScreen[str | None]):
+    """Answers with the name of the Settings method to apply to each selected URL."""
+
+    BINDINGS = [Binding("escape", "cancel", t("key.cancel"))]
+
+    def __init__(self, hosts: str, tracked: bool, skipped: bool) -> None:
+        super().__init__()
+        self.hosts, self.tracked, self.skipped = hosts, tracked, skipped
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="dialog"):
+            yield Label(t("ui.whitelist_title", hosts=self.hosts), classes="dialog-title")
+            yield Static(t("ui.whitelist_hint"))
+            with Vertical(classes="choices"):
+                if self.tracked:
+                    yield Button(t("ui.whitelist_allow"), id="allow_params", variant="primary")
+                if self.skipped:
+                    yield Button(t("ui.whitelist_unskip_button"), id="unskip")
+                else:
+                    yield Button(t("ui.whitelist_skip_button"), id="skip")
+                yield Button(t("key.cancel"), id="cancel")
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+    @on(Button.Pressed)
+    def pressed(self, event: Button.Pressed) -> None:
+        self.dismiss(None if event.button.id == "cancel" else event.button.id)
+
+
 class EditScreen(ModalScreen[Change | None]):
     BINDINGS = [Binding("escape", "cancel", t("key.cancel")), Binding("ctrl+s", "save", t("key.save"))]
 
@@ -134,10 +165,10 @@ class EditScreen(ModalScreen[Change | None]):
             yield Input(self.start_url, id="url")
             yield Label(t("ui.tags_hint"))
             yield Input(", ".join(self.start_tags), id="tags")
-            yield Static(self._status_text(result), id="hint")
+            yield Static(self._status_text(result, self.row.suggestion), id="hint")
             with Horizontal(classes="buttons"):
                 yield Button(t("key.save"), id="save", variant="primary")
-                if result and result.suggestion:
+                if self.row.suggestion:
                     yield Button(t("ui.use_suggestion"), id="suggest")
                 yield Button(t("ui.wayback"), id="wayback")
                 yield Button(t("ui.check_url"), id="check")
@@ -145,12 +176,13 @@ class EditScreen(ModalScreen[Change | None]):
                 yield Button(t("key.cancel"), id="cancel")
 
     @staticmethod
-    def _status_text(result) -> str:
+    def _status_text(result: CheckResult | None, suggestion: str | None) -> str:
         if result is None:
-            return t("ui.not_checked")
-        text = t("ui.status_line", status=status_label(result.status), detail=result.detail)
-        if result.suggestion:
-            text += "\n" + t("ui.suggestion", url=result.suggestion)
+            text = t("ui.not_checked")
+        else:
+            text = t("ui.status_line", status=status_label(result.status), detail=result.detail)
+        if suggestion:
+            text += "\n" + t("ui.suggestion", url=suggestion)
         return text
 
     def _value(self, widget_id: str) -> str:
@@ -175,8 +207,8 @@ class EditScreen(ModalScreen[Change | None]):
 
     @on(Button.Pressed, "#suggest")
     def suggest(self) -> None:
-        if self.row.verdict and self.row.verdict.result.suggestion:
-            self.query_one("#url", Input).value = self.row.verdict.result.suggestion
+        if self.row.suggestion:
+            self.query_one("#url", Input).value = self.row.suggestion
 
     @on(Button.Pressed, "#open")
     def open_url(self) -> None:
@@ -207,7 +239,7 @@ class EditScreen(ModalScreen[Change | None]):
         hint.update(t("ui.checking"))
         async with Checker() as checker:
             result = await checker.check(self._value("url").strip())
-        hint.update(self._status_text(result))
+        hint.update(self._status_text(result, result.suggestion))
 
 
 class BookmarkDoctor(App):
@@ -223,6 +255,8 @@ class BookmarkDoctor(App):
     .dialog-title { text-style: bold; margin-bottom: 1; }
     .buttons { height: auto; margin-top: 1; }
     .buttons Button { margin-right: 1; }
+    .choices { height: auto; margin-top: 1; }
+    .choices Button { width: 100%; margin-bottom: 1; }
     ModalScreen { align: center middle; }
     """
     BINDINGS = [
@@ -237,6 +271,7 @@ class BookmarkDoctor(App):
         Binding("u", "accept_suggestion", t("key.suggestion")),
         Binding("d", "delete", t("key.delete")),
         Binding("i", "ignore", t("key.ignore")),
+        Binding("w", "whitelist", t("key.whitelist")),
         Binding("x", "unqueue", t("key.unqueue")),
         Binding("a", "apply", t("key.apply")),
         Binding("p", "pick_profile", t("key.profile")),
@@ -301,7 +336,9 @@ class BookmarkDoctor(App):
     def rebuild(self, bookmarks=None) -> None:
         assert self.store is not None
         bookmarks = bookmarks if bookmarks is not None else [r.bookmark for r in self.rows]
-        self.rows = build_rows(bookmarks, self.store.verdicts(), self.store.ignored(), self.store.pending())
+        self.rows = build_rows(
+            bookmarks, self.store.verdicts(), self.store.ignored(), self.store.pending(), settings.load(),
+        )
         self.by_guid = {r.bookmark.guid: r for r in self.rows}
         self.marked &= set(self.by_guid)
         counts = count(self.rows)
@@ -370,8 +407,10 @@ class BookmarkDoctor(App):
             res = r.verdict.result
             if res.final_url and res.final_url != b.url:
                 lines.append(t("ui.lands_on", url=res.final_url))
-            if res.suggestion:
-                lines.append(t("ui.suggestion_key", url=res.suggestion))
+        if r.suggestion:
+            lines.append(t("ui.suggestion_key", url=r.suggestion))
+        if r.domain_skipped:
+            lines.append(t("ui.domain_skipped"))
         history = self.store.history(b.url, 5)
         if history:
             lines.append(t("ui.history", entries=" | ".join(
@@ -508,8 +547,7 @@ class BookmarkDoctor(App):
 
     def action_accept_suggestion(self) -> None:
         changes = [
-            Change(r.bookmark.guid, "update", url=r.verdict.result.suggestion)
-            for r in self.targets() if r.verdict and r.verdict.result.suggestion
+            Change(r.bookmark.guid, "update", url=r.suggestion) for r in self.targets() if r.suggestion
         ]
         if not changes:
             self.notify(t("ui.no_suggestion"), severity="warning")
@@ -539,6 +577,26 @@ class BookmarkDoctor(App):
         self.store.set_ignored({r.bookmark.url for r in rows}, ignore)
         self.notify(t("ui.ignored" if ignore else "ui.unignored", n=len(rows)))
         self.rebuild()
+
+    def action_whitelist(self) -> None:
+        rows = self.targets()
+        if not rows:
+            return
+        hosts = ", ".join(sorted({host_of(r.bookmark.url) for r in rows} - {""}))
+
+        def done(choice: str | None) -> None:
+            if not choice:
+                return
+            prefs = settings.load()
+            for r in rows:
+                getattr(prefs, choice)(r.bookmark.url)
+            settings.save(prefs)
+            self.notify(t(f"ui.whitelist_{choice}", hosts=hosts))
+            self.rebuild()
+
+        self.push_screen(WhitelistScreen(
+            hosts, tracked=any(r.tracked for r in rows), skipped=all(r.domain_skipped for r in rows),
+        ), done)
 
     def action_unqueue(self) -> None:
         assert self.store is not None

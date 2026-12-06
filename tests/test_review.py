@@ -1,9 +1,10 @@
 from pathlib import Path
 
-from bookmark_doctor import actions, cli, i18n
+from bookmark_doctor import actions, cli, i18n, settings
 from bookmark_doctor.checker import CheckResult, Status
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.review import CATEGORIES, build_rows, count, summary_lines
+from bookmark_doctor.settings import Settings
 from bookmark_doctor.store import Change, Store, Verdict
 
 
@@ -79,3 +80,49 @@ def test_check_prints_the_same_summary_as_the_sidebar(db, places_path: Path, mon
     assert "doppelt: 2" in [x.strip() for x in lines]
     assert "ohne Tag: 0" in [x.strip() for x in lines]  # Firefox tags the URL, so the twin shares "x"
     assert [x.split(":")[0].strip() for x in lines if ":" in x] == [c.label for c in CATEGORIES]
+
+
+def test_tracked_urls_get_their_own_category_and_a_clean_suggestion() -> None:
+    marks = [bm("trk", "https://a.example/p?utm_source=x&id=1"), bm("clean", "https://b.example/")]
+    rows = build_rows(marks, {}, set(), {})
+    tracker = next(c for c in CATEGORIES if c.key == "tracker")
+    assert [r.bookmark.guid for r in rows if tracker.pred(r)] == ["trk"]
+    assert rows[0].suggestion == "https://a.example/p?id=1"
+    assert rows[1].suggestion is None
+    assert rows[0] in [r for r in rows if next(c for c in CATEGORIES if c.key == "problems").pred(r)]
+
+
+def test_a_move_suggestion_is_cleaned_of_trackers_too() -> None:
+    url = "https://old.example/"
+    v = Verdict(CheckResult(url, Status.REDIRECT, suggestion="https://new.example/?utm_medium=r", checked_at=1), 1, 1)
+    (row,) = build_rows([bm("g", url)], {url: v}, set(), {})
+    assert row.suggestion == "https://new.example/"
+
+
+def test_allowed_parameters_are_not_trackers() -> None:
+    prefs = Settings(allowed_params={"a.example": ["utm_source"]})
+    (row,) = build_rows([bm("g", "https://a.example/?utm_source=x")], {}, set(), {}, prefs)
+    assert not row.tracked and row.suggestion is None
+
+
+def test_whitelisted_domains_count_as_ignored() -> None:
+    prefs = Settings(skip_domains=["intra.example"])
+    (row,) = build_rows([bm("g", "https://wiki.intra.example/")], {}, set(), {}, prefs)
+    assert row.ignored and row.domain_skipped
+
+
+def test_check_leaves_out_whitelisted_domains(db, places_path: Path, monkeypatch, capsys) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(places_path.parent / "data"))
+    db.bookmark("https://a.example/", tags=("x",))
+    db.bookmark("https://wiki.intra.example/", tags=("x",))
+    db.conn.close()
+    settings.save(Settings(skip_domains=["intra.example"]))
+    checked = []
+
+    async def fake_check(store: Store, urls, on_result=None):
+        checked.extend(urls)
+        return []
+
+    monkeypatch.setattr(actions, "check_and_record", fake_check)
+    cli.main(["-p", str(places_path.parent), "check"])
+    assert checked == ["https://a.example/"]

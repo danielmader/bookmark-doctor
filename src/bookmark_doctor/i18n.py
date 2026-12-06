@@ -27,6 +27,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "cat.local": {"en": "local", "de": "lokal"},
     "cat.skipped": {"en": "skipped", "de": "übersprungen"},
     "cat.ok": {"en": "ok", "de": "ok"},
+    "cat.tracker": {"en": "tracker", "de": "mit Tracker"},
     "cat.untagged": {"en": "untagged", "de": "ohne Tag"},
     "cat.duplicate": {"en": "duplicate", "de": "doppelt"},
     "cat.unchecked": {"en": "unchecked", "de": "ungeprüft"},
@@ -162,6 +163,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "key.apply": {"en": "Apply", "de": "Anwenden"},
     "key.profile": {"en": "Profile", "de": "Profil"},
     "key.search": {"en": "Search", "de": "Suchen"},
+    "key.whitelist": {"en": "Whitelist", "de": "Whitelist"},
     "key.language": {"en": "Deutsch", "de": "English"},
     # -- TUI: screens --
     "ui.pick_profile": {"en": "Which Firefox profile should be checked?", "de": "Welches Firefox-Profil soll geprüft werden?"},
@@ -209,6 +211,24 @@ TEXTS: dict[str, dict[str, str]] = {
     "ui.and_more": {"en": "… and {n} more", "de": "… und {n} weitere"},
     "ui.ignored": {"en": "{n} link(s) ignored.", "de": "{n} Link(s) ignoriert."},
     "ui.unignored": {"en": "{n} link(s) no longer ignored.", "de": "{n} Link(s) nicht mehr ignoriert."},
+    "ui.domain_skipped": {
+        "en": "Domain on the whitelist: not checked (w changes it)",
+        "de": "Domain auf der Whitelist: wird nicht geprüft (w ändert das)",
+    },
+    "ui.whitelist_title": {"en": "Whitelist – {hosts}", "de": "Whitelist – {hosts}"},
+    "ui.whitelist_hint": {
+        "en": "Applies to every profile. The list is kept in settings.json.",
+        "de": "Gilt für alle Profile. Die Liste steht in settings.json.",
+    },
+    "ui.whitelist_allow": {
+        "en": "Allow these tracker parameters on this domain",
+        "de": "Diese Tracker-Parameter auf dieser Domain erlauben",
+    },
+    "ui.whitelist_skip_button": {"en": "Do not check this domain any more", "de": "Diese Domain nicht mehr prüfen"},
+    "ui.whitelist_unskip_button": {"en": "Check this domain again", "de": "Diese Domain wieder prüfen"},
+    "ui.whitelist_allow_params": {"en": "Parameters allowed on {hosts}.", "de": "Parameter auf {hosts} erlaubt."},
+    "ui.whitelist_skip": {"en": "{hosts} will not be checked any more.", "de": "{hosts} wird nicht mehr geprüft."},
+    "ui.whitelist_unskip": {"en": "{hosts} will be checked again.", "de": "{hosts} wird wieder geprüft."},
     "ui.nothing_queued": {"en": "No changes planned.", "de": "Keine Änderungen vorgemerkt."},
     "ui.close_firefox": {
         "en": "Firefox is still running with this profile. Please close Firefox, then press a.",

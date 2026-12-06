@@ -7,7 +7,9 @@ from dataclasses import dataclass
 from bookmark_doctor.checker import Status
 from bookmark_doctor.i18n import t
 from bookmark_doctor.places import Bookmark
+from bookmark_doctor.settings import Settings
 from bookmark_doctor.store import Change, Verdict
+from bookmark_doctor.tracking import strip_trackers
 
 
 @dataclass(frozen=True)
@@ -17,6 +19,9 @@ class Row:
     ignored: bool
     duplicate: bool
     change: Change | None
+    tracked: bool = False  # the URL carries tracking parameters
+    suggestion: str | None = None  # better URL: the checker's (cleaned of trackers), else the cleaned own one
+    domain_skipped: bool = False  # ignored because the domain is on the whitelist
 
     @property
     def status(self) -> Status | None:
@@ -25,6 +30,10 @@ class Row:
     @property
     def link_problem(self) -> bool:
         return not self.ignored and self.status not in (None, Status.OK, Status.SKIPPED)
+
+    @property
+    def tracker(self) -> bool:
+        return self.tracked and not self.ignored
 
     @property
     def untagged(self) -> bool:
@@ -88,25 +97,41 @@ _STATUS_ORDER = (
     Status.TIMEOUT, Status.BLOCKED, Status.LOCAL, Status.SKIPPED, Status.OK,
 )
 CATEGORIES: list[Category] = [
-    Category("problems", "work", lambda r: r.link_problem or r.untagged or r.duplicate),
+    Category("problems", "work", lambda r: r.link_problem or r.untagged or r.duplicate or r.tracker),
     Category("pending", "work", lambda r: r.change is not None),
     Category("all", "work", lambda r: True),
     *(Category(status_key(s), "status", _status_is(s)) for s in _STATUS_ORDER),
     Category("unchecked", "status", lambda r: r.verdict is None and not r.ignored),
     Category("ignored", "status", lambda r: r.ignored),
+    Category("tracker", "care", lambda r: r.tracker),
     Category("untagged", "care", lambda r: r.untagged),
     Category("duplicate", "care", lambda r: r.duplicate),
 ]
 
 
+def _suggestion(url: str, verdict: Verdict | None, prefs: Settings) -> str | None:
+    target = verdict.result.suggestion if verdict and verdict.result.suggestion else url
+    clean = strip_trackers(target, prefs.allowed_params_for(target))
+    return clean if clean != url else None
+
+
 def build_rows(
     bookmarks: list[Bookmark], verdicts: dict[str, Verdict], ignored: set[str], pending: dict[str, Change],
+    prefs: Settings | None = None,
 ) -> list[Row]:
+    prefs = prefs or Settings()
     per_url = Counter(b.url for b in bookmarks)
-    return [
-        Row(b, verdicts.get(b.url), b.url in ignored, per_url[b.url] > 1, pending.get(b.guid))
-        for b in bookmarks
-    ]
+    rows = []
+    for b in bookmarks:
+        verdict = verdicts.get(b.url)
+        skipped = prefs.skips(b.url)
+        rows.append(Row(
+            b, verdict, skipped or b.url in ignored, per_url[b.url] > 1, pending.get(b.guid),
+            tracked=strip_trackers(b.url, prefs.allowed_params_for(b.url)) != b.url,
+            suggestion=_suggestion(b.url, verdict, prefs),
+            domain_skipped=skipped,
+        ))
+    return rows
 
 
 def count(rows: list[Row]) -> dict[str, int]:
