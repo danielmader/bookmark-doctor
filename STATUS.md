@@ -55,12 +55,19 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   neuen Prüfung von Mads Profil; ein Firefox ohne Fenster diente als Vergleich. Neu erkannt:
   Botschutz-Seiten, die mit HTTP 200 kommen (11, vorher „ok“), geparkte GoDaddy-Domains
   (`/lander`) und Seiten, die ihre eigene Domain zum Verkauf anbieten (3, vorher „ok“);
-  401 heißt jetzt „Anmeldung nötig“. Die übrigen 2303 Urteile blieben gleich.
+  401 heißt jetzt „Anmeldung nötig“ (6 Links, Status bleibt Botschutz). Ein Link auf eine
+  Startseite (`/de/`, `/index.php`, `/home/`), der auf `/` landet, ist nicht mehr „Seite weg?“
+  (9 Links; 6 jetzt „umgezogen“, 3 „ok“). Die übrigen 2294 Urteile blieben gleich; alle
+  29 Änderungen von Hand geprüft.
 - Firefox-Nachprüfung (2026-12-06, Mad hat sie gewünscht): Taste `f` und Befehl `firefox`
   öffnen Botschutz-Links in einem Firefox ohne Fenster (Marionette, Wegwerf-Profil). Lauf über
   eine Kopie von Mads Zustand: 166 Botschutz-Links in 1531 s (gut 9 s pro Link); danach 122 ok,
   5 „Seite weg?“, 39 weiter Botschutz (25 hängen auch in Firefox in der Bot-Prüfung, 7
-  Anmeldeseiten, 7 ohne Urteil). Mads echter Zustand ist noch unverändert.
+  Anmeldeseiten, 7 ohne Urteil). Mads echter Zustand ist noch unverändert. Firefox urteilt
+  seitdem auch „auf der Startseite gelandet“ wie die normale Prüfung; über die gespeicherten
+  Firefox-Seiten nachgerechnet ändert das unter den Botschutz-Links nur einen (ein
+  Such-Lesezeichen mit `%s`, jetzt „Seite weg?“). Ein Firefox-Urteil gilt 30 Tage; danach zählt
+  wieder die normale Prüfung.
 
 ## Offen
 
@@ -69,5 +76,7 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   dieselbe Seite an (harmlos, aber unschön). Prüfbar mit einem Fall im Orakel-Skript.
 - Intranet-Hosts unter einer öffentlichen Domain (z.B. ein Firmenrechner, der nur im VPN
   auflösbar ist) erscheinen als „tot“. Abhilfe: Domain mit `w` von der Prüfung ausnehmen.
+- Such-Lesezeichen mit `%s` in der URL (Firefox-Schlüsselwörter) werden wörtlich geprüft; das
+  Ergebnis sagt wenig über die Suche. Vorschlag: sie als „übersprungen“ führen.
 - 18 Links eines Netzwerks mit Anmeldepflicht landen auf der Startseite; sie
   stehen unter „Seite weg?“, nicht unter „tot“.
