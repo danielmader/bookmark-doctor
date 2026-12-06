@@ -98,3 +98,30 @@ def test_help_opens_with_the_category_explanations(profile: Profile) -> None:
     screen, text = asyncio.run(go())
     assert screen == "HelpScreen"
     assert "tracking parameters" in text
+
+
+@pytest.fixture
+def markup_profile(db, places_path: Path, monkeypatch) -> Profile:
+    monkeypatch.setenv("XDG_DATA_HOME", str(places_path.parent / "data"))
+    folder = db.folder("[/x] [bold")
+    db.bookmark("https://example.com/[/y]", "[/oops] [bold", parent=folder)
+    db.conn.close()
+    return Profile("test", places_path.parent)
+
+
+def test_titles_with_markup_characters_show_and_can_be_deleted(markup_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(markup_profile, "all")
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            await pilot.press("d")
+            await pilot.pause()
+            await pilot.press("y")
+            await pilot.pause()
+            await pilot.press("e")
+            await pilot.pause()
+            return type(app.screen).__name__, [r.change for r in app.rows]
+
+    screen, changes = asyncio.run(go())
+    assert screen == "EditScreen"
+    assert changes[0] is not None and changes[0].action == "delete"

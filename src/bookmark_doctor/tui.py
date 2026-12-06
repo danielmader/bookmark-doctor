@@ -124,7 +124,7 @@ class ProfileScreen(ModalScreen[Profile]):
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
             yield Label(t("ui.pick_profile"), classes="dialog-title")
-            yield OptionList(*(Option(p.label(), id=str(i)) for i, p in enumerate(self.profiles)))
+            yield OptionList(*(Option(Text(p.label()), id=str(i)) for i, p in enumerate(self.profiles)))
 
     @on(OptionList.OptionSelected)
     def chosen(self, event: OptionList.OptionSelected) -> None:
@@ -143,7 +143,7 @@ class ConfirmScreen(ModalScreen[bool]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
-            yield Static(self.text)
+            yield Static(self.text, markup=False)
             with Horizontal(classes="buttons"):
                 yield Button(t("key.yes"), id="yes", variant="primary")
                 yield Button(t("ui.no"), id="no")
@@ -170,7 +170,7 @@ class WhitelistScreen(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="dialog"):
-            yield Label(t("ui.whitelist_title", hosts=self.hosts), classes="dialog-title")
+            yield Label(t("ui.whitelist_title", hosts=self.hosts), classes="dialog-title", markup=False)
             yield Static(t("ui.whitelist_hint"))
             with Vertical(classes="choices"):
                 if self.tracked:
@@ -204,14 +204,14 @@ class EditScreen(ModalScreen[Change | None]):
     def compose(self) -> ComposeResult:
         result = self.row.verdict.result if self.row.verdict else None
         with Vertical(classes="dialog wide"):
-            yield Label(t("ui.edit_title", folder=self.row.bookmark.folder), classes="dialog-title")
+            yield Label(t("ui.edit_title", folder=self.row.bookmark.folder), classes="dialog-title", markup=False)
             yield Label(t("ui.title"))
             yield Input(self.start_title, id="title")
             yield Label(t("ui.url"))
             yield Input(self.start_url, id="url")
             yield Label(t("ui.tags_hint"))
             yield Input(", ".join(self.start_tags), id="tags")
-            yield Static(self._status_text(result, self.row.suggestion), id="hint")
+            yield Static(self._status_text(result, self.row.suggestion), id="hint", markup=False)
             with Horizontal(classes="buttons"):
                 yield Button(t("key.save"), id="save", variant="primary")
                 if self.row.suggestion:
@@ -417,7 +417,8 @@ class BookmarkDoctor(App):
             cells = {
                 "mark": "●" if b.guid in self.marked else "",
                 "status": Text(r.change_label, style="yellow") if r.change else r.status_label,
-                "title": b.title, "host": host_of(b.url), "folder": b.folder, "tags": ", ".join(b.tags) or "–",
+                "title": Text(b.title), "host": Text(host_of(b.url)), "folder": Text(b.folder),
+                "tags": Text(", ".join(b.tags) or "–"),
             }
             table.add_row(*(cells[k] for k in keys), key=b.guid)
         if current and current in self.by_guid:
@@ -426,6 +427,10 @@ class BookmarkDoctor(App):
             except Exception:
                 pass
         self.show_detail()
+
+    def notify(self, message: str, *, markup: bool = False, **kwargs) -> None:  # type: ignore[override]
+        """Messages carry titles, URLs and error text, never intended markup."""
+        super().notify(message, markup=markup, **kwargs)
 
     def on_resize(self) -> None:
         self.call_after_refresh(self.fit_columns)
