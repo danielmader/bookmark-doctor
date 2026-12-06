@@ -36,3 +36,28 @@ def test_help_text_follows_the_lang_option(capsys) -> None:
     except SystemExit:
         pass
     assert "Firefox-Lesezeichen prüfen" in capsys.readouterr().out
+
+
+def test_a_broken_file_falls_back_to_defaults_and_is_kept(capsys) -> None:
+    config_file().parent.mkdir(parents=True)
+    config_file().write_text("{not json")
+    assert settings.load() == settings.Settings()
+    assert "settings.json" in capsys.readouterr().err
+    settings.save(settings.Settings(language="de"))
+    assert config_file().with_suffix(".json.bak").read_text() == "{not json"
+
+
+def test_wrong_types_in_the_file_are_dropped() -> None:
+    config_file().parent.mkdir(parents=True)
+    config_file().write_text(json.dumps({
+        "language": "fr", "skip_domains": "intra.example", "allowed_params": ["x"], "unknown": 1,
+    }))
+    assert settings.load() == settings.Settings()
+    config_file().write_text(json.dumps({"skip_domains": ["ok.example", "", 3], "allowed_params": {"a.example": ["x", 2]}}))
+    s = settings.load()
+    assert (s.skip_domains, s.allowed_params) == (["ok.example"], {"a.example": ["x"]})
+
+
+def test_lang_works_after_the_subcommand_too() -> None:
+    cli.main(["profiles", "--lang", "de"])
+    assert i18n.language() == "de"

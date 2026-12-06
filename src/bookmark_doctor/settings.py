@@ -2,10 +2,12 @@
 
 import json
 import os
-from dataclasses import asdict, dataclass, field, fields
+import sys
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from bookmark_doctor.i18n import LANGUAGES, t
 from bookmark_doctor.tracking import tracker_params
 
 
@@ -51,18 +53,44 @@ def path() -> Path:
     return base / "bookmark-doctor" / "settings.json"
 
 
+def _strings(value: object) -> list[str]:
+    return [v for v in value if isinstance(v, str) and v] if isinstance(value, list) else []
+
+
+def _parse(data: object) -> Settings:
+    """Keep what has the right type; a hand edit gone wrong costs that entry, not the file."""
+    if not isinstance(data, dict):
+        raise TypeError("not a JSON object")
+    language = data.get("language")
+    allowed = data.get("allowed_params")
+    return Settings(
+        language=language if language in LANGUAGES else None,
+        allowed_params={
+            d: _strings(p) for d, p in allowed.items() if d and _strings(p)
+        } if isinstance(allowed, dict) else {},
+        skip_domains=_strings(data.get("skip_domains")),
+    )
+
+
 def load() -> Settings:
     try:
-        data = json.loads(path().read_text(encoding="utf-8"))
+        return _parse(json.loads(path().read_text(encoding="utf-8")))
     except FileNotFoundError:
         return Settings()
-    known = {f.name for f in fields(Settings)}
-    return Settings(**{k: v for k, v in data.items() if k in known})
+    except (ValueError, TypeError) as exc:
+        print(t("err.settings", path=path(), error=exc), file=sys.stderr)
+        return Settings()
 
 
 def save(s: Settings) -> None:
     target = path()
     target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        json.loads(target.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        pass
+    except ValueError:  # unreadable by us, maybe still worth something to the user
+        target.with_suffix(".json.bak").write_bytes(target.read_bytes())
     tmp = target.with_suffix(".tmp")
     tmp.write_text(json.dumps(asdict(s), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     tmp.replace(target)

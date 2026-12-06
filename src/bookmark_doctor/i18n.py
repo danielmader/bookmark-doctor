@@ -149,6 +149,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "{failing} of {total} links failed – more likely a network problem. Results discarded.",
         "de": "{failing} von {total} Links fehlgeschlagen – eher ein Netzproblem. Ergebnisse verworfen.",
     },
+    "err.settings": {
+        "en": "{path} cannot be read ({error}); using the defaults.",
+        "de": "{path} ist nicht lesbar ({error}); verwende die Standardwerte.",
+    },
     "err.no_profiles": {
         "en": "No Firefox profile with places.sqlite found.",
         "de": "Kein Firefox-Profil mit places.sqlite gefunden.",

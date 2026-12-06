@@ -26,17 +26,19 @@ def choose_language(argv: list[str] | None) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="bookmark-doctor", description=t("cli.description"))
+    # --lang is accepted before and after the subcommand; SUPPRESS keeps a subcommand from resetting it.
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--lang", choices=i18n.LANGUAGES, default=argparse.SUPPRESS, help=t("cli.lang"))
+    parser = argparse.ArgumentParser(prog="bookmark-doctor", description=t("cli.description"), parents=[common])
     parser.add_argument("-p", "--profile", help=t("cli.profile"))
-    parser.add_argument("--lang", choices=i18n.LANGUAGES, help=t("cli.lang"))
     sub = parser.add_subparsers(dest="command")
-    tui = sub.add_parser("tui", help=t("cli.tui"))
+    tui = sub.add_parser("tui", help=t("cli.tui"), parents=[common])
     tui.add_argument("--category", default="problems", help=argparse.SUPPRESS)  # kept across a language switch
-    check = sub.add_parser("check", help=t("cli.check"))
+    check = sub.add_parser("check", help=t("cli.check"), parents=[common])
     check.add_argument("--problems-only", action="store_true", help=t("cli.problems_only"))
-    sub.add_parser("apply", help=t("cli.apply"))
-    sub.add_parser("profiles", help=t("cli.profiles"))
-    sub.add_parser("categories", help=t("cli.categories"))
+    sub.add_parser("apply", help=t("cli.apply"), parents=[common])
+    sub.add_parser("profiles", help=t("cli.profiles"), parents=[common])
+    sub.add_parser("categories", help=t("cli.categories"), parents=[common])
     return parser
 
 
