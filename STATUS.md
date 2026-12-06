@@ -2,7 +2,13 @@
 
 Stand 2026-12-06.
 
-Arbeit läuft auf `testing`; `main` bekommt Änderungen nur per Pull Request.
+Arbeit läuft auf `testing`; `main` bekommt Änderungen nur per Pull Request (auf GitHub
+erzwungen).
+
+Seit 2026-12-06 öffentlich unter MPL-2.0. Vorher wurde die Historie bereinigt: echte
+Lesezeichen-URLs in Testdaten, Gerätenamen und die private E-Mail-Adresse sind ersetzt; ein
+Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo heißt
+`bookmark-doctor-old` und soll gelöscht werden (macht Mad).
 
 ## Fertig
 
