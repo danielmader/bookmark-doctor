@@ -2,6 +2,7 @@ import asyncio
 from pathlib import Path
 
 import pytest
+from textual.geometry import Region
 from textual.widgets import OptionList
 
 from bookmark_doctor import settings
@@ -183,7 +184,9 @@ def test_moving_through_the_sidebar_skips_headings_and_blank_lines(profile: Prof
             for key in ["down"] * len(CATEGORIES) + ["up"] * len(CATEGORIES):
                 await pilot.press(key)
                 await pilot.pause()
-                seen.append((options.highlighted_option.id, app.category_key))
+                option = options.highlighted_option
+                assert option is not None
+                seen.append((option.id, app.category_key))
             return seen
 
     seen = asyncio.run(go())
@@ -207,3 +210,28 @@ def test_status_cell_marks_a_planned_delete_red_and_a_change_yellow() -> None:
 def test_care_cell_shows_the_symbol_of_each_tidy_up_category() -> None:
     (row,) = build_rows([Bookmark("g", "g", "https://example.com/?utm_source=x", "Menu", (), None, 0)], {}, set(), {})
     assert _care_cell(row).plain == "◎#"
+
+
+@pytest.fixture
+def busy_profile(db, places_path: Path, monkeypatch) -> Profile:
+    monkeypatch.setenv("XDG_DATA_HOME", str(places_path.parent / "data"))
+    folder = db.folder("A folder with a rather long name for the detail panel")
+    url = "https://example.com/" + "/".join(["section"] * 12) + "?utm_source=newsletter&id=7"
+    db.bookmark(url, "A long title " * 8, parent=folder, tags=("one", "two"), keyword="kw")
+    db.conn.close()
+    return Profile("test", places_path.parent)
+
+
+def test_a_planned_change_stays_visible_in_a_full_detail_panel(busy_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(busy_profile, "all")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await pilot.press("d", "y")
+            await pilot.pause()
+            box, text = app.query_one("#detail"), app.query_one("#detail-text")
+            shown = Region(0, 0, text.size.width, box.scrollable_content_region.height)
+            return "\n".join(s.text for s in text.render_lines(shown))
+
+    visible = asyncio.run(go())
+    assert "planned" in visible.lower(), visible

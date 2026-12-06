@@ -342,6 +342,7 @@ class BookmarkDoctor(App):
     #search { margin: 0 0; }
     #table { height: 1fr; }
     #detail { height: 9; border-top: solid $primary; padding: 0 1; }
+    #detail-text { height: auto; }
     #progress { display: none; }
     #progress.running { display: block; }
     .dialog { width: 90; max-width: 100%; height: auto; max-height: 90%; padding: 1 2; border: thick $primary;
@@ -397,7 +398,8 @@ class BookmarkDoctor(App):
             with Vertical():
                 yield Input(placeholder=t("ui.search"), id="search")
                 yield DataTable(id="table", cursor_type="row", zebra_stripes=True)
-                yield Static("", id="detail")
+                with VerticalScroll(id="detail"):  # long titles and URLs must not hide the rest
+                    yield Static("", id="detail-text")
         yield ProgressBar(id="progress", show_eta=True)
         yield Footer()
 
@@ -509,14 +511,15 @@ class BookmarkDoctor(App):
         return [self.by_guid[guid]] if guid else []
 
     def show_detail(self) -> None:
-        detail = self.query_one("#detail", Static)
+        detail = self.query_one("#detail-text", Static)
         guid = self.current_guid()
         if not guid or self.store is None:
             detail.update("")
             return
         r = self.by_guid[guid]
         b = r.bookmark
-        lines = [f"[b]{escape(b.title)}[/b]  –  {escape(b.folder)}", escape(b.url)]
+        lines = [f"[yellow]{escape(t('ui.planned', change=r.change_label))}[/yellow]"] if r.change else []
+        lines += [f"[b]{escape(b.title)}[/b]  –  {escape(b.folder)}", escape(b.url)]
         c = row_category(r)
         detail_text = r.verdict.result.detail if r.verdict else ""
         lines.append(f"[bold {COLORS[c.key]}]{c.symbol} {escape(r.status_label)}[/]  {escape(detail_text)}".rstrip())
@@ -540,9 +543,8 @@ class BookmarkDoctor(App):
             lines.append(t("ui.history", entries=" | ".join(
                 f"{datetime.fromtimestamp(at).strftime(t('fmt.time'))} {status_label(status)}" for at, status in history
             )))
-        if r.change:
-            lines.append(f"[yellow]{escape(t('ui.planned', change=r.change_label))}[/yellow]")
         detail.update("\n".join(lines))
+        self.query_one("#detail", VerticalScroll).scroll_home(animate=False)  # each row starts at its top
 
     # -- events --
 
