@@ -1,4 +1,5 @@
 import sqlite3
+from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,6 +28,11 @@ ROOTS = [
 NEW, SYNCED = 1, 2  # SYNC_STATUS.NEW, SYNC_STATUS.NORMAL
 
 
+def _inserted(cur: sqlite3.Cursor) -> int:
+    assert cur.lastrowid is not None  # set by every INSERT
+    return cur.lastrowid
+
+
 @dataclass
 class PlacesDB:
     """An empty places.sqlite with Firefox's schema; inserts rows as Firefox would."""
@@ -50,7 +56,7 @@ class PlacesDB:
             " VALUES (?, ?, ?, 1, ?, ?)",
             (url, placesfn.hash_url(url), placesfn.reversed_host(url), placesfn.make_guid(), origin),
         )
-        return cur.lastrowid
+        return _inserted(cur)
 
     def item(self, parent: int, type_: int, url: str | None = None, title: str | None = None) -> int:
         fk = self.place(url) if url else None
@@ -65,7 +71,7 @@ class PlacesDB:
         )
         if fk:
             self.conn.execute("UPDATE moz_places SET foreign_count = foreign_count + 1 WHERE id = ?", (fk,))
-        return cur.lastrowid
+        return _inserted(cur)
 
     def _sync_status(self, parent: int) -> int:
         """Firefox marks only items below menu/toolbar/unfiled/mobile as synced."""
@@ -143,7 +149,7 @@ def places_path(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def db(places_path: Path) -> PlacesDB:
+def db(places_path: Path) -> Generator[PlacesDB]:
     conn = sqlite3.connect(places_path)
     conn.row_factory = sqlite3.Row
     yield PlacesDB(conn)

@@ -3,6 +3,8 @@
 - Tests: `uv run python -m pytest`. Firefox itself judges the write path:
   `uv run python scripts/firefox_oracle.py --profile <name>` (needs the Flatpak Firefox; touches
   only a throwaway copy of places.sqlite).
+- `uv run ruff check` and `uv run ty check` stay clean (both at zero since 2026-12-06). Silence a
+  finding only with a `noqa` or `ty: ignore` that names the rule and gives the reason.
 - The parent directory holds an unrelated uv workspace (`../pyproject.toml`). `uv init` here
   adds this project to its `members` and writes `../uv.lock`; this project keeps its own
   `uv.lock`. Never run `uv init` in this tree, and if `../pyproject.toml` lists

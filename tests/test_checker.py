@@ -5,7 +5,7 @@ import time
 import httpx
 import pytest
 
-from bookmark_doctor.checker import Checker, Status
+from bookmark_doctor.checker import Checker, CheckResult, Status
 
 
 def make_checker(handler, resolve=None, **kwargs) -> Checker:
@@ -21,7 +21,7 @@ def make_checker(handler, resolve=None, **kwargs) -> Checker:
     )
 
 
-def run(handler, url: str, resolve=None) -> "object":
+def run(handler, url: str, resolve=None) -> CheckResult:
     async def go():
         async with make_checker(handler, resolve) as c:
             return await c.check(url)

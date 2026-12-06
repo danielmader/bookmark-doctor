@@ -45,6 +45,10 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   `check` und `categories`) und in der TUI eine Farbe; Pflege-Symbole in eigener Spalte;
   Abschnitte der Leiste mit Abstand und farbiger Überschrift. Mad hat es am 2026-12-06
   in seinem Terminal ausprobiert und bestätigt.
+- Code-Qualität (2026-12-06, Wunsch von Mad): `uv run ruff check` und `uv run ty check` ohne
+  Befund (vorher 18 und 88 Meldungen); beide als Dev-Abhängigkeit festgelegt. Dabei behoben:
+  Im Profil-Dialog stürzten `c`, `C`, `r`, `i`, `x` und `a` ab; jetzt wirken die
+  Lesezeichen-Tasten erst mit geladenem Profil.
 
 ## Offen
 

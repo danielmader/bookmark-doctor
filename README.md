@@ -116,6 +116,8 @@ portiert; `places.py` bildet die Schreibwege von Firefox nach.
 
 ```bash
 uv run python -m pytest
+uv run ruff check     # Lint
+uv run ty check       # Typen
 ```
 
 Die Schreiblogik bildet Firefox' Quellcode nach. Die Herkunft jeder Funktion steht in den

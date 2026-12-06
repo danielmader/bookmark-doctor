@@ -5,12 +5,14 @@ Texts are read when this module is imported, so the language must be set before 
 
 import os
 import sys
+from contextlib import suppress
 from datetime import datetime
+from typing import ClassVar
 
 from rich.text import Text
 from textual import on, work
 from textual.app import App, ComposeResult
-from textual.binding import Binding
+from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.markup import escape
 from textual.screen import ModalScreen
@@ -26,6 +28,7 @@ from textual.widgets import (
     ProgressBar,
     Static,
 )
+from textual.widgets.data_table import CellDoesNotExist, RowDoesNotExist
 from textual.widgets.option_list import Option
 
 from bookmark_doctor import actions, browser, i18n, settings
@@ -96,7 +99,7 @@ def _help_markdown(keys: list[tuple[str, str]]) -> str:
 
 
 class HelpScreen(ModalScreen[None]):
-    BINDINGS = [Binding("escape,question_mark", "close", t("key.cancel"))]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape,question_mark", "close", t("key.cancel"))]
 
     def __init__(self, keys: list[tuple[str, str]]) -> None:
         super().__init__()
@@ -160,7 +163,7 @@ def _category_options(counts: dict[str, int], width: int) -> list[Option | None]
 
 
 class ProfileScreen(ModalScreen[Profile]):
-    BINDINGS = [Binding("escape", "app.quit", t("key.quit"))]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "app.quit", t("key.quit"))]
 
     def __init__(self, profiles: list[Profile]) -> None:
         super().__init__()
@@ -177,7 +180,7 @@ class ProfileScreen(ModalScreen[Profile]):
 
 
 class ConfirmScreen(ModalScreen[bool]):
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         Binding("escape", "no", t("key.cancel")),
         Binding("y,j", "yes", t("key.yes"), key_display="y" if i18n.language() == "en" else "j"),
     ]
@@ -207,7 +210,7 @@ class ConfirmScreen(ModalScreen[bool]):
 class WhitelistScreen(ModalScreen[str | None]):
     """Answers with the name of the Settings method to apply to each selected URL."""
 
-    BINDINGS = [Binding("escape", "cancel", t("key.cancel"))]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", t("key.cancel"))]
 
     def __init__(self, hosts: str, tracked: bool, skipped: bool) -> None:
         super().__init__()
@@ -235,7 +238,7 @@ class WhitelistScreen(ModalScreen[str | None]):
 
 
 class EditScreen(ModalScreen[Change | None]):
-    BINDINGS = [Binding("escape", "cancel", t("key.cancel")), Binding("ctrl+s", "save", t("key.save"))]
+    BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", t("key.cancel")), Binding("ctrl+s", "save", t("key.save"))]
 
     def __init__(self, row: Row) -> None:
         super().__init__()
@@ -315,7 +318,7 @@ class EditScreen(ModalScreen[Change | None]):
         hint.update(t("ui.wayback_asking"))
         try:
             archived = await browser.wayback_snapshot(self.row.bookmark.url)
-        except Exception as exc:  # network trouble is reported, not fatal
+        except Exception as exc:  # noqa: BLE001 - network trouble is reported, not fatal
             hint.update(t("ui.wayback_down", error=exc))
             return
         if archived:
@@ -356,7 +359,7 @@ class BookmarkDoctor(App):
     .choices Button { width: 100%; margin-bottom: 1; }
     ModalScreen { align: center middle; }
     """
-    BINDINGS = [
+    BINDINGS: ClassVar[list[BindingType]] = [
         # The footer shows only the everyday keys, so it fits 80 columns; ? lists them all.
         Binding("c", "check_visible", t("key.check_visible")),
         Binding("C", "check_all", t("key.check_all"), show=False),
@@ -378,10 +381,13 @@ class BookmarkDoctor(App):
         Binding("question_mark", "help", t("key.help")),
         Binding("q", "quit", t("key.quit")),
     ]
+    # These keys stay live in the profile picker; all others need a loaded profile.
+    WITHOUT_PROFILE = frozenset({"pick_profile", "toggle_language", "help", "quit"})
+    NEEDS_PROFILE = frozenset(b.action for b in BINDINGS if isinstance(b, Binding)) - WITHOUT_PROFILE
 
     def __init__(self, profile: Profile | None = None, category_key: str = "problems") -> None:
         super().__init__()
-        self.profile: Profile = profile  # type: ignore[assignment]  # set before use in on_mount
+        self._profile: Profile | None = None
         self.store: Store | None = None
         self.rows: list[Row] = []
         self.by_guid: dict[str, Row] = {}
@@ -410,16 +416,25 @@ class BookmarkDoctor(App):
         else:
             self.action_pick_profile()
 
+    def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
+        return self._profile is not None or action not in self.NEEDS_PROFILE
+
     # -- data --
+
+    @property
+    def profile(self) -> Profile:
+        assert self._profile is not None, "no profile loaded yet"
+        return self._profile
 
     def load_profile(self, profile: Profile | None) -> None:
         if profile is None:
             return
-        self.profile = profile
+        self._profile = profile
         self.store = Store.for_profile(profile)
         self.marked.clear()
         self.batch_offset.clear()
         self.sub_title = profile.label()
+        self.refresh_bindings()  # the bookmark keys come alive, see check_action
         self.reload()
 
     def reload(self) -> None:
@@ -470,13 +485,11 @@ class BookmarkDoctor(App):
             }
             table.add_row(*(cells[k] for k in keys), key=b.guid)
         if current and current in self.by_guid:
-            try:
+            with suppress(RowDoesNotExist):  # filtered out of the shown category
                 table.move_cursor(row=table.get_row_index(current))
-            except Exception:
-                pass
         self.show_detail()
 
-    def notify(self, message: str, *, markup: bool = False, **kwargs) -> None:  # type: ignore[override]
+    def notify(self, message: str, *, markup: bool = False, **kwargs) -> None:
         """Messages carry titles, URLs and error text, never intended markup."""
         super().notify(message, markup=markup, **kwargs)
 
@@ -501,7 +514,7 @@ class BookmarkDoctor(App):
             return None
         try:
             return table.coordinate_to_cell_key(table.cursor_coordinate).row_key.value
-        except Exception:
+        except CellDoesNotExist:
             return None
 
     def targets(self) -> list[Row]:
@@ -759,7 +772,7 @@ class BookmarkDoctor(App):
         store = Store.for_profile(self.profile)  # sqlite objects stay in their thread
         try:
             report = actions.apply_pending(self.profile, store)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - whatever stopped the write, the user must read why
             self.call_from_thread(self.notify, t("ui.nothing_written", error=exc), severity="error", timeout=15)
             return
         msg = t("ui.written", n=len(report.applied), backup=report.backup_dir)
