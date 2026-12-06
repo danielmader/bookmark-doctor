@@ -241,3 +241,18 @@ def test_a_planned_change_stays_visible_in_a_full_detail_panel(busy_profile: Pro
 def test_bookmark_keys_do_nothing_before_a_profile_is_chosen(key: str, monkeypatch) -> None:
     monkeypatch.setattr("bookmark_doctor.tui.discover_profiles", list)
     drive(BookmarkDoctor(None, "all"), [key])  # raises if the app crashed
+
+
+def test_p_in_the_profile_picker_does_not_open_a_second_one(tmp_path: Path, monkeypatch) -> None:
+    two = [Profile("a", tmp_path / "a"), Profile("b", tmp_path / "b")]
+    monkeypatch.setattr("bookmark_doctor.tui.discover_profiles", lambda: two)
+
+    async def go():
+        app = BookmarkDoctor(None, "all")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await pilot.press("p")
+            await pilot.pause()
+            return [type(s).__name__ for s in app.screen_stack]
+
+    assert asyncio.run(go()).count("ProfileScreen") == 1

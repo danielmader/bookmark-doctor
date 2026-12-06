@@ -253,3 +253,13 @@ def test_a_bookmark_row_without_a_place_counts_as_gone(db) -> None:
     writer = PlacesWriter(db.conn)
     with pytest.raises(LookupError, match="is not a bookmark"):
         writer.update_bookmark(guid, title="x")
+
+
+def test_a_bookmark_row_without_a_place_can_still_be_deleted(db) -> None:
+    from bookmark_doctor.places import PlacesWriter
+
+    guid = db.guid(db.item(2, 1))
+    db.conn.commit()
+    writer = PlacesWriter(db.conn)
+    writer.delete_bookmark(guid)
+    assert db.row(guid) is None
