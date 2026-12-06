@@ -125,3 +125,35 @@ def test_titles_with_markup_characters_show_and_can_be_deleted(markup_profile: P
     screen, changes = asyncio.run(go())
     assert screen == "EditScreen"
     assert changes[0] is not None and changes[0].action == "delete"
+
+
+def test_checking_the_list_leaves_out_ignored_and_whitelisted_links(profile: Profile, monkeypatch) -> None:
+    settings.save(settings.Settings(skip_domains=["example.com"]))
+    checked = []
+
+    async def fake_check(store, urls, on_result=None):
+        checked.extend(urls)
+        return []
+
+    monkeypatch.setattr("bookmark_doctor.actions.check_and_record", fake_check)
+    drive(BookmarkDoctor(profile, "all"), ["c", "r"])
+    assert checked == []
+
+
+def test_language_switch_restarts_into_a_command_line_cli_understands(profile: Profile, monkeypatch) -> None:
+    from bookmark_doctor import cli, tui
+
+    calls = []
+    monkeypatch.setattr(tui.BookmarkDoctor, "run", lambda self: ["-p", str(profile.path), "tui", "--category", "all"])
+    monkeypatch.setattr(tui.os, "execv", lambda exe, argv: calls.append(argv))
+    tui.run(profile, "all")
+    (argv,) = calls
+    assert argv[1:3] == ["-m", "bookmark_doctor.cli"]
+    args = cli.build_parser().parse_args(argv[3:])
+    assert (args.profile, args.command, args.category) == (str(profile.path), "tui", "all")
+
+
+def test_language_switch_before_a_profile_is_chosen(monkeypatch) -> None:
+    monkeypatch.setattr("bookmark_doctor.tui.discover_profiles", list)
+    result = drive(BookmarkDoctor(None, "all"), ["L"])
+    assert result == ["tui", "--category", "all"]

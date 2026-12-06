@@ -33,11 +33,12 @@ class Settings:
 
     def allow_params(self, url: str) -> None:
         """Stop counting the tracking parameters of this URL as trackers on its host."""
-        names = self.allowed_params.setdefault(host_of(url), [])
-        names += [n for n in dict.fromkeys(tracker_params(url, self.allowed_params_for(url))) if n not in names]
+        host, new = host_of(url), list(dict.fromkeys(tracker_params(url, self.allowed_params_for(url))))
+        if host and new:
+            self.allowed_params.setdefault(host, []).extend(new)
 
     def skip(self, url: str) -> None:
-        if not self.skips(url):
+        if host_of(url) and not self.skips(url):
             self.skip_domains.append(host_of(url))
 
     def unskip(self, url: str) -> None:

@@ -111,7 +111,7 @@ CATEGORIES: list[Category] = [
 
 def _suggestion(url: str, verdict: Verdict | None, prefs: Settings) -> str | None:
     target = verdict.result.suggestion if verdict and verdict.result.suggestion else url
-    clean = strip_trackers(target, prefs.allowed_params_for(target))
+    clean = strip_trackers(target, prefs.allowed_params_for(url) | prefs.allowed_params_for(target))
     return clean if clean != url else None
 
 

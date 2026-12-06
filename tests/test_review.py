@@ -139,3 +139,11 @@ def test_categories_command_explains_each_category(capsys) -> None:
     assert "Link-Status" in out
     for c in CATEGORIES:
         assert c.label in out and i18n.t(f"help.cat.{c.key}") in out, c.key
+
+
+def test_parameters_allowed_on_the_old_host_survive_a_move_suggestion() -> None:
+    url = "https://old.example/?ref_src=1"
+    v = Verdict(CheckResult(url, Status.REDIRECT, suggestion="https://new.example/?utm_source=1", checked_at=1), 1, 1)
+    prefs = Settings(allowed_params={"old.example": ["utm_source"]})
+    (row,) = build_rows([bm("g", url)], {url: v}, set(), {}, prefs)
+    assert row.suggestion == "https://new.example/?utm_source=1"

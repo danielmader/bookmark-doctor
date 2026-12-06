@@ -43,3 +43,12 @@ def test_whitelist_changes_add_each_entry_once_and_remove_covering_domains() -> 
     s.skip_domains.append("intra.example")
     s.unskip("https://wiki.intra.example/a")
     assert s.skip_domains == []
+
+
+def test_hostless_urls_never_enter_the_whitelist() -> None:
+    s = Settings()
+    s.skip("place:parent=menu________")
+    s.allow_params("about:blank")
+    s.allow_params("https://a.example/?id=1")
+    assert s.skip_domains == [] and s.allowed_params == {}
+    assert not s.skips("about:blank")

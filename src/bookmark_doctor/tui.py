@@ -499,7 +499,7 @@ class BookmarkDoctor(App):
     @on(OptionList.OptionHighlighted, "#categories")
     def category_changed(self, event: OptionList.OptionHighlighted) -> None:
         key = event.option.id or "problems"
-        if key != self.category_key:
+        if self.store is not None and key != self.category_key:  # before a profile, keep the one asked for
             self.category_key = key
             self.refresh_table()
 
@@ -531,7 +531,8 @@ class BookmarkDoctor(App):
         saved = settings.load()
         saved.language = "de" if i18n.language() == "en" else "en"
         settings.save(saved)
-        self.exit(["-p", str(self.profile.path), "tui", "--category", self.category_key])
+        chosen = ["-p", str(self.profile.path)] if self.store is not None else []
+        self.exit([*chosen, "tui", "--category", self.category_key])
 
     def action_help(self) -> None:
         keys = [(self.get_key_display(b), b.description) for b in self.BINDINGS if isinstance(b, Binding)]
@@ -578,10 +579,10 @@ class BookmarkDoctor(App):
         self._check([r.bookmark.url for r in self.rows if not r.ignored])
 
     def action_check_visible(self) -> None:
-        self._check([r.bookmark.url for r in self.visible_rows()])
+        self._check([r.bookmark.url for r in self.visible_rows() if not r.ignored])
 
     def action_check_selected(self) -> None:
-        self._check([r.bookmark.url for r in self.targets()])
+        self._check([r.bookmark.url for r in self.targets() if not r.ignored])
 
     @work(exclusive=True, group="check")
     async def _check(self, urls: list[str]) -> None:
