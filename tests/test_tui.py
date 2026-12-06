@@ -32,3 +32,16 @@ def test_language_key_saves_the_switch_and_restarts_where_we_were(profile: Profi
     result = drive(BookmarkDoctor(profile, "all"), ["L"])
     assert settings.load().language == "de"
     assert result == ["-p", str(profile.path), "tui", "--category", "all"]
+
+
+def test_sidebar_shows_groups_and_counts(profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(profile)
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            options = app.query_one("#categories")
+            return [str(options.get_option_at_index(i).prompt) for i in range(options.option_count)]
+
+    prompts = asyncio.run(go())
+    assert prompts[0] == "[b]work[/b]"
+    assert "all (2)" in prompts and "unchecked (2)" in prompts and "[b]link status[/b]" in prompts

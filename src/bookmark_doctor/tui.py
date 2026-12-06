@@ -32,6 +32,7 @@ from bookmark_doctor.places import load_bookmarks, snapshot
 from bookmark_doctor.profiles import Profile, discover_profiles, firefox_running
 from bookmark_doctor.review import (
     CATEGORIES,
+    GROUPS,
     Row,
     build_rows,
     category,
@@ -56,6 +57,14 @@ def _merge(old: Change | None, new: Change) -> Change:
 
 def _tags(text: str) -> tuple[str, ...]:
     return tuple(t.strip() for t in text.split(",") if t.strip())
+
+
+def _category_options() -> list[Option]:
+    options = []
+    for group in GROUPS:
+        options.append(Option(f"[b]{t(f'group.{group}')}[/b]", id=f"group-{group}", disabled=True))
+        options += [Option(c.label, id=c.key) for c in CATEGORIES if c.group == group]
+    return options
 
 
 class ProfileScreen(ModalScreen[Profile]):
@@ -250,7 +259,7 @@ class BookmarkDoctor(App):
     def compose(self) -> ComposeResult:
         yield Header()
         with Horizontal():
-            yield OptionList(*(Option(c.label, id=c.key) for c in CATEGORIES), id="categories")
+            yield OptionList(*_category_options(), id="categories")
             with Vertical():
                 yield Input(placeholder=t("ui.search"), id="search")
                 yield DataTable(id="table", cursor_type="row", zebra_stripes=True)

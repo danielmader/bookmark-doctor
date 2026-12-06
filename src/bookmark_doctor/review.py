@@ -74,6 +74,7 @@ def _status_is(status: Status) -> Callable[[Row], bool]:
 @dataclass(frozen=True)
 class Category:
     key: str
+    group: str  # "work", "status" (every bookmark in exactly one) or "care"
     pred: Callable[[Row], bool]
 
     @property
@@ -81,22 +82,20 @@ class Category:
         return t(f"cat.{self.key}")
 
 
+GROUPS = ("work", "status", "care")
+_STATUS_ORDER = (
+    Status.DEAD, Status.PARKED, Status.SOFT404, Status.REDIRECT, Status.HTTP_ONLY, Status.ERROR,
+    Status.TIMEOUT, Status.BLOCKED, Status.LOCAL, Status.SKIPPED, Status.OK,
+)
 CATEGORIES: list[Category] = [
-    Category("problems", lambda r: r.link_problem or r.untagged or r.duplicate),
-    *(
-        Category(status_key(s), _status_is(s))
-        for s in (
-            Status.DEAD, Status.PARKED, Status.SOFT404, Status.REDIRECT, Status.HTTP_ONLY, Status.ERROR,
-            Status.TIMEOUT, Status.BLOCKED, Status.LOCAL,
-        )
-    ),
-    Category("untagged", lambda r: r.untagged),
-    Category("duplicate", lambda r: r.duplicate),
-    Category("unchecked", lambda r: r.verdict is None),
-    Category("pending", lambda r: r.change is not None),
-    Category("ignored", lambda r: r.ignored),
-    Category("ok", lambda r: r.status is Status.OK and not r.untagged and not r.duplicate),
-    Category("all", lambda r: True),
+    Category("problems", "work", lambda r: r.link_problem or r.untagged or r.duplicate),
+    Category("pending", "work", lambda r: r.change is not None),
+    Category("all", "work", lambda r: True),
+    *(Category(status_key(s), "status", _status_is(s)) for s in _STATUS_ORDER),
+    Category("unchecked", "status", lambda r: r.verdict is None and not r.ignored),
+    Category("ignored", "status", lambda r: r.ignored),
+    Category("untagged", "care", lambda r: r.untagged),
+    Category("duplicate", "care", lambda r: r.duplicate),
 ]
 
 
@@ -116,3 +115,14 @@ def count(rows: list[Row]) -> dict[str, int]:
 
 def category(key: str) -> Category:
     return next(c for c in CATEGORIES if c.key == key)
+
+
+def summary_lines(rows: list[Row]) -> list[str]:
+    """The sidebar as text: group headings, then each category with its count."""
+    counts = count(rows)
+    width = max(len(c.label) for c in CATEGORIES) + 2
+    lines = []
+    for group in GROUPS:
+        lines.append(t(f"group.{group}"))
+        lines += [f"{c.label:>{width}}: {counts[c.key]}" for c in CATEGORIES if c.group == group]
+    return lines

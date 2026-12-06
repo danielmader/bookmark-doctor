@@ -12,6 +12,9 @@ DEFAULT = "en"
 
 TEXTS: dict[str, dict[str, str]] = {
     # -- categories and link status --
+    "group.work": {"en": "work", "de": "Arbeit"},
+    "group.status": {"en": "link status", "de": "Link-Status"},
+    "group.care": {"en": "tidy up", "de": "Pflege"},
     "cat.problems": {"en": "all problems", "de": "alle Probleme"},
     "cat.dead": {"en": "dead", "de": "tot"},
     "cat.parked": {"en": "parked", "de": "geparkt"},

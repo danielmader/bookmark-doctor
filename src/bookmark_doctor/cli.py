@@ -3,12 +3,13 @@
 import argparse
 import asyncio
 import sys
-from collections import Counter
 
 from bookmark_doctor import actions, i18n, settings
+from bookmark_doctor.checker import Status
 from bookmark_doctor.i18n import t
 from bookmark_doctor.places import load_bookmarks, snapshot
 from bookmark_doctor.profiles import discover_profiles, find_profile, firefox_running
+from bookmark_doctor.review import build_rows, summary_lines
 from bookmark_doctor.store import Store
 
 
@@ -57,18 +58,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "check":
         with snapshot(profile) as conn:
             bookmarks = load_bookmarks(conn)
-        urls = [b.url for b in bookmarks if b.url not in store.ignored()]
+        rows = build_rows(bookmarks, store.verdicts(), store.ignored(), store.pending())
+        candidates = [r for r in rows if not r.ignored]
         if args.problems_only:
-            verdicts = store.verdicts()
-            urls = [u for u in urls if u in verdicts and verdicts[u].result.status.value != "ok"]
-        print(t("cli.checking", name=profile.name, links=len(set(urls)), bookmarks=len(bookmarks)), file=sys.stderr)
+            candidates = [r for r in candidates if r.status not in (None, Status.OK)]
+        urls = list(dict.fromkeys(r.bookmark.url for r in candidates))
+        print(t("cli.checking", name=profile.name, links=len(urls), bookmarks=len(bookmarks)), file=sys.stderr)
         try:
-            results = asyncio.run(actions.check_and_record(store, urls))
+            asyncio.run(actions.check_and_record(store, urls))
         except RuntimeError as exc:
             print(exc, file=sys.stderr)
             return 2
-        for status, n in Counter(r.status for r in results).most_common():
-            print(f"{t(f'cat.{status.name.lower()}'):>14}: {n}")
+        rows = build_rows(bookmarks, store.verdicts(), store.ignored(), store.pending())
+        print("\n".join(summary_lines(rows)))
         return 0
     if args.command == "apply":
         try:
