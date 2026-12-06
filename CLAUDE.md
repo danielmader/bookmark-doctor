@@ -10,3 +10,6 @@
 - Never touch the user's real places.sqlite in tests or experiments. Read through
   `places.snapshot()`; write only to copies.
 - Status of the work: `STATUS.md`.
+- Branches: work on `testing`, merge into `main` only by pull request (Mad, 2026-12-06). GitHub
+  cannot enforce this here: branch protection and rulesets need GitHub Pro for a private repo
+  (API answered 403), so never push to `main` directly.
