@@ -76,8 +76,8 @@ TEXTS: dict[str, dict[str, str]] = {
     },
     "help.cat.timeout": {"en": "No answer within 40 seconds.", "de": "Keine Antwort innerhalb von 40 Sekunden."},
     "help.cat.blocked": {
-        "en": "The site turns away programs (403, 429, captcha, Cloudflare). The page probably exists: open it in the browser.",
-        "de": "Die Seite weist Programme ab (403, 429, Captcha, Cloudflare). Sie existiert wahrscheinlich: im Browser öffnen.",
+        "en": "The site turns away programs (403, 429, captcha, Cloudflare) or wants a login (401). The page probably exists: open it in the browser.",
+        "de": "Die Seite weist Programme ab (403, 429, Captcha, Cloudflare) oder verlangt eine Anmeldung (401). Sie existiert wahrscheinlich: im Browser öffnen.",
     },
     "help.cat.local": {
         "en": "A device or server in the home network or intranet. Not reachable from here does not mean dead.",
@@ -125,6 +125,7 @@ TEXTS: dict[str, dict[str, str]] = {
     # -- details of a check --
     "note.http": {"en": "HTTP {code}", "de": "HTTP {code}"},
     "note.http_refused": {"en": "HTTP {code}: access denied", "de": "HTTP {code}: Zugriff verweigert"},
+    "note.login": {"en": "HTTP 401: login required", "de": "HTTP 401: Anmeldung nötig"},
     "note.http_bot": {"en": "HTTP {code}: {marker}", "de": "HTTP {code}: {marker}"},
     "note.parked": {"en": "domain parked or for sale ({marker})", "de": "Domain geparkt/verkauft ({marker})"},
     "note.soft404_title": {"en": "page says 'not found'", "de": "Seite meldet 'nicht gefunden'"},

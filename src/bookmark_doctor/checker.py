@@ -30,7 +30,7 @@ BROWSER_HEADERS = {
     "Upgrade-Insecure-Requests": "1",
 }
 _BODY_LIMIT = 64 * 1024
-_REFUSED = {401, 403, 429, 999}  # 999: LinkedIn's "no bots"
+_REFUSED = {403, 429, 999}  # 999: LinkedIn's "no bots"; 401 asks for a login
 _BOT_HEADERS = ("cf-mitigated", "x-datadome", "x-amzn-waf-action", "x-sucuri-block")
 _BOT_BODY = (
     "just a moment...", "challenge-platform", "cf-browser-verification", "attention required! | cloudflare",
@@ -42,6 +42,24 @@ _PARKED_BODY = (
     "hugedomains.com", "afternic", "dan.com/buy-domain", "this domain has expired",
     "domain is parked", "parked domain",
 )
+# Challenge pages sent with 200 are small; real pages can load the same scripts, so only
+# small pages count, and only by their title or a phrase meant for the reader.
+_CHALLENGE_MAX = 16 * 1024
+_CHALLENGE_TITLE = re.compile(
+    r"<title[^>]*>[^<]*(just a moment|nur einen moment|attention required|client challenge|challenge validation"
+    r"|security check|security checkpoint|sicherheitsüberprüfung|are you a robot)[^<]*</title>",
+    re.IGNORECASE,
+)
+_CHALLENGE_BODY = (
+    "_incapsula_resource", "browser wird überprüft", "checking your browser", "verify you are human",
+)
+# GoDaddy parks a domain with a near-empty page whose script jumps to /lander, its sales page.
+_PARKING_LANDER = re.compile(r"""location(?:\.href)?\s*=\s*["'][^"']*/lander\b""")
+_LANDER_MAX = 4 * 1024
+# A small page whose text puts its own domain right next to "for sale" offers the domain itself.
+_SELLS_ITSELF_MAX = 8 * 1024
+_FOR_SALE = "(zum verkauf|for sale)"
+_TAG = re.compile(r"<[^>]*>")
 _PARKED_HOSTS = ("sedo.com", "dan.com", "hugedomains.com", "afternic.com", "parkingcrew.net", "bodis.com")
 _SOFT404_TITLE = re.compile(
     r"<title[^>]*>[^<]*(404|not found|nicht gefunden|page not found|seite nicht gefunden)[^<]*</title>",
@@ -127,6 +145,28 @@ def _canonical(url: str) -> tuple[str, str, str]:
 Notes = tuple[Msg, ...]
 
 
+def _challenge(page: str, lowered: str) -> str | None:
+    """What marks a small page as a bot check, if anything."""
+    if len(page) >= _CHALLENGE_MAX:
+        return None
+    if m := _CHALLENGE_TITLE.search(page):
+        return m[1].lower()
+    return next((m for m in _CHALLENGE_BODY if m in lowered), None)
+
+
+def _parked(url: str, lowered: str) -> str | None:
+    """What marks the page as a parked domain or one for sale, if anything."""
+    if len(lowered) < _LANDER_MAX and _PARKING_LANDER.search(lowered):
+        return "/lander"
+    host = (urlsplit(url).hostname or "").removeprefix("www.")
+    if host and len(lowered) < _SELLS_ITSELF_MAX:
+        text = _TAG.sub(" ", lowered)
+        own = re.escape(host)
+        if m := re.search(rf"{own}[^.!?]{{0,80}}?{_FOR_SALE}|{_FOR_SALE}\W{{0,20}}{own}", text):
+            return m[1] or m[2]
+    return next((m for m in _PARKED_BODY if m in lowered), None)
+
+
 def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
     """Decide status, detail and suggested URL from one completed GET."""
     code = f.status_code
@@ -135,14 +175,19 @@ def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
         return Status.DEAD, (msg("note.http", code=code),), None
     bot_header = next((h for h in _BOT_HEADERS if h in f.headers), None)
     bot_body = next((m for m in _BOT_BODY if m in body), None) if code >= 400 else None
+    if code == 401:
+        return Status.BLOCKED, (msg("note.login"),), None
     if code in _REFUSED or (code >= 400 and (bot_header or bot_body)):
         why = bot_header or bot_body
         note = msg("note.http_bot", code=code, marker=why) if why else msg("note.http_refused", code=code)
         return Status.BLOCKED, (note,), None
     if code >= 400:
         return Status.ERROR, (msg("note.http", code=code),), None
+    challenge = _challenge(f.body, body)
+    if challenge:
+        return Status.BLOCKED, (msg("note.http_bot", code=code, marker=challenge),), None
     final_host = urlsplit(f.final_url).netloc.lower()
-    parked = next((m for m in _PARKED_BODY if m in body), None)
+    parked = _parked(url, body)
     if parked or final_host.endswith(_PARKED_HOSTS):
         return Status.PARKED, (msg("note.parked", marker=parked or final_host),), None
     if _SOFT404_TITLE.search(f.body):
