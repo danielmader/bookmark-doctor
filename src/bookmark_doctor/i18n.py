@@ -76,8 +76,8 @@ TEXTS: dict[str, dict[str, str]] = {
     },
     "help.cat.timeout": {"en": "No answer within 40 seconds.", "de": "Keine Antwort innerhalb von 40 Sekunden."},
     "help.cat.blocked": {
-        "en": "The site turns away programs (403, 429, captcha, Cloudflare) or wants a login (401). The page probably exists: open it in the browser.",
-        "de": "Die Seite weist Programme ab (403, 429, Captcha, Cloudflare) oder verlangt eine Anmeldung (401). Sie existiert wahrscheinlich: im Browser öffnen.",
+        "en": "The site turns away programs (403, 429, captcha, Cloudflare) or wants a login (401). The page probably exists: f lets a headless Firefox look.",
+        "de": "Die Seite weist Programme ab (403, 429, Captcha, Cloudflare) oder verlangt eine Anmeldung (401). Sie existiert wahrscheinlich: f lässt einen Firefox ohne Fenster nachsehen.",
     },
     "help.cat.local": {
         "en": "A device or server in the home network or intranet. Not reachable from here does not mean dead.",
@@ -125,6 +125,15 @@ TEXTS: dict[str, dict[str, str]] = {
     # -- details of a check --
     "note.http": {"en": "HTTP {code}", "de": "HTTP {code}"},
     "note.http_refused": {"en": "HTTP {code}: access denied", "de": "HTTP {code}: Zugriff verweigert"},
+    "note.firefox_ok": {"en": "Firefox shows the page: {title}", "de": "Firefox zeigt die Seite: {title}"},
+    "note.firefox_blocked": {"en": "Firefox is stopped too: {title}", "de": "auch Firefox wird aufgehalten: {title}"},
+    "note.firefox_not_found": {
+        "en": "Firefox shows a 'not found' page: {title}", "de": "Firefox zeigt „nicht gefunden“: {title}",
+    },
+    "note.firefox_login": {"en": "Firefox shows a login page: {title}", "de": "Firefox zeigt eine Anmeldeseite: {title}"},
+    "note.firefox_parked": {
+        "en": "Firefox shows a parked domain: {title}", "de": "Firefox zeigt eine geparkte Domain: {title}",
+    },
     "note.login": {"en": "HTTP 401: login required", "de": "HTTP 401: Anmeldung nötig"},
     "note.http_bot": {"en": "HTTP {code}: {marker}", "de": "HTTP {code}: {marker}"},
     "note.parked": {"en": "domain parked or for sale ({marker})", "de": "Domain geparkt/verkauft ({marker})"},
@@ -151,6 +160,14 @@ TEXTS: dict[str, dict[str, str]] = {
     "note.cert": {"en": "certificate: {reason}", "de": "Zertifikat: {reason}"},
     "note.http_only": {"en": "https fails, http works", "de": "https geht nicht, http schon"},
     # -- errors outside the TUI --
+    "err.no_firefox": {
+        "en": "No Firefox found (neither 'firefox' nor 'flatpak' on PATH).",
+        "de": "Kein Firefox gefunden (weder 'firefox' noch 'flatpak' im PATH).",
+    },
+    "err.firefox_start": {
+        "en": "Firefox did not start or did not answer: {error}",
+        "de": "Firefox ist nicht gestartet oder antwortet nicht: {error}",
+    },
     "err.offline": {
         "en": "No internet connection – nothing checked.",
         "de": "Keine Internetverbindung – nichts geprüft.",
@@ -217,6 +234,14 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "check all links without the user interface (e.g. from a timer)",
         "de": "alle Links prüfen, ohne Oberfläche (z.B. für einen Timer)",
     },
+    "cli.firefox": {
+        "en": "open the links with bot protection in a headless Firefox and judge what it shows",
+        "de": "Links mit Botschutz in einem Firefox ohne Fenster öffnen und danach einordnen",
+    },
+    "cli.firefox_checking": {
+        "en": "Profile {name}: a headless Firefox opens {links} links with bot protection …",
+        "de": "Profil {name}: ein Firefox ohne Fenster öffnet {links} Links mit Botschutz …",
+    },
     "cli.problems_only": {
         "en": "check again only links that had a problem",
         "de": "nur bisher auffällige Links erneut prüfen",
@@ -243,6 +268,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "key.check_visible": {"en": "Check", "de": "Prüfen"},
     "key.check_all": {"en": "Check all", "de": "Alle prüfen"},
     "key.check_selected": {"en": "Recheck", "de": "Neu prüfen"},
+    "key.check_firefox": {"en": "Check bot-protected links in Firefox", "de": "Botschutz-Links in Firefox prüfen"},
     "key.open": {"en": "Open", "de": "Öffnen"},
     "key.open_batch": {"en": "Open next {n}", "de": "Nächste {n} öffnen"},
     "key.mark": {"en": "Mark", "de": "Markieren"},
@@ -293,6 +319,13 @@ TEXTS: dict[str, dict[str, str]] = {
     "ui.batch_more": {"en": "Press b again for the next ones.", "de": "Nochmal b für die nächsten."},
     "ui.batch_done": {"en": "That was all of them.", "de": "Das waren alle."},
     "ui.check_start": {"en": "Checking {n} links …", "de": "Prüfe {n} Links …"},
+    "ui.firefox_start": {
+        "en": "A headless Firefox opens {n} links, one after another …",
+        "de": "Ein Firefox ohne Fenster öffnet {n} Links, einen nach dem anderen …",
+    },
+    "ui.firefox_none": {
+        "en": "No link with bot protection in this list.", "de": "Kein Link mit Botschutz in dieser Liste.",
+    },
     "ui.check_done": {"en": "Done: {n} checked, {problems} with problems.", "de": "Fertig: {n} geprüft, {problems} auffällig."},
     "ui.queued": {
         "en": "Change planned. Press a to apply (Firefox must be closed).",

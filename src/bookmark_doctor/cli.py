@@ -36,6 +36,7 @@ def build_parser() -> argparse.ArgumentParser:
     tui.add_argument("--category", default="problems", help=argparse.SUPPRESS)  # kept across a language switch
     check = sub.add_parser("check", help=t("cli.check"), parents=[common])
     check.add_argument("--problems-only", action="store_true", help=t("cli.problems_only"))
+    sub.add_parser("firefox", help=t("cli.firefox"), parents=[common])
     sub.add_parser("apply", help=t("cli.apply"), parents=[common])
     sub.add_parser("profiles", help=t("cli.profiles"), parents=[common])
     sub.add_parser("categories", help=t("cli.categories"), parents=[common])
@@ -64,18 +65,25 @@ def main(argv: list[str] | None = None) -> int:
 
     profile = find_profile(args.profile)
     store = Store.for_profile(profile)
-    if args.command == "check":
+    if args.command in ("check", "firefox"):
         with snapshot(profile) as conn:
             bookmarks = load_bookmarks(conn)
         prefs = settings.load()
         rows = build_rows(bookmarks, store.verdicts(), store.ignored(), store.pending(), prefs)
         candidates = [r for r in rows if not r.ignored]
-        if args.problems_only:
+        if args.command == "firefox":
+            candidates = [r for r in candidates if r.status is Status.BLOCKED]
+        elif args.problems_only:
             candidates = [r for r in candidates if r.status not in (None, Status.OK)]
         urls = list(dict.fromkeys(r.bookmark.url for r in candidates))
-        print(t("cli.checking", name=profile.name, links=len(urls), bookmarks=len(bookmarks)), file=sys.stderr)
+        if args.command == "firefox":
+            print(t("cli.firefox_checking", name=profile.name, links=len(urls)), file=sys.stderr)
+            run = actions.verify_in_firefox(store, urls)
+        else:
+            print(t("cli.checking", name=profile.name, links=len(urls), bookmarks=len(bookmarks)), file=sys.stderr)
+            run = actions.check_and_record(store, urls)
         try:
-            asyncio.run(actions.check_and_record(store, urls))
+            asyncio.run(run)
         except RuntimeError as exc:
             print(exc, file=sys.stderr)
             return 2

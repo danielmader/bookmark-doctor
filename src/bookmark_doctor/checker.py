@@ -154,7 +154,7 @@ def _challenge(page: str, lowered: str) -> str | None:
     return next((m for m in _CHALLENGE_BODY if m in lowered), None)
 
 
-def _parked(url: str, lowered: str) -> str | None:
+def parked_marker(url: str, lowered: str) -> str | None:
     """What marks the page as a parked domain or one for sale, if anything."""
     if len(lowered) < _LANDER_MAX and _PARKING_LANDER.search(lowered):
         return "/lander"
@@ -187,7 +187,7 @@ def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
     if challenge:
         return Status.BLOCKED, (msg("note.http_bot", code=code, marker=challenge),), None
     final_host = urlsplit(f.final_url).netloc.lower()
-    parked = _parked(url, body)
+    parked = parked_marker(url, body)
     if parked or final_host.endswith(_PARKED_HOSTS):
         return Status.PARKED, (msg("note.parked", marker=parked or final_host),), None
     if _SOFT404_TITLE.search(f.body):

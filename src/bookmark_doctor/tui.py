@@ -364,6 +364,7 @@ class BookmarkDoctor(App):
         Binding("c", "check_visible", t("key.check_visible")),
         Binding("C", "check_all", t("key.check_all"), show=False),
         Binding("r", "check_selected", t("key.check_selected"), show=False),
+        Binding("f", "check_firefox", t("key.check_firefox"), show=False),
         Binding("o", "open", t("key.open")),
         Binding("b", "open_batch", t("key.open_batch", n=BATCH), show=False),
         Binding("space", "mark", t("key.mark"), show=False),
@@ -649,8 +650,16 @@ class BookmarkDoctor(App):
     def action_check_selected(self) -> None:
         self._check([r.bookmark.url for r in self.targets() if not r.ignored])
 
+    def action_check_firefox(self) -> None:
+        """Let a headless Firefox look at the visible links that turn programs away."""
+        rows = [r for r in self.visible_rows() if not r.ignored and r.status is Status.BLOCKED]
+        if not rows:
+            self.notify(t("ui.firefox_none"))
+            return
+        self._check([r.bookmark.url for r in rows], in_firefox=True)
+
     @work(exclusive=True, group="check")
-    async def _check(self, urls: list[str]) -> None:
+    async def _check(self, urls: list[str], in_firefox: bool = False) -> None:
         assert self.store is not None
         urls = list(dict.fromkeys(urls))
         if not urls:
@@ -658,9 +667,10 @@ class BookmarkDoctor(App):
         progress = self.query_one("#progress", ProgressBar)
         progress.update(total=len(urls), progress=0)
         progress.add_class("running")
-        self.notify(t("ui.check_start", n=len(urls)))
+        self.notify(t("ui.firefox_start" if in_firefox else "ui.check_start", n=len(urls)))
+        run = actions.verify_in_firefox if in_firefox else actions.check_and_record
         try:
-            results = await actions.check_and_record(self.store, urls, lambda _: progress.advance(1))
+            results = await run(self.store, urls, lambda _: progress.advance(1))
         except RuntimeError as exc:
             self.notify(str(exc), severity="error", timeout=10)
             return

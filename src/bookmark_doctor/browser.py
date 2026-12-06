@@ -27,7 +27,7 @@ def _running_installs() -> set[str]:
     return found
 
 
-def _flatpak_available() -> bool:
+def flatpak_available() -> bool:
     return shutil.which("flatpak") is not None and subprocess.run(
         ["flatpak", "info", FLATPAK_APP], capture_output=True, check=False
     ).returncode == 0
@@ -42,7 +42,7 @@ def browser_command(profile: Profile) -> list[str]:
     if custom:
         return shlex.split(custom)
     running = _running_installs()
-    if "flatpak" in running or ("native" not in running and "flatpak" in profile.installs and _flatpak_available()):
+    if "flatpak" in running or ("native" not in running and "flatpak" in profile.installs and flatpak_available()):
         base = ["flatpak", "run", FLATPAK_APP]
     else:
         base = ["firefox"]
