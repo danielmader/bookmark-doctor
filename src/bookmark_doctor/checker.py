@@ -208,6 +208,11 @@ def sent_home(url: str, final_url: str) -> bool:
     return deep and final.path in ("", "/") and not final.query
 
 
+def search_template(url: str) -> bool:
+    """A Firefox keyword search: %s stands for the search words (it is never a valid %-escape)."""
+    return "%s" in url.lower()
+
+
 def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
     """Decide status, detail and suggested URL from one completed GET."""
     code = f.status_code
@@ -350,6 +355,8 @@ class Checker:
         host = urlsplit(url).hostname or ""
         if urlsplit(url).scheme not in ("http", "https") or not host:
             return CheckResult(url, Status.SKIPPED, (msg("note.not_web"),), checked_at=started)
+        if search_template(url):
+            return CheckResult(url, Status.SKIPPED, (msg("note.search_template"),), checked_at=started)
         await self._pacer.admit(host)
         async with self._global, self._hosts.setdefault(host, asyncio.Semaphore(self._per_host_limit)):
             for attempt in range(self._dns_retries + 1):

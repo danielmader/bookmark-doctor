@@ -84,8 +84,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "de": "Ein Gerät oder Server im Heimnetz oder Intranet. Von hier nicht erreichbar heißt nicht tot.",
     },
     "help.cat.skipped": {
-        "en": "Not a web link (for example place: or javascript:). Not checked.",
-        "de": "Kein Weblink (z.B. place: oder javascript:). Wird nicht geprüft.",
+        "en": "Not a web link (for example place: or javascript:), or a search bookmark with %s. Not checked.",
+        "de": "Kein Weblink (z.B. place: oder javascript:) oder ein Such-Lesezeichen mit %s. Wird nicht geprüft.",
     },
     "help.cat.ok": {"en": "The link works.", "de": "Der Link funktioniert."},
     "help.cat.unchecked": {"en": "Not checked yet. c checks the list, C all.", "de": "Noch nicht geprüft. c prüft die Liste, C alle."},
@@ -145,6 +145,9 @@ TEXTS: dict[str, dict[str, str]] = {
     "note.moved": {"en": "moved to {url}", "de": "umgezogen nach {url}"},
     "note.temp_redirect": {"en": "temporarily redirected to {url}", "de": "vorübergehend weitergeleitet nach {url}"},
     "note.not_web": {"en": "not an http(s) link", "de": "kein http(s)-Link"},
+    "note.search_template": {
+        "en": "search bookmark: %s stands for the search words", "de": "Such-Lesezeichen: %s steht für die Suchwörter",
+    },
     "note.dns_trouble": {"en": "DNS trouble (temporary)", "de": "DNS gestört (vorübergehend)"},
     "note.no_answer": {"en": "no answer within {seconds} s", "de": "keine Antwort in {seconds} s"},
     "note.unresolvable": {"en": "name cannot be resolved: {host}", "de": "Name nicht auflösbar: {host}"},

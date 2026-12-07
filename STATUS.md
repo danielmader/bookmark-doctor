@@ -64,23 +64,24 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   öffnen Botschutz-Links in einem Firefox ohne Fenster (Marionette, Wegwerf-Profil). Lauf über
   eine Kopie von Mads Zustand: 166 Botschutz-Links in 1531 s (gut 9 s pro Link); danach 122 ok,
   5 „Seite weg?“, 39 weiter Botschutz (25 hängen auch in Firefox in der Bot-Prüfung, 7
-  Anmeldeseiten, 7 ohne Urteil). Mads echter Zustand ist noch unverändert. Firefox urteilt
+  Anmeldeseiten, 7 ohne Urteil). Mad hat den Lauf am 2026-12-07 auf seinem echten Profil
+  wiederholt: wieder 39 bleiben Botschutz; danach 1954 ok, 28 „Seite weg?“. Mit PR #3
+  gemergt (Mad, 2026-12-07). Firefox urteilt
   seitdem auch „auf der Startseite gelandet“ wie die normale Prüfung; über die gespeicherten
   Firefox-Seiten nachgerechnet ändert das unter den Botschutz-Links nur einen (ein
-  Such-Lesezeichen mit `%s`, jetzt „Seite weg?“). Ein Firefox-Urteil gilt 30 Tage; danach zählt
+  Such-Lesezeichen mit `%s`; solche stehen inzwischen unter „übersprungen“). Ein Firefox-Urteil gilt 30 Tage; danach zählt
   wieder die normale Prüfung.
+- Such-Lesezeichen mit `%s` in der URL (Firefox-Schlüsselwörter) stehen unter „übersprungen“
+  und werden nicht mehr abgerufen (Mad, 2026-12-07). In Mads Daten sind es 23; bisher standen
+  sie unter ok (11), Botschutz (7), umgezogen (3) und Fehler (2). Sie wechseln bei der nächsten
+  Prüfung; bis dahin öffnet `f` sie nicht, und ein alter Umzugs-Vorschlag wird nicht angeboten.
 
 ## Offen
 
-- PR #3 (Erkennung und Firefox-Nachprüfung) ist ein Entwurf. Das erste Copilot-Review ist
-  abgearbeitet; eine zweite Copilot-Runde gibt es nicht (Mad, 2026-12-07). Er wartet auf Mads
-  Test mit `f` auf seinem echten Profil; danach geht er auf „bereit“.
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`
   liefert wie Firefox. Wenn nicht, legt ein URL-Wechsel eine zweite `moz_places`-Zeile für
   dieselbe Seite an (harmlos, aber unschön). Prüfbar mit einem Fall im Orakel-Skript.
 - Intranet-Hosts unter einer öffentlichen Domain (z.B. ein Firmenrechner, der nur im VPN
   auflösbar ist) erscheinen als „tot“. Abhilfe: Domain mit `w` von der Prüfung ausnehmen.
-- Such-Lesezeichen mit `%s` in der URL (Firefox-Schlüsselwörter) werden wörtlich geprüft; das
-  Ergebnis sagt wenig über die Suche. Vorschlag: sie als „übersprungen“ führen.
 - 18 Links eines Netzwerks mit Anmeldepflicht landen auf der Startseite; sie
   stehen unter „Seite weg?“, nicht unter „tot“.

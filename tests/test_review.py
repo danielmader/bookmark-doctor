@@ -158,3 +158,10 @@ def test_parameters_allowed_on_the_old_host_survive_a_move_suggestion() -> None:
     prefs = Settings(allowed_params={"old.example": ["utm_source"]})
     (row,) = build_rows([bm("g", url)], {url: v}, set(), {}, prefs)
     assert row.suggestion == "https://new.example/?utm_source=1"
+
+
+def test_a_search_bookmark_gets_no_move_suggestion_from_an_old_check() -> None:
+    url = "https://old.example/search?q=%s"
+    v = Verdict(CheckResult(url, Status.REDIRECT, suggestion="https://new.example/search?q=x", checked_at=1), 1, 1)
+    (row,) = build_rows([bm("g", url)], {url: v}, set(), {})
+    assert row.suggestion is None  # taking it would break the keyword search
