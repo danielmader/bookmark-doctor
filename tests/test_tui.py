@@ -298,3 +298,39 @@ def test_rows_that_leave_the_list_lose_their_marks(profile: Profile) -> None:
             return set(app.marked)
 
     assert asyncio.run(go()) == set()
+
+
+def test_the_footer_offers_the_keys_that_fit_the_list(profile: Profile) -> None:
+    contextual = ("accept_suggestion", "unqueue", "check_firefox")
+
+    async def go(category: str, queue: bool = False):
+        app = BookmarkDoctor(profile, category)
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            if queue:
+                await pilot.press("u")
+                await pilot.pause()
+            return {a for a in contextual if app.check_action(a, ())}
+
+    assert asyncio.run(go("tracker")) == {"accept_suggestion"}  # the row has a cleaned URL to offer
+    assert asyncio.run(go("ok")) == set()  # an empty list
+    assert asyncio.run(go("tracker", queue=True)) == {"accept_suggestion", "unqueue"}
+
+
+@pytest.mark.parametrize("width", [80, 120])
+def test_the_footer_shows_every_offered_key_in_full(profile: Profile, width: int) -> None:
+    from bookmark_doctor.tui import KeyBar
+
+    async def go():
+        app = BookmarkDoctor(profile, "tracker")
+        async with app.run_test(size=(width, 30)) as pilot:
+            await pilot.pause()
+            bar = app.query_one(KeyBar)
+            offered = [b.description for _, b, enabled, _ in app.screen.active_bindings.values() if b.show and enabled]
+            return offered, bar.text(), bar.size.height
+
+    offered, text, height = asyncio.run(go())
+    assert len(offered) > 9  # more than the old footer
+    for label in offered:
+        assert label in text.replace("\n", " ")
+    assert 1 <= height <= 3

@@ -75,7 +75,8 @@ geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
 | `/` | suchen |
 | `L` | Sprache wechseln (startet die Oberfläche neu; Markierungen und Suche gehen verloren) |
 
-Die Fußzeile zeigt nur die häufigsten Tasten, damit sie in 80 Spalten passt.
+Die Fußzeile zeigt die häufigen Tasten, bei Bedarf auf zwei oder drei Zeilen. `f`, `u` und `x`
+erscheinen nur, wenn ein Link der angezeigten Liste sie brauchen kann. Alle Tasten stehen in der Hilfe (`?`).
 
 ## Einstellungen
 

@@ -5,6 +5,7 @@ Texts are read when this module is imported, so the language must be set before 
 
 import os
 import sys
+from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime
 from typing import ClassVar
@@ -16,6 +17,7 @@ from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.markup import escape
 from textual.screen import ModalScreen
+from textual.widget import Widget
 from textual.widgets import (
     Button,
     DataTable,
@@ -337,6 +339,71 @@ class EditScreen(ModalScreen[Change | None]):
         hint.update(self._status_text(result, result.suggestion))
 
 
+class _KeyText(Widget):
+    """Key and label pairs, packed into as many lines as the width needs; a pair is never split."""
+
+    def __init__(self, pairs: list[tuple[str, str]]) -> None:
+        super().__init__()
+        self.pairs = pairs
+
+    def lines(self, width: int) -> list[list[tuple[str, str]]]:
+        lines: list[list[tuple[str, str]]] = [[]]
+        used = 0
+        for key, label in self.pairs:
+            size = len(key) + 1 + len(label) + (2 if lines[-1] else 0)
+            if lines[-1] and used + size > width:
+                lines.append([])
+                used, size = 0, size - 2
+            lines[-1].append((key, label))
+            used += size
+        return lines
+
+    def render(self) -> Text:
+        text = Text()
+        for n, line in enumerate(self.lines(self.size.width)):
+            if n:
+                text.append("\n")
+            for i, (key, label) in enumerate(line):
+                text.append("  " if i else "")
+                text.append(key, style=f"bold {CYAN}")
+                text.append(f" {label}")
+        return text
+
+    def get_content_height(self, container, viewport, width: int) -> int:
+        return len(self.lines(width))
+
+
+class KeyBar(Footer):
+    """The footer, on a second or third line when its keys do not fit on one."""
+
+    DEFAULT_CSS = """
+    KeyBar { height: auto; max-height: 3; layout: vertical; }
+    KeyBar > _KeyText { width: 1fr; height: auto; padding: 0 1; }
+    """
+
+    def compose(self) -> ComposeResult:
+        if not self._bindings_ready:
+            return
+        pairs: dict[str, tuple[str, str]] = {}
+        for _, binding, enabled, _ in self.screen.active_bindings.values():
+            if binding.show and enabled:
+                pairs.setdefault(binding.action, (self.app.get_key_display(binding), binding.description))
+        yield _KeyText(list(pairs.values()))
+
+    def text(self) -> str:
+        """What the bar shows, line by line."""
+        keys = self.query_one(_KeyText)
+        return "\n".join("  ".join(f"{k} {lbl}" for k, lbl in line) for line in keys.lines(keys.size.width))
+
+
+# Keys shown only when a row of the list on screen can use them.
+CONTEXTUAL: dict[str, Callable[[Row], bool]] = {
+    "check_firefox": lambda r: r.status is Status.BLOCKED and not r.ignored,
+    "accept_suggestion": lambda r: r.suggestion is not None,
+    "unqueue": lambda r: r.change is not None,
+}
+
+
 class BookmarkDoctor(App):
     TITLE = "Bookmark Doctor"
     _check_run = 0  # counts check runs, so a cancelled run cannot hide the next one's progress
@@ -361,24 +428,25 @@ class BookmarkDoctor(App):
     ModalScreen { align: center middle; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
-        # The footer shows only the everyday keys, so it fits 80 columns; ? lists them all.
+        # The footer shows the everyday keys and those the list on screen can use (CONTEXTUAL);
+        # the rare ones only in the help (?).
         Binding("c", "check_visible", t("key.check_visible")),
         Binding("C", "check_all", t("key.check_all"), show=False),
         Binding("r", "check_selected", t("key.check_selected"), show=False),
-        Binding("f", "check_firefox", t("key.check_firefox"), show=False),
+        Binding("f", "check_firefox", t("key.check_firefox")),
         Binding("o", "open", t("key.open")),
-        Binding("b", "open_batch", t("key.open_batch", n=BATCH), show=False),
-        Binding("space", "mark", t("key.mark"), show=False),
-        Binding("m", "mark_all", t("key.mark_all"), show=False),
+        Binding("b", "open_batch", t("key.open_batch", n=BATCH)),
+        Binding("space", "mark", t("key.mark")),
+        Binding("m", "mark_all", t("key.mark_all")),
         Binding("e", "edit", t("key.edit")),
-        Binding("u", "accept_suggestion", t("key.suggestion"), show=False),
+        Binding("u", "accept_suggestion", t("key.suggestion")),
         Binding("d", "delete", t("key.delete")),
-        Binding("i", "ignore", t("key.ignore"), show=False),
+        Binding("i", "ignore", t("key.ignore")),
         Binding("w", "whitelist", t("key.whitelist"), show=False),
-        Binding("x", "unqueue", t("key.unqueue"), show=False),
+        Binding("x", "unqueue", t("key.unqueue")),
         Binding("a", "apply", t("key.apply")),
         Binding("p", "pick_profile", t("key.profile"), show=False),
-        Binding("slash", "search", t("key.search"), show=False),
+        Binding("slash", "search", t("key.search")),
         Binding("L", "toggle_language", t("key.language"), show=False),
         Binding("question_mark", "help", t("key.help")),
         Binding("q", "quit", t("key.quit")),
@@ -395,6 +463,7 @@ class BookmarkDoctor(App):
         self.by_guid: dict[str, Row] = {}
         self.category_key = category_key
         self.marked: set[str] = set()
+        self._usable: set[str] = set()  # the CONTEXTUAL keys the list on screen can use
         self.batch_offset: dict[str, int] = {}
         self._preselected = profile
         self._table_width = 0
@@ -409,7 +478,7 @@ class BookmarkDoctor(App):
                 with VerticalScroll(id="detail"):  # long titles and URLs must not hide the rest
                     yield Static("", id="detail-text")
         yield ProgressBar(id="progress", show_eta=True)
-        yield Footer()
+        yield KeyBar()
 
     def on_mount(self) -> None:
         self.fit_columns()
@@ -419,7 +488,9 @@ class BookmarkDoctor(App):
             self.action_pick_profile()
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
-        return self._profile is not None or action not in self.NEEDS_PROFILE
+        if self._profile is None:
+            return action not in self.NEEDS_PROFILE
+        return action not in CONTEXTUAL or action in self._usable
 
     # -- data --
 
@@ -476,7 +547,10 @@ class BookmarkDoctor(App):
         current = current or self.current_guid()
         table.clear()
         keys = [c.key.value or "" for c in table.ordered_columns]
-        for r in self.visible_rows():
+        rows = self.visible_rows()
+        self._usable = {action for action, usable in CONTEXTUAL.items() if any(map(usable, rows))}
+        self.refresh_bindings()
+        for r in rows:
             b = r.bookmark
             cells = {
                 "mark": Text("●" if b.guid in self.marked else "", style=f"bold {CYAN}"),

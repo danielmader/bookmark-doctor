@@ -281,7 +281,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "key.check_visible": {"en": "Check", "de": "Prüfen"},
     "key.check_all": {"en": "Check all", "de": "Alle prüfen"},
     "key.check_selected": {"en": "Recheck", "de": "Neu prüfen"},
-    "key.check_firefox": {"en": "Check bot-protected links in Firefox", "de": "Botschutz-Links in Firefox prüfen"},
+    "key.check_firefox": {"en": "Check in Firefox", "de": "In Firefox prüfen"},
     "key.open": {"en": "Open", "de": "Öffnen"},
     "key.open_batch": {"en": "Open next {n}", "de": "Nächste {n} öffnen"},
     "key.mark": {"en": "Mark", "de": "Markieren"},
