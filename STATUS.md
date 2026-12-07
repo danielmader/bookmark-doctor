@@ -72,6 +72,9 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
 
 ## Offen
 
+- PR #3 (Erkennung und Firefox-Nachprüfung) ist ein Entwurf. Das erste Copilot-Review ist
+  abgearbeitet; eine zweite Copilot-Runde gibt es nicht (Mad, 2026-12-07). Er wartet auf Mads
+  Test mit `f` auf seinem echten Profil; danach geht er auf „bereit“.
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`
   liefert wie Firefox. Wenn nicht, legt ein URL-Wechsel eine zweite `moz_places`-Zeile für
   dieselbe Seite an (harmlos, aber unschön). Prüfbar mit einem Fall im Orakel-Skript.
