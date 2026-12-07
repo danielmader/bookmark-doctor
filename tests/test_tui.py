@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from textual.geometry import Region
-from textual.widgets import Markdown, OptionList
+from textual.widgets import DataTable, Input, Markdown, OptionList
 
 from bookmark_doctor import settings
 from bookmark_doctor.places import Bookmark
@@ -256,3 +256,199 @@ def test_p_in_the_profile_picker_does_not_open_a_second_one(tmp_path: Path, monk
             return [type(s).__name__ for s in app.screen_stack]
 
     assert asyncio.run(go()).count("ProfileScreen") == 1
+
+
+def test_marks_do_not_follow_into_another_category(profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(profile, "all")
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            await pilot.press("m")  # both bookmarks
+            options = app.query_one("#categories", OptionList)
+            options.highlighted = options.get_option_index("tracker")  # shows one of them
+            await pilot.pause()
+            await pilot.press("d")
+            await pilot.pause()
+            await pilot.press("y")
+            await pilot.pause()
+            return [r.bookmark.url for r in app.rows if r.change is not None]
+
+    assert asyncio.run(go()) == ["https://example.com/b?utm_source=mail"]
+
+
+def test_a_search_clears_the_marks(profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(profile, "all")
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            await pilot.press("m", "slash", "u", "t", "m")
+            await pilot.pause()
+            return set(app.marked)
+
+    assert asyncio.run(go()) == set()
+
+
+def test_rows_that_leave_the_list_lose_their_marks(profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(profile, "unchecked")
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            await pilot.press("m", "i")  # both are ignored now, so they leave "unchecked"
+            await pilot.pause()
+            return set(app.marked)
+
+    assert asyncio.run(go()) == set()
+
+
+def test_the_footer_offers_the_keys_that_fit_the_list(profile: Profile) -> None:
+    contextual = ("accept_suggestion", "unqueue", "check_firefox")
+
+    async def go(category: str, queue: bool = False):
+        app = BookmarkDoctor(profile, category)
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            if queue:
+                await pilot.press("u")
+                await pilot.pause()
+            return {a for a in contextual if app.check_action(a, ())}
+
+    assert asyncio.run(go("tracker")) == {"accept_suggestion"}  # the row has a cleaned URL to offer
+    assert asyncio.run(go("ok")) == set()  # an empty list
+    assert asyncio.run(go("tracker", queue=True)) == {"accept_suggestion", "unqueue"}
+
+
+@pytest.mark.parametrize("width", [40, 80, 120])
+def test_the_footer_shows_every_offered_key_in_full(profile: Profile, width: int) -> None:
+    from bookmark_doctor.tui import KeyBar
+
+    async def go():
+        app = BookmarkDoctor(profile, "tracker")
+        async with app.run_test(size=(width, 30)) as pilot:
+            await pilot.pause()
+            bar = app.query_one(KeyBar)
+            offered = [b.description for _, b, enabled, _ in app.screen.active_bindings.values() if b.show and enabled]
+            return offered, bar.text(), bar.size.height
+
+    offered, text, height = asyncio.run(go())
+    assert len(offered) > 9  # more than the old footer
+    for label in offered:
+        assert label in text.replace("\n", " ")
+    assert height == len(text.splitlines())  # no line is cut off, however narrow
+
+
+def test_dropping_a_change_where_there_is_none_says_so(profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(profile, "all")
+        said: list[str] = []
+        app.notify = lambda message, **kwargs: said.append(message)  # a spy on the notices
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            assert app.store is not None
+            planned, other = app.rows[1].bookmark.guid, app.rows[0].bookmark.guid
+            app.store.queue(Change(planned, "delete"))  # x is offered, but not for the cursor row
+            app.rebuild()
+            table = app.query_one("#table", DataTable)
+            table.move_cursor(row=table.get_row_index(other))
+            await pilot.press("x")
+            await pilot.pause()
+            return said
+
+    assert any("no change planned for this row" in m.lower() for m in asyncio.run(go()))
+
+
+def test_tag_suggestions_match_the_word_being_typed() -> None:
+    from collections import Counter
+
+    from bookmark_doctor.tui import tag_suggestions, with_tag
+
+    known = Counter({"python": 5, "Pyramids": 1, "happy": 3, "news": 2})
+    assert tag_suggestions("news, py", known) == ["python", "Pyramids", "happy"]  # start first, by use
+    assert tag_suggestions("python, py", known) == ["Pyramids", "happy"]  # not twice
+    assert tag_suggestions("news, ", known) == []  # nothing typed yet
+    assert tag_suggestions("PY", known)[:1] == ["python"]  # case does not matter
+    assert with_tag("news, py", "python") == "news, python, "
+    assert with_tag("py", "Pyramids") == "Pyramids, "
+
+
+@pytest.fixture
+def tagged_profile(db, places_path: Path, monkeypatch) -> Profile:
+    monkeypatch.setenv("XDG_DATA_HOME", str(places_path.parent / "data"))
+    db.bookmark("https://example.com/a", "A", tags=("python", "news"))
+    db.bookmark("https://example.com/b", "B", tags=("python",))
+    db.bookmark("https://example.com/c", "C")
+    db.conn.close()
+    return Profile("test", places_path.parent)
+
+
+def test_the_edit_dialog_offers_existing_tags_while_typing(tagged_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(tagged_profile, "untagged")  # only C
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            await pilot.press("e")
+            await pilot.pause()
+            app.screen.query_one("#tags", Input).focus()
+            await pilot.press("p", "y")
+            await pilot.pause()
+            offered = [str(o.prompt) for o in app.screen.query_one("#tag-list", OptionList).options]
+            await pilot.press("down", "enter")
+            await pilot.pause()
+            return offered, app.screen.query_one("#tags", Input).value
+
+    offered, value = asyncio.run(go())
+    assert offered == ["python"]
+    assert value == "python, "
+
+
+def test_escape_in_the_tag_list_goes_back_to_the_tags_not_out_of_the_dialog(tagged_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(tagged_profile, "untagged")
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            await pilot.press("e")
+            await pilot.pause()
+            app.screen.query_one("#tags", Input).focus()
+            await pilot.press("p", "down", "escape")
+            await pilot.pause()
+            screen = app.screen
+            return type(screen).__name__, screen.focused is screen.query_one("#tags", Input)
+
+    assert asyncio.run(go()) == ("EditScreen", True)
+
+
+def test_the_edit_dialog_fits_80_by_24_with_the_tag_list_open(tagged_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(tagged_profile, "untagged")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await pilot.press("e")
+            await pilot.pause()
+            app.screen.query_one("#tags", Input).focus()
+            await pilot.press("p")
+            await pilot.pause()
+            save = app.screen.query_one("#save")
+            save.scroll_visible(animate=False)
+            await pilot.pause()
+            return Region(0, 0, 80, 24).contains_region(save.region), save.region.height
+
+    inside, height = asyncio.run(go())
+    assert inside and height > 0
+
+
+def test_tags_planned_for_another_bookmark_are_offered_too(tagged_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(tagged_profile, "untagged")
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            assert app.store is not None
+            other = next(r for r in app.rows if r.bookmark.tags)
+            app.store.queue(Change(other.bookmark.guid, "update", tags=("recipes",)))
+            app.rebuild()
+            await pilot.press("e")
+            await pilot.pause()
+            app.screen.query_one("#tags", Input).focus()
+            await pilot.press("r", "e")
+            await pilot.pause()
+            return [str(o.prompt) for o in app.screen.query_one("#tag-list", OptionList).options]
+
+    assert asyncio.run(go()) == ["recipes"]

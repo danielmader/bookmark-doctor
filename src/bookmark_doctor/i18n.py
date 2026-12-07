@@ -119,7 +119,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "The narrow column after the status shows the tidy-up symbols `◎` `#` `≡` of the row.",
         "de": "Die schmale Spalte nach dem Status zeigt die Pflege-Symbole `◎` `#` `≡` der Zeile.",
     },
-    "help.symbol_marked": {"en": "marked row (space)", "de": "markierte Zeile (Leertaste)"},
+    "help.symbol_marked": {
+        "en": "marked row (space); another category or a search clears the marks",
+        "de": "markierte Zeile (Leertaste); eine andere Kategorie oder Suche hebt die Markierung auf",
+    },
     "help.close": {"en": "Esc or ? closes the help.", "de": "Esc oder ? schließt die Hilfe."},
     "fmt.time": {"en": "%m/%d %H:%M", "de": "%d.%m. %H:%M"},
     # -- details of a check --
@@ -278,7 +281,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "key.check_visible": {"en": "Check", "de": "Prüfen"},
     "key.check_all": {"en": "Check all", "de": "Alle prüfen"},
     "key.check_selected": {"en": "Recheck", "de": "Neu prüfen"},
-    "key.check_firefox": {"en": "Check bot-protected links in Firefox", "de": "Botschutz-Links in Firefox prüfen"},
+    "key.check_firefox": {"en": "Bot check in Firefox", "de": "Botschutz in Firefox"},
     "key.open": {"en": "Open", "de": "Öffnen"},
     "key.open_batch": {"en": "Open next {n}", "de": "Nächste {n} öffnen"},
     "key.mark": {"en": "Mark", "de": "Markieren"},
@@ -301,7 +304,10 @@ TEXTS: dict[str, dict[str, str]] = {
     "ui.title": {"en": "Title", "de": "Titel"},
     "ui.url": {"en": "URL", "de": "URL"},
     "ui.tags": {"en": "Tags", "de": "Tags"},
-    "ui.tags_hint": {"en": "Tags (comma-separated)", "de": "Tags (mit Komma getrennt)"},
+    "ui.tags_hint": {
+        "en": "Tags (comma-separated; while typing, ↓ picks an existing tag)",
+        "de": "Tags (mit Komma getrennt; beim Tippen wählt ↓ einen vorhandenen Tag)",
+    },
     "ui.folder": {"en": "Folder", "de": "Ordner"},
     "ui.status": {"en": "Status", "de": "Status"},
     "ui.info": {"en": "Info", "de": "Info"},
@@ -366,6 +372,10 @@ TEXTS: dict[str, dict[str, str]] = {
     "ui.whitelist_skip": {"en": "{hosts} will not be checked any more.", "de": "{hosts} wird nicht mehr geprüft."},
     "ui.whitelist_unskip": {"en": "{hosts} will be checked again.", "de": "{hosts} wird wieder geprüft."},
     "ui.nothing_queued": {"en": "No changes planned.", "de": "Keine Änderungen vorgemerkt."},
+    "ui.nothing_to_drop": {
+        "en": "No change planned for this row (or the marked rows).",
+        "de": "Für diese Zeile (oder die markierten) ist keine Änderung vorgemerkt.",
+    },
     "ui.close_firefox": {
         "en": "Firefox is still running with this profile. Please close Firefox, then press a.",
         "de": "Firefox läuft noch mit diesem Profil. Bitte Firefox schließen und dann a drücken.",

@@ -63,8 +63,8 @@ geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
 | `f` | Links mit Botschutz in der angezeigten Liste in einem Firefox ohne Fenster prüfen |
 | `o` | Auswahl im Browser öffnen |
 | `b` | die nächsten 10 Links der Liste als Tabs öffnen (nochmal `b`: die nächsten 10) |
-| `Leertaste` / `m` | Zeile markieren / alle markieren |
-| `e` | bearbeiten: Titel, URL, Tags; mit Wayback-Archiv, Vorschlag, Live-Prüfung |
+| `Leertaste` / `m` | Zeile markieren / alle markieren; eine andere Kategorie oder Suche hebt die Markierung auf |
+| `e` | bearbeiten: Titel, URL, Tags (beim Tippen schlägt es vorhandene Tags vor, `↓` wählt); mit Wayback-Archiv, Vorschlag, Live-Prüfung |
 | `u` | vorgeschlagene URL übernehmen (neue Adresse, ohne Tracker) |
 | `d` | zum Löschen vormerken |
 | `i` | Link ignorieren (wird nicht mehr geprüft und zählt nicht als Problem) |
@@ -75,7 +75,8 @@ geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
 | `/` | suchen |
 | `L` | Sprache wechseln (startet die Oberfläche neu; Markierungen und Suche gehen verloren) |
 
-Die Fußzeile zeigt nur die häufigsten Tasten, damit sie in 80 Spalten passt.
+Die Fußzeile zeigt die häufigen Tasten, bei Bedarf auf mehreren Zeilen. `f`, `u` und `x`
+erscheinen nur, wenn ein Link der angezeigten Liste sie brauchen kann. Alle Tasten stehen in der Hilfe (`?`).
 
 ## Einstellungen
 

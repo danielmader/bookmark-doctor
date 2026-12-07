@@ -79,6 +79,16 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   7 geparkt (vorher 4), 19 „Seite weg?“ (vorher 28), 51 Botschutz (vorher 39). Das passt zum
   Nachrechnen: 11 Botschutz-Seiten mit HTTP 200, 3 geparkte Domains, 8 Startseiten-Links.
   Die neuen Botschutz-Links hat Firefox noch nicht gesehen.
+- Markierungen gelten nur für die angezeigte Liste (2026-12-07). Mad fand den Fehler: Zeilen,
+  die in einer anderen Kategorie markiert wurden, blieben nach dem Wechsel unsichtbar markiert
+  und zählten mit; `d` in „Seite weg?“ wollte so 281 Lesezeichen löschen. Jetzt hebt ein
+  Wechsel der Kategorie oder der Suche die Markierung auf, und jede Taste wirkt nur auf
+  markierte Zeilen, die zu sehen sind.
+- Fußzeile mit mehr Tasten (Mad, 2026-12-07): mehrere Zeilen, wenn nötig (bei 80 Spalten
+  drei); `f`, `u` und `x` nur, wenn ein Link der angezeigten Liste sie brauchen kann.
+- Tag-Vorschläge beim Bearbeiten (Mad, 2026-12-07): Beim Tippen in der Tag-Zeile erscheint eine
+  Liste vorhandener Tags (zuerst die, die mit dem Getippten beginnen, dann die meistbenutzten);
+  `↓` wählt, `Esc` geht zurück in die Zeile. Der Dialog scrollt auf kleinen Terminals.
 
 ## Offen
 

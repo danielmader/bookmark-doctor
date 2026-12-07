@@ -5,17 +5,20 @@ Texts are read when this module is imported, so the language must be set before 
 
 import os
 import sys
+from collections import Counter
+from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime
 from typing import ClassVar
 
 from rich.text import Text
-from textual import on, work
+from textual import events, on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.markup import escape
 from textual.screen import ModalScreen
+from textual.widget import Widget
 from textual.widgets import (
     Button,
     DataTable,
@@ -68,6 +71,30 @@ def _merge(old: Change | None, new: Change) -> Change:
 
 def _tags(text: str) -> tuple[str, ...]:
     return tuple(t.strip() for t in text.split(",") if t.strip())
+
+
+def tag_suggestions(text: str, known: Counter[str], limit: int = 6) -> list[str]:
+    """Known tags that contain the word after the last comma: those that start with it first, then the most used."""
+    *before, word = text.split(",")
+    word = word.strip().lower()
+    if not word:
+        return []
+    taken = {tag.strip().lower() for tag in before}
+    hits = [tag for tag in known if word in tag.lower() and tag.lower() not in taken]
+    hits.sort(key=lambda tag: (not tag.lower().startswith(word), -known[tag], tag.lower()))
+    return hits[:limit]
+
+
+def _planned_tags(row: Row) -> tuple[str, ...]:
+    """The tags a bookmark will have: a planned change of its tags counts already."""
+    change = row.change
+    return change.tags if change and change.tags is not None else row.bookmark.tags
+
+
+def with_tag(text: str, tag: str) -> str:
+    """The tag line with the word being typed replaced by `tag`, ready for the next one."""
+    *before, _ = text.split(",")
+    return ", ".join([*(b.strip() for b in before if b.strip()), tag]) + ", "
 
 
 def _columns(width: int) -> list[tuple[str, str, int]]:
@@ -240,18 +267,19 @@ class WhitelistScreen(ModalScreen[str | None]):
 class EditScreen(ModalScreen[Change | None]):
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", t("key.cancel")), Binding("ctrl+s", "save", t("key.save"))]
 
-    def __init__(self, row: Row) -> None:
+    def __init__(self, row: Row, known_tags: Counter[str] | None = None) -> None:
         super().__init__()
         self.row = row
+        self.known_tags = known_tags or Counter()
         change = row.change if row.change and row.change.action == "update" else None
         b = row.bookmark
         self.start_title = change.title if change and change.title is not None else b.title
         self.start_url = change.url if change and change.url is not None else b.url
-        self.start_tags = change.tags if change and change.tags is not None else b.tags
+        self.start_tags = _planned_tags(row)
 
     def compose(self) -> ComposeResult:
         result = self.row.verdict.result if self.row.verdict else None
-        with Vertical(classes="dialog wide"):
+        with VerticalScroll(classes="dialog wide"):  # scrolls on a small terminal, e.g. with the tag list open
             yield Label(t("ui.edit_title", folder=self.row.bookmark.folder), classes="dialog-title", markup=False)
             yield Label(t("ui.title"))
             yield Input(self.start_title, id="title")
@@ -259,6 +287,7 @@ class EditScreen(ModalScreen[Change | None]):
             yield Input(self.start_url, id="url")
             yield Label(t("ui.tags_hint"))
             yield Input(", ".join(self.start_tags), id="tags")
+            yield OptionList(id="tag-list")  # known tags for the word being typed; ↓ to pick one
             yield Static(self._status_text(result, self.row.suggestion), id="hint", markup=False)
             with Horizontal(classes="buttons"):
                 yield Button(t("key.save"), id="save", variant="primary")
@@ -269,6 +298,32 @@ class EditScreen(ModalScreen[Change | None]):
                 yield Button(t("ui.wayback"), id="wayback")
                 yield Button(t("ui.check_url"), id="check")
                 yield Button(t("ui.in_browser"), id="open")
+
+    @on(Input.Changed, "#tags")
+    def offer_tags(self, event: Input.Changed) -> None:
+        offers = self.query_one("#tag-list", OptionList)
+        offers.clear_options()
+        offers.add_options([Option(Text(tag), id=tag) for tag in tag_suggestions(event.value, self.known_tags)])
+        offers.set_class(offers.option_count > 0, "open")
+
+    def on_key(self, event: events.Key) -> None:
+        tags, offers = self.query_one("#tags", Input), self.query_one("#tag-list", OptionList)
+        if event.key == "down" and self.focused is tags and offers.option_count:
+            offers.focus()
+            offers.highlighted = 0
+        elif event.key == "escape" and self.focused is offers:  # leave the list, not the dialog
+            tags.focus()
+        else:
+            return
+        event.stop()
+        event.prevent_default()
+
+    @on(OptionList.OptionSelected, "#tag-list")
+    def take_tag(self, event: OptionList.OptionSelected) -> None:
+        tags = self.query_one("#tags", Input)
+        tags.value = with_tag(tags.value, event.option.id or "")
+        tags.cursor_position = len(tags.value)
+        tags.focus()
 
     @staticmethod
     def _status_text(result: CheckResult | None, suggestion: str | None) -> str:
@@ -337,6 +392,71 @@ class EditScreen(ModalScreen[Change | None]):
         hint.update(self._status_text(result, result.suggestion))
 
 
+class _KeyText(Widget):
+    """Key and label pairs, packed into as many lines as the width needs; a pair is never split."""
+
+    def __init__(self, pairs: list[tuple[str, str]]) -> None:
+        super().__init__()
+        self.pairs = pairs
+
+    def lines(self, width: int) -> list[list[tuple[str, str]]]:
+        lines: list[list[tuple[str, str]]] = [[]]
+        used = 0
+        for key, label in self.pairs:
+            size = len(key) + 1 + len(label) + (2 if lines[-1] else 0)
+            if lines[-1] and used + size > width:
+                lines.append([])
+                used, size = 0, size - 2
+            lines[-1].append((key, label))
+            used += size
+        return lines
+
+    def render(self) -> Text:
+        text = Text()
+        for n, line in enumerate(self.lines(self.size.width)):
+            if n:
+                text.append("\n")
+            for i, (key, label) in enumerate(line):
+                text.append("  " if i else "")
+                text.append(key, style=f"bold {CYAN}")
+                text.append(f" {label}")
+        return text
+
+    def get_content_height(self, container, viewport, width: int) -> int:
+        return len(self.lines(width))
+
+
+class KeyBar(Footer):
+    """The footer, on further lines when its keys do not fit on one."""
+
+    DEFAULT_CSS = """
+    KeyBar { height: auto; layout: vertical; }
+    KeyBar > _KeyText { width: 1fr; height: auto; padding: 0 1; }
+    """
+
+    def compose(self) -> ComposeResult:
+        if not self._bindings_ready:
+            return
+        pairs: dict[str, tuple[str, str]] = {}
+        for _, binding, enabled, _ in self.screen.active_bindings.values():
+            if binding.show and enabled:
+                pairs.setdefault(binding.action, (self.app.get_key_display(binding), binding.description))
+        yield _KeyText(list(pairs.values()))
+
+    def text(self) -> str:
+        """What the bar shows, line by line."""
+        keys = self.query_one(_KeyText)
+        return "\n".join("  ".join(f"{k} {lbl}" for k, lbl in line) for line in keys.lines(keys.size.width))
+
+
+# Keys shown only when a row of the list on screen can use them.
+CONTEXTUAL: dict[str, Callable[[Row], bool]] = {
+    "check_firefox": lambda r: r.status is Status.BLOCKED and not r.ignored,
+    "accept_suggestion": lambda r: r.suggestion is not None,
+    "unqueue": lambda r: r.change is not None,
+}
+
+
 class BookmarkDoctor(App):
     TITLE = "Bookmark Doctor"
     _check_run = 0  # counts check runs, so a cancelled run cannot hide the next one's progress
@@ -359,26 +479,29 @@ class BookmarkDoctor(App):
     .choices { height: auto; margin-top: 1; }
     .choices Button { width: 100%; margin-bottom: 1; }
     ModalScreen { align: center middle; }
+    #tag-list { display: none; height: auto; max-height: 8; }
+    #tag-list.open { display: block; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
-        # The footer shows only the everyday keys, so it fits 80 columns; ? lists them all.
+        # The footer shows the everyday keys and those the list on screen can use (CONTEXTUAL);
+        # the rare ones only in the help (?).
         Binding("c", "check_visible", t("key.check_visible")),
         Binding("C", "check_all", t("key.check_all"), show=False),
         Binding("r", "check_selected", t("key.check_selected"), show=False),
-        Binding("f", "check_firefox", t("key.check_firefox"), show=False),
+        Binding("f", "check_firefox", t("key.check_firefox")),
         Binding("o", "open", t("key.open")),
-        Binding("b", "open_batch", t("key.open_batch", n=BATCH), show=False),
-        Binding("space", "mark", t("key.mark"), show=False),
-        Binding("m", "mark_all", t("key.mark_all"), show=False),
+        Binding("b", "open_batch", t("key.open_batch", n=BATCH)),
+        Binding("space", "mark", t("key.mark")),
+        Binding("m", "mark_all", t("key.mark_all")),
         Binding("e", "edit", t("key.edit")),
-        Binding("u", "accept_suggestion", t("key.suggestion"), show=False),
+        Binding("u", "accept_suggestion", t("key.suggestion")),
         Binding("d", "delete", t("key.delete")),
-        Binding("i", "ignore", t("key.ignore"), show=False),
+        Binding("i", "ignore", t("key.ignore")),
         Binding("w", "whitelist", t("key.whitelist"), show=False),
-        Binding("x", "unqueue", t("key.unqueue"), show=False),
+        Binding("x", "unqueue", t("key.unqueue")),
         Binding("a", "apply", t("key.apply")),
         Binding("p", "pick_profile", t("key.profile"), show=False),
-        Binding("slash", "search", t("key.search"), show=False),
+        Binding("slash", "search", t("key.search")),
         Binding("L", "toggle_language", t("key.language"), show=False),
         Binding("question_mark", "help", t("key.help")),
         Binding("q", "quit", t("key.quit")),
@@ -395,6 +518,7 @@ class BookmarkDoctor(App):
         self.by_guid: dict[str, Row] = {}
         self.category_key = category_key
         self.marked: set[str] = set()
+        self._usable: set[str] = set()  # the CONTEXTUAL keys the list on screen can use
         self.batch_offset: dict[str, int] = {}
         self._preselected = profile
         self._table_width = 0
@@ -409,7 +533,7 @@ class BookmarkDoctor(App):
                 with VerticalScroll(id="detail"):  # long titles and URLs must not hide the rest
                     yield Static("", id="detail-text")
         yield ProgressBar(id="progress", show_eta=True)
-        yield Footer()
+        yield KeyBar()
 
     def on_mount(self) -> None:
         self.fit_columns()
@@ -419,7 +543,9 @@ class BookmarkDoctor(App):
             self.action_pick_profile()
 
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
-        return self._profile is not None or action not in self.NEEDS_PROFILE
+        if self._profile is None:
+            return action not in self.NEEDS_PROFILE
+        return action not in CONTEXTUAL or action in self._usable
 
     # -- data --
 
@@ -452,7 +578,7 @@ class BookmarkDoctor(App):
             bookmarks, self.store.verdicts(), self.store.ignored(), self.store.pending(), settings.load(),
         )
         self.by_guid = {r.bookmark.guid: r for r in self.rows}
-        self.marked &= set(self.by_guid)
+        self.marked &= {r.bookmark.guid for r in self.visible_rows()}  # a row that left the list loses its mark
         options = self.query_one("#categories", OptionList)
         counts = count(self.rows)
         for c in CATEGORIES:
@@ -476,7 +602,10 @@ class BookmarkDoctor(App):
         current = current or self.current_guid()
         table.clear()
         keys = [c.key.value or "" for c in table.ordered_columns]
-        for r in self.visible_rows():
+        rows = self.visible_rows()
+        self._usable = {action for action, usable in CONTEXTUAL.items() if any(map(usable, rows))}
+        self.refresh_bindings()
+        for r in rows:
             b = r.bookmark
             cells = {
                 "mark": Text("●" if b.guid in self.marked else "", style=f"bold {CYAN}"),
@@ -521,7 +650,7 @@ class BookmarkDoctor(App):
 
     def targets(self) -> list[Row]:
         if self.marked:
-            return [self.by_guid[g] for g in self.marked if g in self.by_guid]
+            return [r for r in self.visible_rows() if r.bookmark.guid in self.marked]
         guid = self.current_guid()
         return [self.by_guid[guid]] if guid else []
 
@@ -568,10 +697,12 @@ class BookmarkDoctor(App):
         key = event.option.id or "problems"
         if self.store is not None and key != self.category_key:  # before a profile, keep the one asked for
             self.category_key = key
+            self.marked.clear()  # marks are for the list on screen; hidden ones must not be deleted unseen
             self.refresh_table()
 
     @on(Input.Changed, "#search")
     def search_changed(self) -> None:
+        self.marked.clear()
         self.refresh_table()
 
     @on(Input.Submitted, "#search")
@@ -702,7 +833,8 @@ class BookmarkDoctor(App):
                 self._queue([change])
                 self.notify(t("ui.queued"))
 
-        self.push_screen(EditScreen(self.by_guid[guid]), done)
+        known = Counter(tag for r in self.rows for tag in _planned_tags(r))
+        self.push_screen(EditScreen(self.by_guid[guid], known), done)
 
     def action_accept_suggestion(self) -> None:
         changes = [
@@ -759,7 +891,11 @@ class BookmarkDoctor(App):
 
     def action_unqueue(self) -> None:
         assert self.store is not None
-        self.store.unqueue(r.bookmark.guid for r in self.targets())
+        queued = [r.bookmark.guid for r in self.targets() if r.change is not None]
+        if not queued:
+            self.notify(t("ui.nothing_to_drop"), severity="warning")
+            return
+        self.store.unqueue(queued)
         self.rebuild()
 
     def action_apply(self) -> None:
