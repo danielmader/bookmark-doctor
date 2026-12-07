@@ -156,6 +156,7 @@ def test_a_parking_lander_redirect_is_parked() -> None:
 @pytest.mark.parametrize("text", [
     "example.com steht für 1000 Euro zum Verkauf!",
     "<h1>Zum Verkauf: <br>\n  example.com</h1>",
+    "example.com&nbsp;steht zum Verkauf",
 ])
 def test_a_small_page_offering_its_own_domain_for_sale_is_parked(text: str) -> None:
     page = f"<html><title>Car sharing</title><body>{text}</body></html>"
@@ -184,6 +185,8 @@ def test_a_small_page_selling_posters_is_not_parked() -> None:
     "example.com is the leading site. Houses for sale",
     "example.com guide to parked cars",
     "example.com is about parked cars",
+    "notexample.com is for sale",
+    "For sale: example.com.other.example",
 ])
 def test_a_small_page_that_sells_other_things_is_not_parked(text: str) -> None:
     page = f"<html><title>Shop</title><body><p>{text}</p></body></html>"
@@ -257,6 +260,25 @@ def test_a_short_deep_link_that_lands_on_the_home_page_is_gone(path: str) -> Non
         return html("home")
 
     assert run(handler, f"https://example.com{path}").status is Status.SOFT404
+
+
+@pytest.mark.parametrize(("target", "status"), [
+    ("https://sedo.com/search/details/?domain=example.com", Status.PARKED),
+    ("https://www.sedo.com/", Status.PARKED),
+    ("https://jordan.com/", Status.OK),  # ends in "dan.com", but is not dan.com
+])
+def test_a_link_that_ends_at_a_domain_marketplace_is_parked(target: str, status: Status) -> None:
+    def handler(req):
+        if req.url.host == "example.com":
+            return httpx.Response(302, headers={"location": target})
+        return html("Some page")
+
+    assert run(handler, "https://example.com/").status is status
+
+
+def test_a_challenge_written_with_html_entities_is_blocked() -> None:
+    page = "<html><title>Einen Moment</title><body><p>Ihr Browser wird &uuml;berpr&uuml;ft.</p></body></html>"
+    assert run(lambda req: html(page), "https://example.com/").status is Status.BLOCKED
 
 
 def test_a_small_page_that_mentions_a_security_check_further_down_is_ok() -> None:

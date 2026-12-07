@@ -7,6 +7,7 @@ real browser instead of being deleted.
 """
 
 import asyncio
+import html
 import ipaddress
 import re
 import socket
@@ -20,6 +21,7 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 
 from bookmark_doctor.i18n import Msg, msg, render
+from bookmark_doctor.settings import within
 
 Resolver = Callable[[str], Awaitable[list[str]]]
 
@@ -157,7 +159,7 @@ Notes = tuple[Msg, ...]
 
 
 def visible_text(lowered: str) -> str:
-    return _TAG.sub(" ", _HIDDEN.sub(" ", lowered))
+    return html.unescape(_TAG.sub(" ", _HIDDEN.sub(" ", lowered)))
 
 
 def challenge_phrase(text: str) -> str | None:
@@ -170,7 +172,7 @@ def _challenge(lowered: str) -> str | None:
         return None
     if "_incapsula_resource" in lowered:
         return "_incapsula_resource"
-    title = m[1] if (m := _TITLE.search(lowered)) else ""
+    title = html.unescape(m[1]) if (m := _TITLE.search(lowered)) else ""
     head = " ".join(visible_text(lowered).split())[:READER_HEAD]
     return challenge_phrase(f"{title}\n{head}")
 
@@ -181,7 +183,8 @@ def parked_marker(url: str, lowered: str) -> str | None:
         return "/lander"
     host = (urlsplit(url).hostname or "").removeprefix("www.")
     if host and len(lowered) < _SELLS_ITSELF_MAX:
-        text, own = visible_text(lowered), re.escape(host)
+        # the host on its own, not part of a longer name such as notexample.com or example.com.other.example
+        text, own = visible_text(lowered), rf"(?<![\w.-]){re.escape(host)}(?![\w-]|\.\w)"
         for pattern in _OWN_DOMAIN:
             if m := re.search(pattern.format(own=own), text):
                 return m[1]
@@ -223,9 +226,9 @@ def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
     challenge = _challenge(body)
     if challenge:
         return Status.BLOCKED, (msg("note.http_bot", code=code, marker=challenge),), None
-    final_host = urlsplit(f.final_url).netloc.lower()
+    final_host = (urlsplit(f.final_url).hostname or "").lower()
     parked = parked_marker(url, body)
-    if parked or final_host.endswith(_PARKED_HOSTS):
+    if parked or any(within(final_host, h) for h in _PARKED_HOSTS):
         return Status.PARKED, (msg("note.parked", marker=parked or final_host),), None
     if _SOFT404_TITLE.search(f.body):
         return Status.SOFT404, (msg("note.soft404_title"),), None
