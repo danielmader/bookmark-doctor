@@ -52,6 +52,8 @@ def test_a_deep_link_that_lands_on_the_home_page_is_gone() -> None:
     assert home is not None and home.status is Status.SOFT404
     same = judge(url, view("Item 1", final=url), checked_at=1)
     assert same is not None and same.status is Status.OK
+    login = judge(url, view("Sign in | Example", final="https://example.com/"), checked_at=1)
+    assert login is not None and login.status is Status.BLOCKED  # the page may exist behind the login
 
 
 @pytest.mark.parametrize("page", [None, view("", ""), view("example.com", "  ")])
@@ -407,3 +409,23 @@ def test_a_new_run_keeps_its_progress_bar_when_the_old_one_is_cancelled(blocked_
             return app.query_one("#progress", ProgressBar).has_class("running")
 
     assert asyncio.run(go())
+
+
+def test_verdicts_found_before_firefox_went_away_show_in_the_tui(blocked_profile, monkeypatch) -> None:
+    from bookmark_doctor.tui import BookmarkDoctor
+
+    async def first_then_gone(store, urls, on_result=None):
+        store.record([CheckResult(urls[0], Status.OK, checked_at=time.time() + 1000)])
+        raise firefox.FirefoxGone("gone")
+
+    monkeypatch.setattr(actions, "verify_in_firefox", first_then_gone)
+
+    async def go() -> Status | None:
+        app = BookmarkDoctor(blocked_profile, "all")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await pilot.press("f")
+            await pilot.pause(0.3)
+            return next(r.status for r in app.rows if r.bookmark.url == "https://shy.example/")
+
+    assert asyncio.run(go()) is Status.OK

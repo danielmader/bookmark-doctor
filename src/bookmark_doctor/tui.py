@@ -675,6 +675,7 @@ class BookmarkDoctor(App):
         try:
             results = await run(self.store, urls, lambda _: progress.advance(1))
         except RuntimeError as exc:
+            self.rebuild()  # Firefox stores each verdict at once; show those found before the error
             self.notify(str(exc), severity="error", timeout=10)
             return
         finally:

@@ -69,10 +69,10 @@ def judge(url: str, view: PageView | None, checked_at: float | None = None) -> C
         status, key = Status.PARKED, "note.firefox_parked"
     elif _NOT_FOUND_TITLE.search(title):
         status, key = Status.SOFT404, "note.firefox_not_found"
+    elif _LOGIN_TITLE.search(title):  # before the home page: the link may live behind the login
+        status, key = Status.BLOCKED, "note.firefox_login"
     elif view.final_url and sent_home(url, view.final_url):
         status, note = Status.SOFT404, msg("note.firefox_to_home", url=view.final_url)
-    elif _LOGIN_TITLE.search(title):
-        status, key = Status.BLOCKED, "note.firefox_login"
     else:
         status, key = Status.OK, "note.firefox_ok"
     return CheckResult(
