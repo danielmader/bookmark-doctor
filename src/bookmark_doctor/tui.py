@@ -74,7 +74,7 @@ def _tags(text: str) -> tuple[str, ...]:
 
 
 def tag_suggestions(text: str, known: Counter[str], limit: int = 6) -> list[str]:
-    """Known tags for the word after the last comma: those that start with it first, then the most used."""
+    """Known tags that contain the word after the last comma: those that start with it first, then the most used."""
     *before, word = text.split(",")
     word = word.strip().lower()
     if not word:
@@ -83,6 +83,12 @@ def tag_suggestions(text: str, known: Counter[str], limit: int = 6) -> list[str]
     hits = [tag for tag in known if word in tag.lower() and tag.lower() not in taken]
     hits.sort(key=lambda tag: (not tag.lower().startswith(word), -known[tag], tag.lower()))
     return hits[:limit]
+
+
+def _planned_tags(row: Row) -> tuple[str, ...]:
+    """The tags a bookmark will have: a planned change of its tags counts already."""
+    change = row.change
+    return change.tags if change and change.tags is not None else row.bookmark.tags
 
 
 def with_tag(text: str, tag: str) -> str:
@@ -269,7 +275,7 @@ class EditScreen(ModalScreen[Change | None]):
         b = row.bookmark
         self.start_title = change.title if change and change.title is not None else b.title
         self.start_url = change.url if change and change.url is not None else b.url
-        self.start_tags = change.tags if change and change.tags is not None else b.tags
+        self.start_tags = _planned_tags(row)
 
     def compose(self) -> ComposeResult:
         result = self.row.verdict.result if self.row.verdict else None
@@ -827,7 +833,7 @@ class BookmarkDoctor(App):
                 self._queue([change])
                 self.notify(t("ui.queued"))
 
-        known = Counter(tag for r in self.rows for tag in r.bookmark.tags)
+        known = Counter(tag for r in self.rows for tag in _planned_tags(r))
         self.push_screen(EditScreen(self.by_guid[guid], known), done)
 
     def action_accept_suggestion(self) -> None:

@@ -365,6 +365,7 @@ def test_tag_suggestions_match_the_word_being_typed() -> None:
     assert tag_suggestions("news, py", known) == ["python", "Pyramids", "happy"]  # start first, by use
     assert tag_suggestions("python, py", known) == ["Pyramids", "happy"]  # not twice
     assert tag_suggestions("news, ", known) == []  # nothing typed yet
+    assert tag_suggestions("PY", known)[:1] == ["python"]  # case does not matter
     assert with_tag("news, py", "python") == "news, python, "
     assert with_tag("py", "Pyramids") == "Pyramids, "
 
@@ -432,3 +433,22 @@ def test_the_edit_dialog_fits_80_by_24_with_the_tag_list_open(tagged_profile: Pr
 
     inside, height = asyncio.run(go())
     assert inside and height > 0
+
+
+def test_tags_planned_for_another_bookmark_are_offered_too(tagged_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(tagged_profile, "untagged")
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            assert app.store is not None
+            other = next(r for r in app.rows if r.bookmark.tags)
+            app.store.queue(Change(other.bookmark.guid, "update", tags=("recipes",)))
+            app.rebuild()
+            await pilot.press("e")
+            await pilot.pause()
+            app.screen.query_one("#tags", Input).focus()
+            await pilot.press("r", "e")
+            await pilot.pause()
+            return [str(o.prompt) for o in app.screen.query_one("#tag-list", OptionList).options]
+
+    assert asyncio.run(go()) == ["recipes"]
