@@ -238,7 +238,8 @@ def test_deep_link_redirected_to_home_page_is_soft_404() -> None:
     assert r.status is Status.SOFT404
 
 
-@pytest.mark.parametrize("path", ["/de/", "/en-us", "/index.php", "/home/", "/de/index.html"])
+@pytest.mark.parametrize("path", ["/de/", "/en-us", "/index.php", "/home/", "/de/index.html", "/zh-hans/", "/th/",
+                                  "/home/index.php"])
 def test_a_link_to_the_home_page_that_lands_on_the_home_page_is_not_gone(path: str) -> None:
     def handler(req):
         if req.url.path != "/":

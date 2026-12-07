@@ -1,4 +1,7 @@
 import asyncio
+import contextlib
+import os
+import signal
 import sys
 import time
 from contextlib import asynccontextmanager
@@ -130,8 +133,10 @@ def fake_process(monkeypatch, tmp_path: Path, command: list[str]) -> Path:
 FAKE = [sys.executable, str(Path(__file__).with_name("fake_firefox.py"))]
 
 
-def spy_on_processes(monkeypatch) -> list[asyncio.subprocess.Process]:
-    started_procs = []
+@pytest.fixture
+def procs(monkeypatch):
+    """The processes started as Firefox; any still running at the end is killed."""
+    started_procs: list[asyncio.subprocess.Process] = []
     real = asyncio.create_subprocess_exec
 
     async def spy(*args, **kwargs):
@@ -139,7 +144,10 @@ def spy_on_processes(monkeypatch) -> list[asyncio.subprocess.Process]:
         return started_procs[-1]
 
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spy)
-    return started_procs
+    yield started_procs
+    for proc in started_procs:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(proc.pid, signal.SIGKILL)  # the stubborn fake ignores SIGTERM
 
 
 def test_headless_firefox_starts_reads_and_cleans_up(monkeypatch, tmp_path: Path) -> None:
@@ -168,10 +176,9 @@ def test_a_firefox_that_exits_at_once_fails_fast_and_cleans_up(monkeypatch, tmp_
     assert list(parent.iterdir()) == []
 
 
-def test_a_firefox_that_never_says_hello_is_ended_and_cleaned_up(monkeypatch, tmp_path: Path) -> None:
+def test_a_firefox_that_never_says_hello_is_ended_and_cleaned_up(monkeypatch, tmp_path: Path, procs) -> None:
     parent = fake_process(monkeypatch, tmp_path, [*FAKE, "--silent"])
     monkeypatch.setattr(firefox, "_REPLY_LIMIT", 0.5)
-    procs = spy_on_processes(monkeypatch)
 
     async def go():
         async with firefox.headless_firefox(settle=0):
@@ -185,11 +192,10 @@ def test_a_firefox_that_never_says_hello_is_ended_and_cleaned_up(monkeypatch, tm
     assert list(parent.iterdir()) == []
 
 
-def test_a_firefox_that_ignores_quit_is_killed(monkeypatch, tmp_path: Path) -> None:
+def test_a_firefox_that_ignores_quit_is_killed(monkeypatch, tmp_path: Path, procs) -> None:
     parent = fake_process(monkeypatch, tmp_path, [*FAKE, "--stubborn"])
     monkeypatch.setattr(firefox, "_QUIT_LIMIT", 0.2)
     monkeypatch.setattr(firefox, "_EXIT_LIMIT", 0.5)
-    procs = spy_on_processes(monkeypatch)
 
     async def go():
         async with firefox.headless_firefox(settle=0) as ff:
@@ -200,29 +206,39 @@ def test_a_firefox_that_ignores_quit_is_killed(monkeypatch, tmp_path: Path) -> N
     assert list(parent.iterdir()) == []
 
 
-def test_firefox_is_killed_when_its_shutdown_is_cancelled(monkeypatch, tmp_path: Path) -> None:
+def test_firefox_is_killed_when_its_shutdown_is_cancelled(monkeypatch, tmp_path: Path, procs) -> None:
     parent = fake_process(monkeypatch, tmp_path, [*FAKE, "--stubborn"])
-    monkeypatch.setattr(firefox, "_QUIT_LIMIT", 0.2)
-    procs = spy_on_processes(monkeypatch)
+    monkeypatch.setattr(firefox, "_QUIT_LIMIT", 0.2)  # _EXIT_LIMIT stays 30 s: only the cancel can end it sooner
+    real_command = Marionette.command
 
     async def go():
+        ready, quitting = asyncio.Event(), asyncio.Event()
+
+        async def command(self, name, params=None):
+            if name == "Marionette:Quit":
+                quitting.set()
+            return await real_command(self, name, params)
+
+        monkeypatch.setattr(Marionette, "command", command)
+
         async def use():
             async with firefox.headless_firefox(settle=0):
+                ready.set()
                 await asyncio.Event().wait()
 
         task = asyncio.create_task(use())
-        while not procs:
-            await asyncio.sleep(0.05)
-        await asyncio.sleep(1)
-        task.cancel()  # the run stops; Firefox ignores Quit and is waited for
-        await asyncio.sleep(0.5)
+        await ready.wait()
+        task.cancel()  # the run stops; Firefox ignores Quit
+        await quitting.wait()
+        await asyncio.sleep(0.5)  # past the Quit limit: now it waits for Firefox to exit
         task.cancel()  # and the app quits while it waits
         with pytest.raises(asyncio.CancelledError):
             await task
-        await asyncio.sleep(0.2)
         return procs[0].returncode
 
-    assert asyncio.run(go()) is not None
+    started_at = time.monotonic()
+    assert asyncio.run(go()) == -signal.SIGKILL
+    assert time.monotonic() - started_at < 10
     assert list(parent.iterdir()) == []
 
 

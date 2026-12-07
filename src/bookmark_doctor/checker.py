@@ -189,8 +189,12 @@ def parked_marker(url: str, lowered: str) -> str | None:
 
 
 # Paths that still name a home page: a language first, then an index file or "home".
-_LANGUAGES = "ar|bg|cs|da|de|el|en|es|et|fi|fr|he|hr|hu|it|ja|ko|lt|lv|nl|no|pl|pt|ro|ru|sk|sl|sv|tr|uk|zh"
-_HOME_PATH = re.compile(rf"(?:/(?:{_LANGUAGES})(?:[-_][a-z]{{2}})?)?(?:/index\.\w+|/home)?/?", re.IGNORECASE)
+_LANGUAGES = (
+    "ar|bg|ca|cs|da|de|el|en|es|et|fi|fr|he|hi|hr|hu|id|is|it|ja|ko|lt|lv|nl|no|pl|pt|ro|ru|sk|sl|sv|th|tr|uk|vi|zh"
+)
+_HOME_PATH = re.compile(
+    rf"(?:/(?:{_LANGUAGES})(?:[-_](?:[a-z]{{2}}|hans|hant))?)?(?:/home)?(?:/index\.\w+)?/?", re.IGNORECASE,
+)
 
 
 def sent_home(url: str, final_url: str) -> bool:

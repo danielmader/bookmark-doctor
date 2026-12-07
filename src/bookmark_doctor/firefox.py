@@ -60,7 +60,7 @@ def judge(url: str, view: PageView | None, checked_at: float | None = None) -> C
     if view is None or not view.text.strip():  # a title alone is too little to judge by
         return None
     title = view.title.lower()
-    head = f"{title}\n{view.text[:READER_HEAD].lower()}"
+    head = f"{title}\n{' '.join(view.text.split())[:READER_HEAD].lower()}"
     shown = view.title.strip() or view.final_url
     note = None
     if challenge_phrase(head):
