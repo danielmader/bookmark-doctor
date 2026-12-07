@@ -75,6 +75,10 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   und werden nicht mehr abgerufen (Mad, 2026-12-07). In Mads Daten sind es 23; bisher standen
   sie unter ok (11), Botschutz (7), umgezogen (3) und Fehler (2). Sie wechseln bei der nächsten
   Prüfung; bis dahin öffnet `f` sie nicht, und ein alter Umzugs-Vorschlag wird nicht angeboten.
+- Volle Prüfung von Mads Profil mit dem Stand von PR #4 (Mad, 2026-12-07): 28 übersprungen,
+  7 geparkt (vorher 4), 19 „Seite weg?“ (vorher 28), 51 Botschutz (vorher 39). Das passt zum
+  Nachrechnen: 11 Botschutz-Seiten mit HTTP 200, 3 geparkte Domains, 8 Startseiten-Links.
+  Die neuen Botschutz-Links hat Firefox noch nicht gesehen.
 
 ## Offen
 
