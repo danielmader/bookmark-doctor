@@ -298,6 +298,16 @@ def test_trailing_slash_redirect_is_ok() -> None:
     assert run(handler, "https://example.com/docs").status is Status.OK
 
 
+@pytest.mark.parametrize("url", ["https://example.com/search?q=%s", "https://example.com/wiki/%S"])
+def test_a_search_bookmark_with_a_placeholder_is_skipped(url: str) -> None:
+    def handler(req):
+        raise AssertionError("a search template was fetched")
+
+    r = run(handler, url)
+    assert r.status is Status.SKIPPED
+    assert r.notes[0].key == "note.search_template"
+
+
 def test_timeout() -> None:
     def handler(req):
         raise httpx.ReadTimeout("slow", request=req)
