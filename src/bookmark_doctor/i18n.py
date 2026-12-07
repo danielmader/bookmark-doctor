@@ -119,7 +119,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "The narrow column after the status shows the tidy-up symbols `◎` `#` `≡` of the row.",
         "de": "Die schmale Spalte nach dem Status zeigt die Pflege-Symbole `◎` `#` `≡` der Zeile.",
     },
-    "help.symbol_marked": {"en": "marked row (space)", "de": "markierte Zeile (Leertaste)"},
+    "help.symbol_marked": {
+        "en": "marked row (space); another category or a search clears the marks",
+        "de": "markierte Zeile (Leertaste); eine andere Kategorie oder Suche hebt die Markierung auf",
+    },
     "help.close": {"en": "Esc or ? closes the help.", "de": "Esc oder ? schließt die Hilfe."},
     "fmt.time": {"en": "%m/%d %H:%M", "de": "%d.%m. %H:%M"},
     # -- details of a check --

@@ -256,3 +256,21 @@ def test_p_in_the_profile_picker_does_not_open_a_second_one(tmp_path: Path, monk
             return [type(s).__name__ for s in app.screen_stack]
 
     assert asyncio.run(go()).count("ProfileScreen") == 1
+
+
+def test_marks_do_not_follow_into_another_category(profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(profile, "all")
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            await pilot.press("m")  # both bookmarks
+            options = app.query_one("#categories", OptionList)
+            options.highlighted = options.get_option_index("tracker")  # shows one of them
+            await pilot.pause()
+            await pilot.press("d")
+            await pilot.pause()
+            await pilot.press("y")
+            await pilot.pause()
+            return [r.bookmark.url for r in app.rows if r.change is not None]
+
+    assert asyncio.run(go()) == ["https://example.com/b?utm_source=mail"]

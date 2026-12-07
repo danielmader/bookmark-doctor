@@ -521,7 +521,7 @@ class BookmarkDoctor(App):
 
     def targets(self) -> list[Row]:
         if self.marked:
-            return [self.by_guid[g] for g in self.marked if g in self.by_guid]
+            return [r for r in self.visible_rows() if r.bookmark.guid in self.marked]
         guid = self.current_guid()
         return [self.by_guid[guid]] if guid else []
 
@@ -568,10 +568,12 @@ class BookmarkDoctor(App):
         key = event.option.id or "problems"
         if self.store is not None and key != self.category_key:  # before a profile, keep the one asked for
             self.category_key = key
+            self.marked.clear()  # marks are for the list on screen; hidden ones must not be deleted unseen
             self.refresh_table()
 
     @on(Input.Changed, "#search")
     def search_changed(self) -> None:
+        self.marked.clear()
         self.refresh_table()
 
     @on(Input.Submitted, "#search")

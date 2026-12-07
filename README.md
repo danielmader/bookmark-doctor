@@ -63,7 +63,7 @@ geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
 | `f` | Links mit Botschutz in der angezeigten Liste in einem Firefox ohne Fenster prüfen |
 | `o` | Auswahl im Browser öffnen |
 | `b` | die nächsten 10 Links der Liste als Tabs öffnen (nochmal `b`: die nächsten 10) |
-| `Leertaste` / `m` | Zeile markieren / alle markieren |
+| `Leertaste` / `m` | Zeile markieren / alle markieren; eine andere Kategorie oder Suche hebt die Markierung auf |
 | `e` | bearbeiten: Titel, URL, Tags; mit Wayback-Archiv, Vorschlag, Live-Prüfung |
 | `u` | vorgeschlagene URL übernehmen (neue Adresse, ohne Tracker) |
 | `d` | zum Löschen vormerken |
