@@ -1,0 +1,431 @@
+import asyncio
+import contextlib
+import os
+import signal
+import sys
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import fake_firefox as marionette_fake
+import pytest
+
+from bookmark_doctor import actions, firefox
+from bookmark_doctor.checker import CheckResult, Status
+from bookmark_doctor.firefox import Marionette, PageView, judge
+from bookmark_doctor.store import Store
+
+
+def view(title: str, text: str = "Some text.", final: str = "https://example.com/") -> PageView:
+    return PageView(title=title, text=text, final_url=final)
+
+
+@pytest.mark.parametrize(("page", "status"), [
+    (view("Example shop – shoes and more"), Status.OK),
+    (view("Nur einen Moment…", "Sicherheitsüberprüfung wird durchgeführt"), Status.BLOCKED),
+    (view("Client Challenge", "Enter the characters seen in the image below"), Status.BLOCKED),
+    (view("Da ist etwas schiefgelaufen", "Ihre Anfrage wurde blockiert."), Status.BLOCKED),
+    (view("404 | Example Corp"), Status.SOFT404),
+    (view("Seite nicht gefunden"), Status.SOFT404),
+    (view("Example Sheets: Anmelden", "E-Mail oder Telefonnummer"), Status.BLOCKED),
+    (view("example.com steht zum Verkauf"), Status.PARKED),
+    (view("Car sharing", "Zum Verkauf: example.com Sie können die Domain hier kaufen."), Status.PARKED),
+    (view("", "example.com wird kostenlos von Registrar.example geparkt. Diese Domain erwerben."), Status.PARKED),
+    (view("Houses for sale in Springfield"), Status.OK),
+    (view("Domain kaufen | Example Registrar"), Status.OK),
+    (view("Boats", "example.com – used boats for sale"), Status.OK),
+    (view("Parkhaus am Markt", "Hier wird geparkt, 24 Stunden am Tag."), Status.OK),
+    (view("Access to this page has been denied", "Press & Hold to confirm you are a human"), Status.BLOCKED),
+    (view("Request unsuccessful", "Request unsuccessful. Incapsula incident ID: 123"), Status.BLOCKED),
+    (view("Example", "Checking your browser before accessing example.com."), Status.BLOCKED),
+])
+def test_judge_reads_the_page_a_reader_sees(page: PageView, status: Status) -> None:
+    result = judge("https://example.com/", page, checked_at=1)
+    assert result is not None
+    assert result.status is status
+    assert firefox.seen_in_firefox(result)
+
+
+def test_a_deep_link_that_lands_on_the_home_page_is_gone() -> None:
+    url = "https://example.com/news/item-1"
+    home = judge(url, view("Example News", final="https://example.com/"), checked_at=1)
+    assert home is not None and home.status is Status.SOFT404
+    same = judge(url, view("Item 1", final=url), checked_at=1)
+    assert same is not None and same.status is Status.OK
+    login = judge(url, view("Sign in | Example", final="https://example.com/"), checked_at=1)
+    assert login is not None and login.status is Status.BLOCKED  # the page may exist behind the login
+
+
+@pytest.mark.parametrize("page", [None, view("", ""), view("example.com", "  ")])
+def test_an_empty_or_missing_page_gives_no_verdict(page: PageView | None) -> None:
+    assert judge("https://example.com/", page, checked_at=1) is None
+
+
+async def started(handler) -> tuple[asyncio.Server, int]:
+    srv = await asyncio.start_server(handler, "127.0.0.1", 0)
+    return srv, srv.sockets[0].getsockname()[1]
+
+
+async def look_all(handler, urls: list[str]) -> list[PageView | None]:
+    srv, port = await started(handler)
+    async with srv:
+        client = await Marionette.connect(port, settle=0)
+        try:
+            return [await client.look(u) for u in urls]
+        finally:
+            await client.close()
+
+
+def test_marionette_client_reports_title_text_and_final_url() -> None:
+    pages = {
+        "https://example.com/a": {"title": "A page", "final": "https://example.com/a2", "text": "Hello", "uri": "x"},
+        "https://example.com/err": {"title": "Problem", "final": "", "text": "Hmm.", "uri": "about:neterror?e=x"},
+    }
+
+    urls = ["https://example.com/a", "https://example.com/none", "https://example.com/err"]
+    seen, empty, error_page = asyncio.run(look_all(marionette_fake.server(pages, slow={urls[0]}), urls))
+    assert seen == PageView(title="A page", text="Hello", final_url="https://example.com/a2")
+    assert empty == PageView(title="", text="", final_url="https://example.com/none")
+    assert error_page is None  # Firefox's own "could not load" page says nothing about the link
+
+
+def test_a_link_that_never_loads_does_not_show_the_previous_page() -> None:
+    pages = {"https://example.com/a": {"title": "A page", "final": "https://example.com/a", "text": "Hi", "uri": "x"}}
+    urls = ["https://example.com/a", "https://example.com/stuck"]
+    seen, stale = asyncio.run(look_all(marionette_fake.server(pages, stuck={urls[1]}), urls))
+    assert seen is not None and stale is None
+
+
+def test_firefox_going_away_stops_the_run_with_a_message(tmp_path: Path) -> None:
+    store = Store(tmp_path / "state.sqlite")
+    urls = ["https://example.com/a", "https://example.com/b"]
+
+    async def go():
+        srv, port = await started(marionette_fake.server({}, dies_on={urls[1]}))
+        async with srv:
+            client = await Marionette.connect(port, settle=0)
+
+            @asynccontextmanager
+            async def open_firefox():
+                yield client
+
+            return await actions.verify_in_firefox(store, urls, None, open_firefox)
+
+    with pytest.raises(firefox.FirefoxGone):
+        asyncio.run(go())
+
+
+def test_no_links_start_no_firefox(tmp_path: Path) -> None:
+    def must_not_start():
+        raise AssertionError("Firefox started")
+
+    assert asyncio.run(actions.verify_in_firefox(Store(tmp_path / "s.sqlite"), [], None, must_not_start)) == []
+
+
+def fake_process(monkeypatch, tmp_path: Path, command: list[str]) -> Path:
+    """Start `command` instead of Firefox; throwaway profiles go below the returned folder."""
+    parent = tmp_path / "profiles"
+    parent.mkdir()
+    monkeypatch.setattr(firefox, "_install", lambda: "native")
+    monkeypatch.setattr(firefox, "_profile_parent", lambda install: parent)
+    monkeypatch.setattr(firefox, "firefox_command", lambda profile, install=None: [*command, "--profile", str(profile)])
+    return parent
+
+
+FAKE = [sys.executable, str(Path(__file__).with_name("fake_firefox.py"))]
+
+
+@pytest.fixture
+def procs(monkeypatch):
+    """The processes started as Firefox; any still running at the end is killed."""
+    started_procs: list[asyncio.subprocess.Process] = []
+    real = asyncio.create_subprocess_exec
+
+    async def spy(*args, **kwargs):
+        started_procs.append(await real(*args, **kwargs))
+        return started_procs[-1]
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spy)
+    yield started_procs
+    for proc in started_procs:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(proc.pid, signal.SIGKILL)  # the stubborn fake ignores SIGTERM
+
+
+def test_headless_firefox_starts_reads_and_cleans_up(monkeypatch, tmp_path: Path) -> None:
+    parent = fake_process(monkeypatch, tmp_path, FAKE)
+
+    async def go():
+        async with firefox.headless_firefox(settle=0) as ff:
+            return await ff.look("https://example.com/")
+
+    seen = asyncio.run(go())
+    assert seen is not None and seen.title == "Example Domain"
+    assert list(parent.iterdir()) == []  # the throwaway profile is gone
+
+
+def test_a_firefox_that_exits_at_once_fails_fast_and_cleans_up(monkeypatch, tmp_path: Path) -> None:
+    parent = fake_process(monkeypatch, tmp_path, [sys.executable, "-c", "pass"])
+
+    async def go():
+        async with firefox.headless_firefox(settle=0):
+            pass
+
+    started_at = time.monotonic()
+    with pytest.raises(RuntimeError):
+        asyncio.run(go())
+    assert time.monotonic() - started_at < 10
+    assert list(parent.iterdir()) == []
+
+
+def test_a_firefox_that_never_says_hello_is_ended_and_cleaned_up(monkeypatch, tmp_path: Path, procs) -> None:
+    parent = fake_process(monkeypatch, tmp_path, [*FAKE, "--silent"])
+    monkeypatch.setattr(firefox, "_REPLY_LIMIT", 0.5)
+
+    async def go():
+        async with firefox.headless_firefox(settle=0):
+            pass
+
+    started_at = time.monotonic()
+    with pytest.raises(RuntimeError):
+        asyncio.run(go())
+    assert time.monotonic() - started_at < 10
+    assert procs[0].returncode is not None
+    assert list(parent.iterdir()) == []
+
+
+def test_a_firefox_that_ignores_quit_is_killed(monkeypatch, tmp_path: Path, procs) -> None:
+    parent = fake_process(monkeypatch, tmp_path, [*FAKE, "--stubborn"])
+    monkeypatch.setattr(firefox, "_QUIT_LIMIT", 0.2)
+    monkeypatch.setattr(firefox, "_EXIT_LIMIT", 0.5)
+
+    async def go():
+        async with firefox.headless_firefox(settle=0) as ff:
+            return await ff.look("https://example.com/")
+
+    assert asyncio.run(go()) is not None
+    assert procs[0].returncode is not None
+    assert list(parent.iterdir()) == []
+
+
+def test_firefox_is_killed_when_its_shutdown_is_cancelled(monkeypatch, tmp_path: Path, procs) -> None:
+    parent = fake_process(monkeypatch, tmp_path, [*FAKE, "--stubborn"])
+    monkeypatch.setattr(firefox, "_QUIT_LIMIT", 0.2)  # _EXIT_LIMIT stays 30 s: only the cancel can end it sooner
+    real_command = Marionette.command
+
+    async def go():
+        ready, quitting = asyncio.Event(), asyncio.Event()
+
+        async def command(self, name, params=None):
+            if name == "Marionette:Quit":
+                quitting.set()
+            return await real_command(self, name, params)
+
+        monkeypatch.setattr(Marionette, "command", command)
+
+        async def use():
+            async with firefox.headless_firefox(settle=0):
+                ready.set()
+                await asyncio.Event().wait()
+
+        task = asyncio.create_task(use())
+        await ready.wait()
+        task.cancel()  # the run stops; Firefox ignores Quit
+        await quitting.wait()
+        await asyncio.sleep(0.5)  # past the Quit limit: now it waits for Firefox to exit
+        task.cancel()  # and the app quits while it waits
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        return procs[0].returncode
+
+    started_at = time.monotonic()
+    assert asyncio.run(go()) == -signal.SIGKILL
+    assert time.monotonic() - started_at < 10
+    assert list(parent.iterdir()) == []
+
+
+def test_flatpak_firefox_is_preferred_and_native_is_the_fallback(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(firefox.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(firefox, "flatpak_available", lambda: True)
+    cmd = firefox.firefox_command(tmp_path)
+    # --die-with-parent: ending `flatpak run` alone leaves the Firefox in the sandbox running
+    assert cmd[:4] == ["flatpak", "run", "--die-with-parent", firefox.FLATPAK_APP]
+    assert "--headless" in cmd and str(tmp_path) in cmd
+
+    monkeypatch.setattr(firefox, "flatpak_available", lambda: False)
+    cmd = firefox.firefox_command(tmp_path)
+    assert cmd[0] == "firefox" and "--headless" in cmd
+
+    monkeypatch.setattr(firefox.shutil, "which", lambda name: None)
+    with pytest.raises(RuntimeError):
+        firefox.firefox_command(tmp_path)
+
+
+class FakeViewer:
+    def __init__(self, pages: dict[str, PageView | None]) -> None:
+        self.pages = pages
+
+    async def look(self, url: str) -> PageView | None:
+        return self.pages.get(url)
+
+
+def fake_firefox(pages: dict[str, PageView | None]):
+    @asynccontextmanager
+    async def open_firefox():
+        yield FakeViewer(pages)
+
+    return open_firefox
+
+
+def plain_check_turned_away(monkeypatch, at: float) -> None:
+    """Every later plain check is turned away again, at time `at`."""
+
+    class StillBlocked:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return None
+
+        async def online(self) -> bool:
+            return True
+
+        async def check_many(self, urls, on_result=None):
+            return [CheckResult(u, Status.BLOCKED, checked_at=at) for u in urls]
+
+    monkeypatch.setattr(actions, "Checker", StillBlocked)
+
+
+def test_firefox_verdicts_are_stored_and_survive_the_next_plain_check(tmp_path: Path, monkeypatch) -> None:
+    store = Store(tmp_path / "state.sqlite")
+    fine, gone, silent = "https://fine.example/", "https://gone.example/", "https://silent.example/"
+    store.record([CheckResult(u, Status.BLOCKED, checked_at=1) for u in (fine, gone, silent)])
+    pages = {fine: view("Fine page"), gone: view("404 Not Found"), silent: None}
+
+    seen = []
+    results = asyncio.run(actions.verify_in_firefox(store, [fine, gone, silent], seen.append, fake_firefox(pages)))
+    assert [r.status for r in results] == [Status.OK, Status.SOFT404]
+    assert len(seen) == 3  # progress for every link, even without a verdict
+    verdicts = store.verdicts()
+    assert (verdicts[fine].result.status, verdicts[silent].result.status) == (Status.OK, Status.BLOCKED)
+
+    later = time.time() + 1000  # after the Firefox verdicts
+    plain_check_turned_away(monkeypatch, at=later)
+    asyncio.run(actions.check_and_record(store, [fine, gone, silent]))
+    verdicts = store.verdicts()
+    assert verdicts[fine].result.status is Status.OK
+    assert verdicts[gone].result.status is Status.SOFT404
+    assert verdicts[silent].result.checked_at == later  # no Firefox verdict to keep
+
+
+def test_an_old_firefox_verdict_gives_way_to_a_new_check(tmp_path: Path, monkeypatch) -> None:
+    store = Store(tmp_path / "state.sqlite")
+    url = "https://fine.example/"
+    now = time.time()
+    seen = judge(url, view("Fine page"), checked_at=now - 31 * 86400)
+    assert seen is not None
+    store.record([seen])
+
+    plain_check_turned_away(monkeypatch, at=now)
+    asyncio.run(actions.check_and_record(store, [url]))
+    assert store.verdicts()[url].result.status is Status.BLOCKED
+
+
+@pytest.fixture
+def blocked_profile(db, places_path: Path, monkeypatch):
+    from bookmark_doctor.profiles import find_profile
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(places_path.parent / "data"))
+    db.bookmark("https://shy.example/", tags=("x",))
+    db.bookmark("https://open.example/", tags=("x",))
+    db.conn.close()
+    profile = find_profile(str(places_path.parent))  # the profile -p resolves to, with its state folder
+    Store.for_profile(profile).record([
+        CheckResult("https://shy.example/", Status.BLOCKED, checked_at=1),
+        CheckResult("https://open.example/", Status.OK, checked_at=1),
+    ])
+    return profile
+
+
+def spy_on_firefox(monkeypatch) -> list[str]:
+    asked: list[str] = []
+
+    async def fake_verify(store, urls, on_result=None):
+        asked.extend(urls)
+        return []
+
+    monkeypatch.setattr(actions, "verify_in_firefox", fake_verify)
+    return asked
+
+
+def test_firefox_command_opens_only_the_links_with_bot_protection(blocked_profile, monkeypatch, capsys) -> None:
+    from bookmark_doctor import cli
+
+    asked = spy_on_firefox(monkeypatch)
+    assert cli.main(["-p", str(blocked_profile.path), "firefox"]) == 0
+    assert asked == ["https://shy.example/"]
+
+
+def test_f_in_the_tui_opens_the_visible_links_with_bot_protection(blocked_profile, monkeypatch) -> None:
+    from bookmark_doctor.tui import BookmarkDoctor
+
+    asked = spy_on_firefox(monkeypatch)
+
+    async def go(category: str):
+        app = BookmarkDoctor(blocked_profile, category)
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await pilot.press("f")
+            await pilot.pause()
+
+    asyncio.run(go("ok"))
+    assert asked == []
+    asyncio.run(go("all"))
+    assert asked == ["https://shy.example/"]
+
+
+def test_a_new_run_keeps_its_progress_bar_when_the_old_one_is_cancelled(blocked_profile, monkeypatch) -> None:
+    from textual.widgets import ProgressBar
+
+    from bookmark_doctor.tui import BookmarkDoctor
+
+    async def never_done(store, urls, on_result=None):
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await asyncio.sleep(0.2)  # Firefox takes a moment to quit
+        return []
+
+    monkeypatch.setattr(actions, "verify_in_firefox", never_done)
+
+    async def go() -> bool:
+        app = BookmarkDoctor(blocked_profile, "all")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await pilot.press("f")
+            await pilot.pause()
+            await pilot.press("f")  # the first run is cancelled, the second one goes on
+            await pilot.pause(0.5)
+            return app.query_one("#progress", ProgressBar).has_class("running")
+
+    assert asyncio.run(go())
+
+
+def test_verdicts_found_before_firefox_went_away_show_in_the_tui(blocked_profile, monkeypatch) -> None:
+    from bookmark_doctor.tui import BookmarkDoctor
+
+    async def first_then_gone(store, urls, on_result=None):
+        store.record([CheckResult(urls[0], Status.OK, checked_at=time.time() + 1000)])
+        raise firefox.FirefoxGone("gone")
+
+    monkeypatch.setattr(actions, "verify_in_firefox", first_then_gone)
+
+    async def go() -> Status | None:
+        app = BookmarkDoctor(blocked_profile, "all")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await pilot.press("f")
+            await app.workers.wait_for_complete()
+            return next(r.status for r in app.rows if r.bookmark.url == "https://shy.example/")
+
+    assert asyncio.run(go()) is Status.OK

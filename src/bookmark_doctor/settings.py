@@ -15,7 +15,7 @@ def host_of(url: str) -> str:
     return (urlsplit(url).hostname or "").removeprefix("www.")
 
 
-def _within(host: str, domain: str) -> bool:
+def within(host: str, domain: str) -> bool:
     return host == domain or host.endswith("." + domain)
 
 
@@ -27,11 +27,11 @@ class Settings:
 
     def skips(self, url: str) -> bool:
         host = host_of(url)
-        return any(_within(host, d.lower()) for d in self.skip_domains)
+        return any(within(host, d.lower()) for d in self.skip_domains)
 
     def allowed_params_for(self, url: str) -> set[str]:
         host = host_of(url)
-        return {p.lower() for d, params in self.allowed_params.items() if _within(host, d.lower()) for p in params}
+        return {p.lower() for d, params in self.allowed_params.items() if within(host, d.lower()) for p in params}
 
     def allow_params(self, url: str) -> None:
         """Stop counting the tracking parameters of this URL as trackers on its host."""
@@ -45,7 +45,7 @@ class Settings:
 
     def unskip(self, url: str) -> None:
         host = host_of(url)
-        self.skip_domains = [d for d in self.skip_domains if not _within(host, d.lower())]
+        self.skip_domains = [d for d in self.skip_domains if not within(host, d.lower())]
 
 
 def path() -> Path:

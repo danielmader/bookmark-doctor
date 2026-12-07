@@ -108,6 +108,37 @@ def test_access_refused_is_bot_protection(code: int) -> None:
     assert run(lambda req: html("denied", code), "https://example.com/").status is Status.BLOCKED
 
 
+@pytest.mark.parametrize("page", [
+    "<html><head><title>Client Challenge</title></head><body><noscript>JavaScript is disabled</noscript></body></html>",
+    "<html><head><title>Challenge Validation</title></head><body><iframe></iframe></body></html>",
+    "<html><head><title>Nur einen Moment…</title></head><body>Sicherheitsüberprüfung wird durchgeführt</body></html>",
+    "<html><head><title>Shop</title></head><body><h1>Ihr Browser wird überprüft...</h1></body></html>",
+    (
+        '<html><head><META NAME="robots" CONTENT="noindex,nofollow"><script src="/_Incapsula_Resource?x=1">'
+        "</script><body></body></html>"
+    ),
+])
+def test_a_challenge_page_sent_with_200_is_bot_protection(page: str) -> None:
+    r = run(lambda req: html(page), "https://example.com/")
+    assert r.status is Status.BLOCKED
+    assert r.http_status == 200
+
+
+def test_a_normal_page_that_merely_loads_challenge_scripts_is_ok() -> None:
+    page = (
+        "<html><head><title>Project home</title>"
+        '<script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script></head>'
+        f"<body>{'<p>Real content about the project.</p>' * 400}</body></html>"
+    )
+    assert run(lambda req: html(page), "https://example.com/").status is Status.OK
+
+
+def test_login_required_is_named_as_such() -> None:
+    r = run(lambda req: html("", 401), "https://example.com/doc")
+    assert r.status is Status.BLOCKED
+    assert [n.key for n in r.notes] == ["note.login"]
+
+
 def test_server_error() -> None:
     assert run(lambda req: html("oops", 500), "https://example.com/").status is Status.ERROR
 
@@ -115,6 +146,58 @@ def test_server_error() -> None:
 def test_parked_domain() -> None:
     body = "<html><body>This domain is for sale! Buy this domain today.</body></html>"
     assert run(lambda req: html(body), "https://example.com/").status is Status.PARKED
+
+
+def test_a_parking_lander_redirect_is_parked() -> None:
+    page = '<!DOCTYPE html><html><head><script>window.onload=function(){window.location.href="/lander"}</script></head></html>'
+    assert run(lambda req: html(page), "https://example.com/").status is Status.PARKED
+
+
+@pytest.mark.parametrize("text", [
+    "example.com steht für 1000 Euro zum Verkauf!",
+    "<h1>Zum Verkauf: <br>\n  example.com</h1>",
+    "example.com&nbsp;steht zum Verkauf",
+    "www.example.com is for sale.",
+    "For sale: example.com.",
+])
+def test_a_small_page_offering_its_own_domain_for_sale_is_parked(text: str) -> None:
+    page = f"<html><title>Car sharing</title><body>{text}</body></html>"
+    assert run(lambda req: html(page), "https://www.example.com/").status is Status.PARKED
+
+
+def test_a_shop_page_that_sells_things_is_not_parked() -> None:
+    page = "<html><body>example.com: Fahrräder zum Verkauf und zur Miete.</body></html>" + "<p>Shop.</p>" * 1000
+    assert run(lambda req: html(page), "https://example.com/").status is Status.OK
+
+
+def test_a_small_page_selling_posters_is_not_parked() -> None:
+    page = (
+        '<html><body><a href="https://store.example.com/"><img title="The example.com store has posters for sale.">'
+        "</a><p>Comic of the day.</p><footer>example.com</footer></body></html>"
+    )
+    assert run(lambda req: html(page), "https://example.com/1/").status is Status.OK
+
+
+@pytest.mark.parametrize("text", [
+    "example.com – used boats for sale",
+    "example.com: cars for sale near you",
+    "Houses for sale in Springfield, listed on example.com",
+    "example.com is a marketplace where you can find cars for sale",
+    "example.com is not for sale",
+    "example.com is the leading site. Houses for sale",
+    "example.com guide to parked cars",
+    "example.com is about parked cars",
+    "notexample.com is for sale",
+    "For sale: example.com.other.example",
+])
+def test_a_small_page_that_sells_other_things_is_not_parked(text: str) -> None:
+    page = f"<html><title>Shop</title><body><p>{text}</p></body></html>"
+    assert run(lambda req: html(page), "https://example.com/").status is Status.OK
+
+
+def test_a_page_that_links_to_a_lander_is_not_parked() -> None:
+    page = f"<html><body>{'<p>Text.</p>' * 400}<a href=\"/lander\">Landing pages we built</a></body></html>"
+    assert run(lambda req: html(page), "https://example.com/").status is Status.OK
 
 
 def test_permanent_redirect_suggests_new_url() -> None:
@@ -158,6 +241,52 @@ def test_deep_link_redirected_to_home_page_is_soft_404() -> None:
 
     r = run(handler, "https://example.com/artikel/123")
     assert r.status is Status.SOFT404
+
+
+@pytest.mark.parametrize("path", ["/de/", "/en-us", "/index.php", "/home/", "/de/index.html", "/zh-hans/", "/th/",
+                                  "/home/index.php"])
+def test_a_link_to_the_home_page_that_lands_on_the_home_page_is_not_gone(path: str) -> None:
+    def handler(req):
+        if req.url.path != "/":
+            return httpx.Response(301, headers={"location": "https://example.com/"})
+        return html("home")
+
+    assert run(handler, f"https://example.com{path}").status is Status.REDIRECT
+
+
+@pytest.mark.parametrize("path", ["/go", "/index.php?page=foo", "/de/go"])
+def test_a_short_deep_link_that_lands_on_the_home_page_is_gone(path: str) -> None:
+    def handler(req):
+        if req.url.path != "/":
+            return httpx.Response(301, headers={"location": "https://example.com/"})
+        return html("home")
+
+    assert run(handler, f"https://example.com{path}").status is Status.SOFT404
+
+
+@pytest.mark.parametrize(("target", "status"), [
+    ("https://sedo.com/search/details/?domain=example.com", Status.PARKED),
+    ("https://www.sedo.com/", Status.PARKED),
+    ("https://jordan.com/", Status.OK),  # ends in "dan.com", but is not dan.com
+])
+def test_a_link_that_ends_at_a_domain_marketplace_is_parked(target: str, status: Status) -> None:
+    def handler(req):
+        if req.url.host == "example.com":
+            return httpx.Response(302, headers={"location": target})
+        return html("Some page")
+
+    assert run(handler, "https://example.com/").status is status
+
+
+def test_a_challenge_written_with_html_entities_is_blocked() -> None:
+    page = "<html><title>Einen Moment</title><body><p>Ihr Browser wird &uuml;berpr&uuml;ft.</p></body></html>"
+    assert run(lambda req: html(page), "https://example.com/").status is Status.BLOCKED
+
+
+def test_a_small_page_that_mentions_a_security_check_further_down_is_ok() -> None:
+    page = f"<html><title>Club news</title><body><p>{'Our club met on Monday. ' * 20}</p>" \
+        "<p>The security check at the gate was quick.</p></body></html>"
+    assert run(lambda req: html(page), "https://example.com/").status is Status.OK
 
 
 def test_trailing_slash_redirect_is_ok() -> None:

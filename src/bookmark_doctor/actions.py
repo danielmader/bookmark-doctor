@@ -1,8 +1,10 @@
 """Operations shared by the TUI and the command line."""
 
 from collections.abc import Callable, Iterable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 
+from bookmark_doctor import firefox
 from bookmark_doctor.checker import Checker, CheckResult, Status
 from bookmark_doctor.i18n import t
 from bookmark_doctor.places import open_for_write
@@ -12,6 +14,8 @@ from bookmark_doctor.store import Store
 # More failures than this share in one run points at our network, not the links.
 _SUSPICIOUS_SHARE = 0.5
 _NETWORKISH = {Status.ERROR, Status.TIMEOUT, Status.DEAD}
+# A site can change in a month; then a plain check that is turned away counts again.
+_FIREFOX_VERDICT_LIFE = 30 * 86400
 
 
 async def check_and_record(
@@ -26,7 +30,41 @@ async def check_and_record(
     failing = sum(1 for r in results if r.status in _NETWORKISH)
     if len(results) >= 20 and failing > _SUSPICIOUS_SHARE * len(results):
         raise RuntimeError(t("err.network", failing=failing, total=len(results)))
-    store.record(results)
+    store.record(_keep_firefox_verdicts(store, results))
+    return results
+
+
+def _keep_firefox_verdicts(store: Store, results: list[CheckResult]) -> list[CheckResult]:
+    """A plain check that is turned away again says nothing new about a link Firefox has seen."""
+    verdicts = store.verdicts()
+
+    def kept(r: CheckResult) -> bool:
+        v = verdicts.get(r.url)
+        return (
+            r.status is Status.BLOCKED and v is not None and firefox.seen_in_firefox(v.result)
+            and r.checked_at - v.result.checked_at < _FIREFOX_VERDICT_LIFE
+        )
+
+    return [r for r in results if not kept(r)]
+
+
+async def verify_in_firefox(
+    store: Store, urls: Iterable[str], on_result: Callable[[CheckResult | None], None] | None = None,
+    open_firefox: Callable[[], AbstractAsyncContextManager[firefox.Viewer]] = firefox.headless_firefox,
+) -> list[CheckResult]:
+    """Open each link in a headless Firefox and store what it showed; one link at a time."""
+    unique = list(dict.fromkeys(urls))
+    if not unique:
+        return []
+    results = []
+    async with open_firefox() as viewer:
+        for url in unique:
+            result = firefox.judge(url, await viewer.look(url))
+            if result is not None:
+                store.record([result])  # one by one, so stopping early keeps what was seen
+                results.append(result)
+            if on_result:
+                on_result(result)
     return results
 
 

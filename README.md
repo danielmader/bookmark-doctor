@@ -24,9 +24,14 @@ Was es anders macht als Browser-Erweiterungen:
 - **Whitelist:** Tracker-Parameter, die eine Seite wirklich braucht, lassen sich pro Domain
   erlauben, und ganze Domains (z.B. Intranet) lassen sich von der Prüfung ausnehmen.
 - **Englisch und Deutsch.** Standard ist Englisch.
+- **Zweite Meinung von Firefox.** Links mit Botschutz öffnet auf Wunsch ein Firefox ohne
+  Fenster (Taste `f`, Befehl `firefox`). Zeigt er echten Inhalt, gilt der Link als ok; zeigt
+  er „nicht gefunden“, die Startseite, eine Anmeldeseite oder eine geparkte Domain, steht das
+  beim Link. Das dauert etwa 8–10 Sekunden pro Link. Wird eine normale Prüfung danach wieder
+  abgewiesen, bleibt das Urteil von Firefox 30 Tage lang stehen.
 - **Firefox Sync:** Das Tool führt die Sync-Zähler (`syncChangeCounter`) und die
-  Löschmarken (Tombstones) so nach, wie Firefox' Quellcode es tut. Den Upload über Sync
-  selbst hat noch kein Test beobachtet (siehe `STATUS.md`).
+  Löschmarken (Tombstones) so nach, wie Firefox' Quellcode es tut. Sync hat die
+  geschriebenen Änderungen auf andere Geräte übertragen (siehe `STATUS.md`).
 
 ## Starten
 
@@ -35,6 +40,7 @@ uv run bookmark-doctor            # TUI, fragt nach dem Profil
 uv run bookmark-doctor -p work    # TUI direkt mit Profil "work"
 uv run bookmark-doctor profiles   # gefundene Profile anzeigen
 uv run bookmark-doctor -p work check   # alle Links prüfen, ohne Oberfläche
+uv run bookmark-doctor -p work firefox # Links mit Botschutz in einem Firefox ohne Fenster prüfen
 uv run bookmark-doctor -p work apply   # vorgemerkte Änderungen schreiben
 uv run bookmark-doctor categories      # alle Kategorien erklären
 uv run bookmark-doctor --lang de       # Deutsch (wird gespeichert; zurück mit --lang en)
@@ -54,6 +60,7 @@ geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
 |---|---|
 | `?` | Hilfe: alle Kategorien und Tasten |
 | `C` / `c` / `r` | alle Links / die angezeigte Liste / Auswahl prüfen |
+| `f` | Links mit Botschutz in der angezeigten Liste in einem Firefox ohne Fenster prüfen |
 | `o` | Auswahl im Browser öffnen |
 | `b` | die nächsten 10 Links der Liste als Tabs öffnen (nochmal `b`: die nächsten 10) |
 | `Leertaste` / `m` | Zeile markieren / alle markieren |
@@ -102,6 +109,10 @@ Anderer Browser: `BOOKMARK_DOCTOR_BROWSER="xdg-open"`.
   neuem Schema verweigert es das Schreiben. Dann: `uv run python scripts/firefox_oracle.py
   --profile <name>` ausführen. Das Skript kopiert nur `places.sqlite` in ein Wegwerf-Profil,
   ändert dort Lesezeichen, startet Firefox headless und prüft Firefox' eigenen Export.
+- Die Firefox-Nachprüfung startet einen eigenen Firefox mit einem leeren Wegwerf-Profil und
+  löscht es danach. Die eigenen Profile bleiben unberührt. Beim Flatpak-Firefox liegt das
+  Wegwerf-Profil so lange unter `~/.var/app/org.mozilla.firefox/`, weil er das `/tmp` des
+  Rechners nicht sieht.
 - DNS-Anfragen sind gedrosselt: höchstens 2 neue Hosts pro Sekunde. Antwortet der Resolver
   mit „später“, pausiert der Lauf 70 Sekunden und halbiert das Tempo. Ein DNS-Filter wie
   Pi-hole sperrt sonst den ganzen Rechner. Ein voller Lauf über 1600 Hosts dauert

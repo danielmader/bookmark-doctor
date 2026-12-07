@@ -7,6 +7,7 @@ real browser instead of being deleted.
 """
 
 import asyncio
+import html
 import ipaddress
 import re
 import socket
@@ -20,6 +21,7 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 
 from bookmark_doctor.i18n import Msg, msg, render
+from bookmark_doctor.settings import within
 
 Resolver = Callable[[str], Awaitable[list[str]]]
 
@@ -30,7 +32,7 @@ BROWSER_HEADERS = {
     "Upgrade-Insecure-Requests": "1",
 }
 _BODY_LIMIT = 64 * 1024
-_REFUSED = {401, 403, 429, 999}  # 999: LinkedIn's "no bots"
+_REFUSED = {403, 429, 999}  # 999: LinkedIn's "no bots"; 401 asks for a login
 _BOT_HEADERS = ("cf-mitigated", "x-datadome", "x-amzn-waf-action", "x-sucuri-block")
 _BOT_BODY = (
     "just a moment...", "challenge-platform", "cf-browser-verification", "attention required! | cloudflare",
@@ -41,6 +43,35 @@ _PARKED_BODY = (
     "sedoparking", "parkingcrew", "bodis.com", "domain steht zum verkauf", "diese domain kaufen",
     "hugedomains.com", "afternic", "dan.com/buy-domain", "this domain has expired",
     "domain is parked", "parked domain",
+)
+# What bot checks tell the reader. Challenge pages sent with 200 are small, and real pages can
+# load the same scripts, so only small pages count, by their title or visible text.
+CHALLENGE_PHRASES = (
+    "just a moment", "nur einen moment", "attention required", "client challenge", "challenge validation",
+    "security check", "sicherheitsüberprüfung", "are you a robot", "verify you are human",
+    "verifying you are human", "browser wird überprüft", "checking your browser", "press & hold",
+    "has been denied", "incapsula incident", "ungewöhnlichen datenverkehr", "unusual traffic",
+    "anfrage wurde blockiert", "request was blocked", "request blocked", "zugriff verweigert", "access denied",
+    "ddos-guard",
+)
+_CHALLENGE_MAX = 16 * 1024
+READER_HEAD = 300  # characters of visible text that count; further down, words like "blocked" are content
+_TITLE = re.compile(r"<title[^>]*>([^<]*)</title>")
+_HIDDEN = re.compile(r"<(script|style)\b.*?</\1>", re.DOTALL)
+_TAG = re.compile(r"<[^>]*>")
+# GoDaddy parks a domain with a near-empty page whose script jumps to /lander, its sales page.
+_PARKING_LANDER = re.compile(r"""location(?:\.href)?\s*=\s*["'][^"']*/lander\b""")
+_LANDER_MAX = 4 * 1024
+# A small page that says its own domain is for sale or parked, in a sentence about the domain.
+_SELLS_ITSELF_MAX = 8 * 1024
+_OWN_DOMAIN = (
+    (
+        r"{own}\s+(?:is|ist|steht)\s+(?:(?:now|currently|jetzt|derzeit|nun)\s+)?(?:für\s+\S+(?:\s+\S+)?\s+)?"
+        r"(zum verkauf|for sale)\b"
+    ),
+    r"(zum verkauf|for sale)\s*:\s*{own}",
+    r"{own}\s+(?:is|has been)\s+(?:(?:now|currently)\s+)?(parked)\b",
+    r"{own}\s+wird\s+[^\n]{{0,60}}?\b(geparkt)\b",
 )
 _PARKED_HOSTS = ("sedo.com", "dan.com", "hugedomains.com", "afternic.com", "parkingcrew.net", "bodis.com")
 _SOFT404_TITLE = re.compile(
@@ -127,6 +158,56 @@ def _canonical(url: str) -> tuple[str, str, str]:
 Notes = tuple[Msg, ...]
 
 
+def visible_text(lowered: str) -> str:
+    return html.unescape(_TAG.sub(" ", _HIDDEN.sub(" ", lowered)))
+
+
+def challenge_phrase(text: str) -> str | None:
+    return next((p for p in CHALLENGE_PHRASES if p in text), None)
+
+
+def _challenge(lowered: str) -> str | None:
+    """What marks a small page as a bot check, if anything."""
+    if len(lowered) >= _CHALLENGE_MAX:
+        return None
+    if "_incapsula_resource" in lowered:
+        return "_incapsula_resource"
+    title = html.unescape(m[1]) if (m := _TITLE.search(lowered)) else ""
+    head = " ".join(visible_text(lowered).split())[:READER_HEAD]
+    return challenge_phrase(f"{title}\n{head}")
+
+
+def parked_marker(url: str, lowered: str) -> str | None:
+    """What marks the page as a parked domain or one for sale, if anything."""
+    if len(lowered) < _LANDER_MAX and _PARKING_LANDER.search(lowered):
+        return "/lander"
+    host = (urlsplit(url).hostname or "").removeprefix("www.")
+    if host and len(lowered) < _SELLS_ITSELF_MAX:
+        # the host on its own (www. allowed), not part of a longer name such as notexample.com or
+        # example.com.other.example
+        text, own = visible_text(lowered), rf"(?<![\w.-])(?:www\.)?{re.escape(host)}(?![\w-]|\.\w)"
+        for pattern in _OWN_DOMAIN:
+            if m := re.search(pattern.format(own=own), text):
+                return m[1]
+    return next((m for m in _PARKED_BODY if m in lowered), None)
+
+
+# Paths that still name a home page: a language first, then an index file or "home".
+_LANGUAGES = (
+    "ar|bg|ca|cs|da|de|el|en|es|et|fi|fr|he|hi|hr|hu|id|is|it|ja|ko|lt|lv|nl|no|pl|pt|ro|ru|sk|sl|sv|th|tr|uk|vi|zh"
+)
+_HOME_PATH = re.compile(
+    rf"(?:/(?:{_LANGUAGES})(?:[-_](?:[a-z]{{2}}|hans|hant))?)?(?:/home)?(?:/index\.\w+)?/?", re.IGNORECASE,
+)
+
+
+def sent_home(url: str, final_url: str) -> bool:
+    """A link deep into a site that ends on its bare home page: the page itself is gone."""
+    link, final = urlsplit(url), urlsplit(final_url)
+    deep = link.path not in ("", "/") and (bool(link.query) or not _HOME_PATH.fullmatch(link.path))
+    return deep and final.path in ("", "/") and not final.query
+
+
 def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
     """Decide status, detail and suggested URL from one completed GET."""
     code = f.status_code
@@ -135,22 +216,26 @@ def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
         return Status.DEAD, (msg("note.http", code=code),), None
     bot_header = next((h for h in _BOT_HEADERS if h in f.headers), None)
     bot_body = next((m for m in _BOT_BODY if m in body), None) if code >= 400 else None
+    if code == 401:
+        return Status.BLOCKED, (msg("note.login"),), None
     if code in _REFUSED or (code >= 400 and (bot_header or bot_body)):
         why = bot_header or bot_body
         note = msg("note.http_bot", code=code, marker=why) if why else msg("note.http_refused", code=code)
         return Status.BLOCKED, (note,), None
     if code >= 400:
         return Status.ERROR, (msg("note.http", code=code),), None
-    final_host = urlsplit(f.final_url).netloc.lower()
-    parked = next((m for m in _PARKED_BODY if m in body), None)
-    if parked or final_host.endswith(_PARKED_HOSTS):
+    challenge = _challenge(body)
+    if challenge:
+        return Status.BLOCKED, (msg("note.http_bot", code=code, marker=challenge),), None
+    final_host = (urlsplit(f.final_url).hostname or "").lower()
+    parked = parked_marker(url, body)
+    if parked or any(within(final_host, h) for h in _PARKED_HOSTS):
         return Status.PARKED, (msg("note.parked", marker=parked or final_host),), None
     if _SOFT404_TITLE.search(f.body):
         return Status.SOFT404, (msg("note.soft404_title"),), None
     if not f.history or _same_page(url, f.final_url):
         return Status.OK, (), None
-    final = urlsplit(f.final_url)
-    if urlsplit(url).path.strip("/") and final.path in ("", "/") and not final.query:
+    if sent_home(url, f.final_url):
         return Status.SOFT404, (msg("note.to_home", url=f.final_url),), None
     permanent = all(hop in (301, 308) for hop, _ in f.history)
     if permanent or _canonical(url) == _canonical(f.final_url):

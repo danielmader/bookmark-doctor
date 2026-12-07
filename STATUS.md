@@ -49,20 +49,38 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Befund (vorher 18 und 88 Meldungen); beide als Dev-Abhängigkeit festgelegt. Dabei behoben:
   Im Profil-Dialog stürzten `c`, `C`, `r`, `i`, `x` und `a` ab; jetzt wirken die
   Lesezeichen-Tasten erst mit geladenem Profil.
+- Firefox Sync übernimmt die Änderungen: Was `apply` geschrieben hat, kam per Sync auf Mads
+  anderen Geräten an (Mad, 2026-12-06).
+- Erkennung nachgeschärft (2026-12-06, Wunsch von Mad), gemessen an allen 2323 Seiten einer
+  neuen Prüfung von Mads Profil; ein Firefox ohne Fenster diente als Vergleich. Neu erkannt:
+  Botschutz-Seiten, die mit HTTP 200 kommen (11, vorher „ok“), geparkte GoDaddy-Domains
+  (`/lander`) und Seiten, die ihre eigene Domain zum Verkauf anbieten (3, vorher „ok“);
+  401 heißt jetzt „Anmeldung nötig“ (6 Links, Status bleibt Botschutz). Ein Link auf eine
+  Startseite (`/de/`, `/index.php`, `/home/`), der auf `/` landet, ist nicht mehr „Seite weg?“
+  (8 Links; 6 jetzt „umgezogen“, 2 „ok“). Die übrigen 2295 Urteile blieben gleich; alle
+  28 Änderungen von Hand geprüft. Ein zweites Review fand zu weite Muster für „zum Verkauf“
+  und „geparkt“ (z.B. „example.com is not for sale“); enger gefasst, die 28 Änderungen bleiben.
+- Firefox-Nachprüfung (2026-12-06, Mad hat sie gewünscht): Taste `f` und Befehl `firefox`
+  öffnen Botschutz-Links in einem Firefox ohne Fenster (Marionette, Wegwerf-Profil). Lauf über
+  eine Kopie von Mads Zustand: 166 Botschutz-Links in 1531 s (gut 9 s pro Link); danach 122 ok,
+  5 „Seite weg?“, 39 weiter Botschutz (25 hängen auch in Firefox in der Bot-Prüfung, 7
+  Anmeldeseiten, 7 ohne Urteil). Mads echter Zustand ist noch unverändert. Firefox urteilt
+  seitdem auch „auf der Startseite gelandet“ wie die normale Prüfung; über die gespeicherten
+  Firefox-Seiten nachgerechnet ändert das unter den Botschutz-Links nur einen (ein
+  Such-Lesezeichen mit `%s`, jetzt „Seite weg?“). Ein Firefox-Urteil gilt 30 Tage; danach zählt
+  wieder die normale Prüfung.
 
 ## Offen
 
-- **Sync-Upload nicht beobachtet.** Die Zähler stehen wie bei Firefox selbst, aber ein
-  echter Sync-Lauf nach `apply` wurde noch nicht geprüft. Vorschlag: erste echte Anwendung
-  mit 1–2 Änderungen, dann auf einem zweiten Gerät nachsehen. Erster echter Test
-  (2026-12-05, Mad): ein Lesezeichen im Profil `default-release` gelöscht, funktioniert;
-  dort ist Sync nicht eingerichtet, der Sync-Teil bleibt also offen.
+- PR #3 (Erkennung und Firefox-Nachprüfung) ist ein Entwurf. Das erste Copilot-Review ist
+  abgearbeitet; eine zweite Copilot-Runde gibt es nicht (Mad, 2026-12-07). Er wartet auf Mads
+  Test mit `f` auf seinem echten Profil; danach geht er auf „bereit“.
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`
   liefert wie Firefox. Wenn nicht, legt ein URL-Wechsel eine zweite `moz_places`-Zeile für
   dieselbe Seite an (harmlos, aber unschön). Prüfbar mit einem Fall im Orakel-Skript.
 - Intranet-Hosts unter einer öffentlichen Domain (z.B. ein Firmenrechner, der nur im VPN
   auflösbar ist) erscheinen als „tot“. Abhilfe: Domain mit `w` von der Prüfung ausnehmen.
+- Such-Lesezeichen mit `%s` in der URL (Firefox-Schlüsselwörter) werden wörtlich geprüft; das
+  Ergebnis sagt wenig über die Suche. Vorschlag: sie als „übersprungen“ führen.
 - 18 Links eines Netzwerks mit Anmeldepflicht landen auf der Startseite; sie
   stehen unter „Seite weg?“, nicht unter „tot“.
-- Erkennung von Botschutz und geparkten Domains beruht auf Textmustern; nach den ersten
-  echten Läufen nachschärfen.
