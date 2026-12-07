@@ -274,3 +274,27 @@ def test_marks_do_not_follow_into_another_category(profile: Profile) -> None:
             return [r.bookmark.url for r in app.rows if r.change is not None]
 
     assert asyncio.run(go()) == ["https://example.com/b?utm_source=mail"]
+
+
+def test_a_search_clears_the_marks(profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(profile, "all")
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            await pilot.press("m", "slash", "u", "t", "m")
+            await pilot.pause()
+            return set(app.marked)
+
+    assert asyncio.run(go()) == set()
+
+
+def test_rows_that_leave_the_list_lose_their_marks(profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(profile, "unchecked")
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            await pilot.press("m", "i")  # both are ignored now, so they leave "unchecked"
+            await pilot.pause()
+            return set(app.marked)
+
+    assert asyncio.run(go()) == set()

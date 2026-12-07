@@ -452,7 +452,7 @@ class BookmarkDoctor(App):
             bookmarks, self.store.verdicts(), self.store.ignored(), self.store.pending(), settings.load(),
         )
         self.by_guid = {r.bookmark.guid: r for r in self.rows}
-        self.marked &= set(self.by_guid)
+        self.marked &= {r.bookmark.guid for r in self.visible_rows()}  # a row that left the list loses its mark
         options = self.query_one("#categories", OptionList)
         counts = count(self.rows)
         for c in CATEGORIES:
