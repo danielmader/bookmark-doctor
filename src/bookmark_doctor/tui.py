@@ -374,10 +374,10 @@ class _KeyText(Widget):
 
 
 class KeyBar(Footer):
-    """The footer, on a second or third line when its keys do not fit on one."""
+    """The footer, on further lines when its keys do not fit on one."""
 
     DEFAULT_CSS = """
-    KeyBar { height: auto; max-height: 3; layout: vertical; }
+    KeyBar { height: auto; layout: vertical; }
     KeyBar > _KeyText { width: 1fr; height: auto; padding: 0 1; }
     """
 
@@ -835,7 +835,11 @@ class BookmarkDoctor(App):
 
     def action_unqueue(self) -> None:
         assert self.store is not None
-        self.store.unqueue(r.bookmark.guid for r in self.targets())
+        queued = [r.bookmark.guid for r in self.targets() if r.change is not None]
+        if not queued:
+            self.notify(t("ui.nothing_to_drop"), severity="warning")
+            return
+        self.store.unqueue(queued)
         self.rebuild()
 
     def action_apply(self) -> None:

@@ -446,3 +446,16 @@ def test_verdicts_found_before_firefox_went_away_show_in_the_tui(blocked_profile
             return next(r.status for r in app.rows if r.bookmark.url == "https://shy.example/")
 
     assert asyncio.run(go()) is Status.OK
+
+
+def test_the_firefox_key_is_offered_where_bot_protected_links_are_shown(blocked_profile) -> None:
+    from bookmark_doctor.tui import BookmarkDoctor
+
+    async def go(category: str) -> bool | None:
+        app = BookmarkDoctor(blocked_profile, category)
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            return app.check_action("check_firefox", ())
+
+    assert asyncio.run(go("blocked")) is True
+    assert asyncio.run(go("ok")) is False

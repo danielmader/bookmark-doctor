@@ -281,7 +281,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "key.check_visible": {"en": "Check", "de": "Prüfen"},
     "key.check_all": {"en": "Check all", "de": "Alle prüfen"},
     "key.check_selected": {"en": "Recheck", "de": "Neu prüfen"},
-    "key.check_firefox": {"en": "Check in Firefox", "de": "In Firefox prüfen"},
+    "key.check_firefox": {"en": "Bot check in Firefox", "de": "Botschutz in Firefox"},
     "key.open": {"en": "Open", "de": "Öffnen"},
     "key.open_batch": {"en": "Open next {n}", "de": "Nächste {n} öffnen"},
     "key.mark": {"en": "Mark", "de": "Markieren"},
@@ -369,6 +369,10 @@ TEXTS: dict[str, dict[str, str]] = {
     "ui.whitelist_skip": {"en": "{hosts} will not be checked any more.", "de": "{hosts} wird nicht mehr geprüft."},
     "ui.whitelist_unskip": {"en": "{hosts} will be checked again.", "de": "{hosts} wird wieder geprüft."},
     "ui.nothing_queued": {"en": "No changes planned.", "de": "Keine Änderungen vorgemerkt."},
+    "ui.nothing_to_drop": {
+        "en": "No change planned for this row (or the marked rows).",
+        "de": "Für diese Zeile (oder die markierten) ist keine Änderung vorgemerkt.",
+    },
     "ui.close_firefox": {
         "en": "Firefox is still running with this profile. Please close Firefox, then press a.",
         "de": "Firefox läuft noch mit diesem Profil. Bitte Firefox schließen und dann a drücken.",

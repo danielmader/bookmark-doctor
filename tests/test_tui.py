@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from textual.geometry import Region
-from textual.widgets import Markdown, OptionList
+from textual.widgets import DataTable, Markdown, OptionList
 
 from bookmark_doctor import settings
 from bookmark_doctor.places import Bookmark
@@ -317,7 +317,7 @@ def test_the_footer_offers_the_keys_that_fit_the_list(profile: Profile) -> None:
     assert asyncio.run(go("tracker", queue=True)) == {"accept_suggestion", "unqueue"}
 
 
-@pytest.mark.parametrize("width", [80, 120])
+@pytest.mark.parametrize("width", [40, 80, 120])
 def test_the_footer_shows_every_offered_key_in_full(profile: Profile, width: int) -> None:
     from bookmark_doctor.tui import KeyBar
 
@@ -333,4 +333,24 @@ def test_the_footer_shows_every_offered_key_in_full(profile: Profile, width: int
     assert len(offered) > 9  # more than the old footer
     for label in offered:
         assert label in text.replace("\n", " ")
-    assert 1 <= height <= 3
+    assert height == len(text.splitlines())  # no line is cut off, however narrow
+
+
+def test_dropping_a_change_where_there_is_none_says_so(profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(profile, "all")
+        said: list[str] = []
+        app.notify = lambda message, **kwargs: said.append(message)  # a spy on the notices
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            assert app.store is not None
+            planned, other = app.rows[1].bookmark.guid, app.rows[0].bookmark.guid
+            app.store.queue(Change(planned, "delete"))  # x is offered, but not for the cursor row
+            app.rebuild()
+            table = app.query_one("#table", DataTable)
+            table.move_cursor(row=table.get_row_index(other))
+            await pilot.press("x")
+            await pilot.pause()
+            return said
+
+    assert any("no change planned for this row" in m.lower() for m in asyncio.run(go()))
