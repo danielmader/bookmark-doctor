@@ -5,13 +5,14 @@ Texts are read when this module is imported, so the language must be set before 
 
 import os
 import sys
+from collections import Counter
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime
 from typing import ClassVar
 
 from rich.text import Text
-from textual import on, work
+from textual import events, on, work
 from textual.app import App, ComposeResult
 from textual.binding import Binding, BindingType
 from textual.containers import Horizontal, Vertical, VerticalScroll
@@ -70,6 +71,24 @@ def _merge(old: Change | None, new: Change) -> Change:
 
 def _tags(text: str) -> tuple[str, ...]:
     return tuple(t.strip() for t in text.split(",") if t.strip())
+
+
+def tag_suggestions(text: str, known: Counter[str], limit: int = 6) -> list[str]:
+    """Known tags for the word after the last comma: those that start with it first, then the most used."""
+    *before, word = text.split(",")
+    word = word.strip().lower()
+    if not word:
+        return []
+    taken = {tag.strip().lower() for tag in before}
+    hits = [tag for tag in known if word in tag.lower() and tag.lower() not in taken]
+    hits.sort(key=lambda tag: (not tag.lower().startswith(word), -known[tag], tag.lower()))
+    return hits[:limit]
+
+
+def with_tag(text: str, tag: str) -> str:
+    """The tag line with the word being typed replaced by `tag`, ready for the next one."""
+    *before, _ = text.split(",")
+    return ", ".join([*(b.strip() for b in before if b.strip()), tag]) + ", "
 
 
 def _columns(width: int) -> list[tuple[str, str, int]]:
@@ -242,9 +261,10 @@ class WhitelistScreen(ModalScreen[str | None]):
 class EditScreen(ModalScreen[Change | None]):
     BINDINGS: ClassVar[list[BindingType]] = [Binding("escape", "cancel", t("key.cancel")), Binding("ctrl+s", "save", t("key.save"))]
 
-    def __init__(self, row: Row) -> None:
+    def __init__(self, row: Row, known_tags: Counter[str] | None = None) -> None:
         super().__init__()
         self.row = row
+        self.known_tags = known_tags or Counter()
         change = row.change if row.change and row.change.action == "update" else None
         b = row.bookmark
         self.start_title = change.title if change and change.title is not None else b.title
@@ -253,7 +273,7 @@ class EditScreen(ModalScreen[Change | None]):
 
     def compose(self) -> ComposeResult:
         result = self.row.verdict.result if self.row.verdict else None
-        with Vertical(classes="dialog wide"):
+        with VerticalScroll(classes="dialog wide"):  # scrolls on a small terminal, e.g. with the tag list open
             yield Label(t("ui.edit_title", folder=self.row.bookmark.folder), classes="dialog-title", markup=False)
             yield Label(t("ui.title"))
             yield Input(self.start_title, id="title")
@@ -261,6 +281,7 @@ class EditScreen(ModalScreen[Change | None]):
             yield Input(self.start_url, id="url")
             yield Label(t("ui.tags_hint"))
             yield Input(", ".join(self.start_tags), id="tags")
+            yield OptionList(id="tag-list")  # known tags for the word being typed; ↓ to pick one
             yield Static(self._status_text(result, self.row.suggestion), id="hint", markup=False)
             with Horizontal(classes="buttons"):
                 yield Button(t("key.save"), id="save", variant="primary")
@@ -271,6 +292,32 @@ class EditScreen(ModalScreen[Change | None]):
                 yield Button(t("ui.wayback"), id="wayback")
                 yield Button(t("ui.check_url"), id="check")
                 yield Button(t("ui.in_browser"), id="open")
+
+    @on(Input.Changed, "#tags")
+    def offer_tags(self, event: Input.Changed) -> None:
+        offers = self.query_one("#tag-list", OptionList)
+        offers.clear_options()
+        offers.add_options([Option(Text(tag), id=tag) for tag in tag_suggestions(event.value, self.known_tags)])
+        offers.set_class(offers.option_count > 0, "open")
+
+    def on_key(self, event: events.Key) -> None:
+        tags, offers = self.query_one("#tags", Input), self.query_one("#tag-list", OptionList)
+        if event.key == "down" and self.focused is tags and offers.option_count:
+            offers.focus()
+            offers.highlighted = 0
+        elif event.key == "escape" and self.focused is offers:  # leave the list, not the dialog
+            tags.focus()
+        else:
+            return
+        event.stop()
+        event.prevent_default()
+
+    @on(OptionList.OptionSelected, "#tag-list")
+    def take_tag(self, event: OptionList.OptionSelected) -> None:
+        tags = self.query_one("#tags", Input)
+        tags.value = with_tag(tags.value, event.option.id or "")
+        tags.cursor_position = len(tags.value)
+        tags.focus()
 
     @staticmethod
     def _status_text(result: CheckResult | None, suggestion: str | None) -> str:
@@ -426,6 +473,8 @@ class BookmarkDoctor(App):
     .choices { height: auto; margin-top: 1; }
     .choices Button { width: 100%; margin-bottom: 1; }
     ModalScreen { align: center middle; }
+    #tag-list { display: none; height: auto; max-height: 8; }
+    #tag-list.open { display: block; }
     """
     BINDINGS: ClassVar[list[BindingType]] = [
         # The footer shows the everyday keys and those the list on screen can use (CONTEXTUAL);
@@ -778,7 +827,8 @@ class BookmarkDoctor(App):
                 self._queue([change])
                 self.notify(t("ui.queued"))
 
-        self.push_screen(EditScreen(self.by_guid[guid]), done)
+        known = Counter(tag for r in self.rows for tag in r.bookmark.tags)
+        self.push_screen(EditScreen(self.by_guid[guid], known), done)
 
     def action_accept_suggestion(self) -> None:
         changes = [

@@ -86,6 +86,9 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   markierte Zeilen, die zu sehen sind.
 - Fußzeile mit mehr Tasten (Mad, 2026-12-07): mehrere Zeilen, wenn nötig (bei 80 Spalten
   drei); `f`, `u` und `x` nur, wenn ein Link der angezeigten Liste sie brauchen kann.
+- Tag-Vorschläge beim Bearbeiten (Mad, 2026-12-07): Beim Tippen in der Tag-Zeile erscheint eine
+  Liste vorhandener Tags (zuerst die, die mit dem Getippten beginnen, dann die meistbenutzten);
+  `↓` wählt, `Esc` geht zurück in die Zeile. Der Dialog scrollt auf kleinen Terminals.
 
 ## Offen
 

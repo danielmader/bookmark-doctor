@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from textual.geometry import Region
-from textual.widgets import DataTable, Markdown, OptionList
+from textual.widgets import DataTable, Input, Markdown, OptionList
 
 from bookmark_doctor import settings
 from bookmark_doctor.places import Bookmark
@@ -354,3 +354,81 @@ def test_dropping_a_change_where_there_is_none_says_so(profile: Profile) -> None
             return said
 
     assert any("no change planned for this row" in m.lower() for m in asyncio.run(go()))
+
+
+def test_tag_suggestions_match_the_word_being_typed() -> None:
+    from collections import Counter
+
+    from bookmark_doctor.tui import tag_suggestions, with_tag
+
+    known = Counter({"python": 5, "Pyramids": 1, "happy": 3, "news": 2})
+    assert tag_suggestions("news, py", known) == ["python", "Pyramids", "happy"]  # start first, by use
+    assert tag_suggestions("python, py", known) == ["Pyramids", "happy"]  # not twice
+    assert tag_suggestions("news, ", known) == []  # nothing typed yet
+    assert with_tag("news, py", "python") == "news, python, "
+    assert with_tag("py", "Pyramids") == "Pyramids, "
+
+
+@pytest.fixture
+def tagged_profile(db, places_path: Path, monkeypatch) -> Profile:
+    monkeypatch.setenv("XDG_DATA_HOME", str(places_path.parent / "data"))
+    db.bookmark("https://example.com/a", "A", tags=("python", "news"))
+    db.bookmark("https://example.com/b", "B", tags=("python",))
+    db.bookmark("https://example.com/c", "C")
+    db.conn.close()
+    return Profile("test", places_path.parent)
+
+
+def test_the_edit_dialog_offers_existing_tags_while_typing(tagged_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(tagged_profile, "untagged")  # only C
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            await pilot.press("e")
+            await pilot.pause()
+            app.screen.query_one("#tags", Input).focus()
+            await pilot.press("p", "y")
+            await pilot.pause()
+            offered = [str(o.prompt) for o in app.screen.query_one("#tag-list", OptionList).options]
+            await pilot.press("down", "enter")
+            await pilot.pause()
+            return offered, app.screen.query_one("#tags", Input).value
+
+    offered, value = asyncio.run(go())
+    assert offered == ["python"]
+    assert value == "python, "
+
+
+def test_escape_in_the_tag_list_goes_back_to_the_tags_not_out_of_the_dialog(tagged_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(tagged_profile, "untagged")
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            await pilot.press("e")
+            await pilot.pause()
+            app.screen.query_one("#tags", Input).focus()
+            await pilot.press("p", "down", "escape")
+            await pilot.pause()
+            screen = app.screen
+            return type(screen).__name__, screen.focused is screen.query_one("#tags", Input)
+
+    assert asyncio.run(go()) == ("EditScreen", True)
+
+
+def test_the_edit_dialog_fits_80_by_24_with_the_tag_list_open(tagged_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(tagged_profile, "untagged")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await pilot.press("e")
+            await pilot.pause()
+            app.screen.query_one("#tags", Input).focus()
+            await pilot.press("p")
+            await pilot.pause()
+            save = app.screen.query_one("#save")
+            save.scroll_visible(animate=False)
+            await pilot.pause()
+            return Region(0, 0, 80, 24).contains_region(save.region), save.region.height
+
+    inside, height = asyncio.run(go())
+    assert inside and height > 0

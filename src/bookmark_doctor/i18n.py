@@ -304,7 +304,10 @@ TEXTS: dict[str, dict[str, str]] = {
     "ui.title": {"en": "Title", "de": "Titel"},
     "ui.url": {"en": "URL", "de": "URL"},
     "ui.tags": {"en": "Tags", "de": "Tags"},
-    "ui.tags_hint": {"en": "Tags (comma-separated)", "de": "Tags (mit Komma getrennt)"},
+    "ui.tags_hint": {
+        "en": "Tags (comma-separated; while typing, ↓ picks an existing tag)",
+        "de": "Tags (mit Komma getrennt; beim Tippen wählt ↓ einen vorhandenen Tag)",
+    },
     "ui.folder": {"en": "Folder", "de": "Ordner"},
     "ui.status": {"en": "Status", "de": "Status"},
     "ui.info": {"en": "Info", "de": "Info"},

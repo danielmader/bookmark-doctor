@@ -64,7 +64,7 @@ geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
 | `o` | Auswahl im Browser öffnen |
 | `b` | die nächsten 10 Links der Liste als Tabs öffnen (nochmal `b`: die nächsten 10) |
 | `Leertaste` / `m` | Zeile markieren / alle markieren; eine andere Kategorie oder Suche hebt die Markierung auf |
-| `e` | bearbeiten: Titel, URL, Tags; mit Wayback-Archiv, Vorschlag, Live-Prüfung |
+| `e` | bearbeiten: Titel, URL, Tags (beim Tippen schlägt es vorhandene Tags vor, `↓` wählt); mit Wayback-Archiv, Vorschlag, Live-Prüfung |
 | `u` | vorgeschlagene URL übernehmen (neue Adresse, ohne Tracker) |
 | `d` | zum Löschen vormerken |
 | `i` | Link ignorieren (wird nicht mehr geprüft und zählt nicht als Problem) |
