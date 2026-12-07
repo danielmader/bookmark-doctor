@@ -183,8 +183,9 @@ def parked_marker(url: str, lowered: str) -> str | None:
         return "/lander"
     host = (urlsplit(url).hostname or "").removeprefix("www.")
     if host and len(lowered) < _SELLS_ITSELF_MAX:
-        # the host on its own, not part of a longer name such as notexample.com or example.com.other.example
-        text, own = visible_text(lowered), rf"(?<![\w.-]){re.escape(host)}(?![\w-]|\.\w)"
+        # the host on its own (www. allowed), not part of a longer name such as notexample.com or
+        # example.com.other.example
+        text, own = visible_text(lowered), rf"(?<![\w.-])(?:www\.)?{re.escape(host)}(?![\w-]|\.\w)"
         for pattern in _OWN_DOMAIN:
             if m := re.search(pattern.format(own=own), text):
                 return m[1]

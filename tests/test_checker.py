@@ -157,6 +157,8 @@ def test_a_parking_lander_redirect_is_parked() -> None:
     "example.com steht für 1000 Euro zum Verkauf!",
     "<h1>Zum Verkauf: <br>\n  example.com</h1>",
     "example.com&nbsp;steht zum Verkauf",
+    "www.example.com is for sale.",
+    "For sale: example.com.",
 ])
 def test_a_small_page_offering_its_own_domain_for_sale_is_parked(text: str) -> None:
     page = f"<html><title>Car sharing</title><body>{text}</body></html>"

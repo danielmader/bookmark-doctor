@@ -425,7 +425,7 @@ def test_verdicts_found_before_firefox_went_away_show_in_the_tui(blocked_profile
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
             await pilot.press("f")
-            await pilot.pause(0.3)
+            await app.workers.wait_for_complete()
             return next(r.status for r in app.rows if r.bookmark.url == "https://shy.example/")
 
     assert asyncio.run(go()) is Status.OK
