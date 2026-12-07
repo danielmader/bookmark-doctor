@@ -4,7 +4,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from bookmark_doctor.checker import Status
+from bookmark_doctor.checker import Status, search_template
 from bookmark_doctor.i18n import t
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.settings import Settings
@@ -112,7 +112,8 @@ CATEGORIES: list[Category] = [
 
 
 def _suggestion(url: str, verdict: Verdict | None, prefs: Settings) -> str | None:
-    target = verdict.result.suggestion if verdict and verdict.result.suggestion else url
+    moved = verdict and verdict.result.suggestion and not search_template(url)  # a move would break the search
+    target = verdict.result.suggestion if moved else url
     clean = strip_trackers(target, prefs.allowed_params_for(url) | prefs.allowed_params_for(target))
     return clean if clean != url else None
 

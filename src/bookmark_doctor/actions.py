@@ -5,7 +5,7 @@ from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 
 from bookmark_doctor import firefox
-from bookmark_doctor.checker import Checker, CheckResult, Status
+from bookmark_doctor.checker import Checker, CheckResult, Status, search_template
 from bookmark_doctor.i18n import t
 from bookmark_doctor.places import open_for_write
 from bookmark_doctor.profiles import Profile
@@ -53,7 +53,7 @@ async def verify_in_firefox(
     open_firefox: Callable[[], AbstractAsyncContextManager[firefox.Viewer]] = firefox.headless_firefox,
 ) -> list[CheckResult]:
     """Open each link in a headless Firefox and store what it showed; one link at a time."""
-    unique = list(dict.fromkeys(urls))
+    unique = [u for u in dict.fromkeys(urls) if not search_template(u)]
     if not unique:
         return []
     results = []

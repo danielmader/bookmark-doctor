@@ -74,7 +74,7 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
 - Such-Lesezeichen mit `%s` in der URL (Firefox-Schlüsselwörter) stehen unter „übersprungen“
   und werden nicht mehr abgerufen (Mad, 2026-12-07). In Mads Daten sind es 23; bisher standen
   sie unter ok (11), Botschutz (7), umgezogen (3) und Fehler (2). Sie wechseln bei der nächsten
-  Prüfung.
+  Prüfung; bis dahin öffnet `f` sie nicht, und ein alter Umzugs-Vorschlag wird nicht angeboten.
 
 ## Offen
 

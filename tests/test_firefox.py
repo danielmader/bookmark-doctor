@@ -115,6 +115,23 @@ def test_firefox_going_away_stops_the_run_with_a_message(tmp_path: Path) -> None
         asyncio.run(go())
 
 
+def test_firefox_does_not_open_search_bookmarks(tmp_path: Path) -> None:
+    template, page = "https://example.com/search?q=%s", "https://example.com/"
+    looked: list[str] = []
+
+    class Viewer:
+        async def look(self, url: str) -> PageView | None:
+            looked.append(url)
+            return view("Example")
+
+    @asynccontextmanager
+    async def open_firefox():
+        yield Viewer()
+
+    asyncio.run(actions.verify_in_firefox(Store(tmp_path / "s.sqlite"), [template, page], None, open_firefox))
+    assert looked == [page]
+
+
 def test_no_links_start_no_firefox(tmp_path: Path) -> None:
     def must_not_start():
         raise AssertionError("Firefox started")
