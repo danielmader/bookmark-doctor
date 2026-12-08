@@ -91,18 +91,16 @@ def fake_checker(status: Status) -> type:
 URLS = [f"https://h{i}.example/" for i in range(40)]
 
 
-def test_a_recheck_of_links_that_are_all_dead_is_recorded(tmp_path: Path, monkeypatch) -> None:
+def test_a_recheck_of_links_that_are_all_dead_is_recorded(tmp_path: Path) -> None:
     store = Store(tmp_path / "state.sqlite")
-    monkeypatch.setattr(actions, "Checker", fake_checker(Status.DEAD))
-    asyncio.run(actions.check_and_record(store, URLS))
+    asyncio.run(actions.check_and_record(store, URLS, open_checker=fake_checker(Status.DEAD)))
     assert len(store.verdicts()) == 40
 
 
-def test_a_run_where_most_links_fail_to_connect_is_discarded(tmp_path: Path, monkeypatch) -> None:
+def test_a_run_where_most_links_fail_to_connect_is_discarded(tmp_path: Path) -> None:
     store = Store(tmp_path / "state.sqlite")
-    monkeypatch.setattr(actions, "Checker", fake_checker(Status.ERROR))
     with pytest.raises(RuntimeError):
-        asyncio.run(actions.check_and_record(store, URLS))
+        asyncio.run(actions.check_and_record(store, URLS, open_checker=fake_checker(Status.ERROR)))
     assert store.verdicts() == {}
 
 

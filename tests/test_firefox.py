@@ -294,8 +294,8 @@ def fake_firefox(pages: dict[str, PageView | None]):
     return open_firefox
 
 
-def plain_check_turned_away(monkeypatch, at: float) -> None:
-    """Every later plain check is turned away again, at time `at`."""
+def turned_away(at: float) -> type:
+    """A checker that every plain check turns away, at time `at`."""
 
     class StillBlocked:
         async def __aenter__(self):
@@ -310,10 +310,10 @@ def plain_check_turned_away(monkeypatch, at: float) -> None:
         async def check_many(self, urls, on_result=None):
             return [CheckResult(u, Status.BLOCKED, checked_at=at) for u in urls]
 
-    monkeypatch.setattr(actions, "Checker", StillBlocked)
+    return StillBlocked
 
 
-def test_firefox_verdicts_are_stored_and_survive_the_next_plain_check(tmp_path: Path, monkeypatch) -> None:
+def test_firefox_verdicts_are_stored_and_survive_the_next_plain_check(tmp_path: Path) -> None:
     store = Store(tmp_path / "state.sqlite")
     fine, gone, silent = "https://fine.example/", "https://gone.example/", "https://silent.example/"
     store.record([CheckResult(u, Status.BLOCKED, checked_at=1) for u in (fine, gone, silent)])
@@ -327,15 +327,14 @@ def test_firefox_verdicts_are_stored_and_survive_the_next_plain_check(tmp_path: 
     assert (verdicts[fine].result.status, verdicts[silent].result.status) == (Status.OK, Status.BLOCKED)
 
     later = time.time() + 1000  # after the Firefox verdicts
-    plain_check_turned_away(monkeypatch, at=later)
-    asyncio.run(actions.check_and_record(store, [fine, gone, silent]))
+    asyncio.run(actions.check_and_record(store, [fine, gone, silent], open_checker=turned_away(later)))
     verdicts = store.verdicts()
     assert verdicts[fine].result.status is Status.OK
     assert verdicts[gone].result.status is Status.SOFT404
     assert verdicts[silent].result.checked_at == later  # no Firefox verdict to keep
 
 
-def test_an_old_firefox_verdict_gives_way_to_a_new_check(tmp_path: Path, monkeypatch) -> None:
+def test_an_old_firefox_verdict_gives_way_to_a_new_check(tmp_path: Path) -> None:
     store = Store(tmp_path / "state.sqlite")
     url = "https://fine.example/"
     now = time.time()
@@ -343,8 +342,7 @@ def test_an_old_firefox_verdict_gives_way_to_a_new_check(tmp_path: Path, monkeyp
     assert seen is not None
     store.record([seen])
 
-    plain_check_turned_away(monkeypatch, at=now)
-    asyncio.run(actions.check_and_record(store, [url]))
+    asyncio.run(actions.check_and_record(store, [url], open_checker=turned_away(now)))
     assert store.verdicts()[url].result.status is Status.BLOCKED
 
 

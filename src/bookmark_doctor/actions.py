@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterable
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
+from typing import Protocol
 
 from bookmark_doctor import firefox
 from bookmark_doctor.checker import Checker, CheckResult, Status, search_template
@@ -20,12 +21,23 @@ _NETWORKISH = {Status.ERROR, Status.TIMEOUT}
 _FIREFOX_VERDICT_LIFE = 30 * 86400
 
 
+class LinkChecker(Protocol):
+    """What check_and_record needs of a Checker."""
+
+    async def online(self) -> bool: ...
+
+    async def check_many(
+        self, urls: Iterable[str], on_result: Callable[[CheckResult], None] | None = None,
+    ) -> list[CheckResult]: ...
+
+
 async def check_and_record(
     store: Store, urls: Iterable[str], on_result: Callable[[CheckResult], None] | None = None,
+    open_checker: Callable[[], AbstractAsyncContextManager[LinkChecker]] = Checker,
 ) -> list[CheckResult]:
     """Check the URLs and store the results, unless the network itself looks broken."""
     urls = list(dict.fromkeys(urls))
-    async with Checker() as checker:
+    async with open_checker() as checker:
         if not await checker.online():
             raise RuntimeError(t("err.offline"))
         results = await checker.check_many(urls, on_result)
