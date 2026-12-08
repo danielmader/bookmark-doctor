@@ -419,3 +419,22 @@ def test_a_host_the_resolver_cannot_encode_is_an_error_not_a_crash() -> None:
         raise UnicodeError("label empty or too long")
 
     assert run(no_answer, "https://example.com/", cannot_encode).status is Status.ERROR
+
+
+def test_a_working_page_keeps_its_title_and_site_name() -> None:
+    page = (
+        '<head><title>Widgets &amp; More\n | Shop</title>'
+        '<meta property="og:site_name" content="Example Shop"></head>'
+    )
+    r = run(lambda req: html(page), "https://example.com/a")
+    assert r.status is Status.OK
+    assert (r.page_title, r.site_name) == ("Widgets & More | Shop", "Example Shop")
+
+
+def test_the_site_name_may_come_before_its_property() -> None:
+    page = "<title>Widgets</title><meta content='Example Shop' name='og:site_name'>"
+    assert run(lambda req: html(page), "https://example.com/a").site_name == "Example Shop"
+
+
+def test_a_title_tag_in_capitals_is_read_too() -> None:
+    assert run(lambda req: html("<TITLE>Widgets</TITLE>"), "https://example.com/a").page_title == "Widgets"

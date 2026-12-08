@@ -61,6 +61,11 @@ def test_an_empty_or_missing_page_gives_no_verdict(page: PageView | None) -> Non
     assert judge("https://example.com/", page, checked_at=1) is None
 
 
+def test_judge_keeps_the_title_firefox_showed() -> None:
+    result = judge("https://example.com/", view("  Example shop –\n shoes "), checked_at=1)
+    assert result is not None and result.page_title == "Example shop – shoes"
+
+
 async def started(handler) -> tuple[asyncio.Server, int]:
     srv = await asyncio.start_server(handler, "127.0.0.1", 0)
     return srv, srv.sockets[0].getsockname()[1]

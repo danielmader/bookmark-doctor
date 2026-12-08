@@ -16,7 +16,8 @@ CONFIRM_AFTER = 20 * 3600  # a dead link must stay dead this long across checks
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS checks (
   url TEXT NOT NULL, checked_at REAL NOT NULL, status TEXT NOT NULL, detail TEXT,
-  http_status INTEGER, final_url TEXT, suggestion TEXT, elapsed REAL, notes TEXT);
+  http_status INTEGER, final_url TEXT, suggestion TEXT, elapsed REAL, notes TEXT, page_title TEXT,
+  site_name TEXT);
 CREATE INDEX IF NOT EXISTS checks_url ON checks (url, checked_at);
 CREATE TABLE IF NOT EXISTS ignored (url TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS pending (
@@ -73,8 +74,10 @@ class Store:
         self.conn = sqlite3.connect(path)
         self.conn.executescript(_SCHEMA)
         columns = {r[1] for r in self.conn.execute("PRAGMA table_info(checks)")}
-        if "notes" not in columns:  # state files from before translated details
-            self.conn.execute("ALTER TABLE checks ADD COLUMN notes TEXT")
+        # state files of older versions: notes came in 1.0, the page names in 1.1
+        for column in ("notes", "page_title", "site_name"):
+            if column not in columns:
+                self.conn.execute(f"ALTER TABLE checks ADD COLUMN {column} TEXT")
 
     def close(self) -> None:
         self.conn.close()
@@ -97,10 +100,10 @@ class Store:
         with self.conn:
             self.conn.executemany(
                 "INSERT INTO checks (url, checked_at, status, detail, http_status, final_url, suggestion,"
-                " elapsed, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " elapsed, notes, page_title, site_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 [
                     (r.url, r.checked_at, r.status.value, r.detail, r.http_status,
-                     r.final_url, r.suggestion, r.elapsed, notes_to_json(r.notes))
+                     r.final_url, r.suggestion, r.elapsed, notes_to_json(r.notes), r.page_title, r.site_name)
                     for r in results
                 ],
             )
@@ -109,15 +112,16 @@ class Store:
         out: dict[str, Verdict] = {}
         streak_ended: set[str] = set()
         rows = self.conn.execute(
-            "SELECT url, checked_at, status, detail, http_status, final_url, suggestion, elapsed, notes"
-            " FROM checks ORDER BY url, checked_at DESC"
+            "SELECT url, checked_at, status, detail, http_status, final_url, suggestion, elapsed, notes,"
+            " page_title, site_name FROM checks ORDER BY url, checked_at DESC"
         )
-        for url, at, status, detail, code, final, suggestion, elapsed, notes in rows:
+        for url, at, status, detail, code, final, suggestion, elapsed, notes, page_title, site_name in rows:
             current = out.get(url)
             if current is None:
                 latest = CheckResult(
                     url, Status(status), _notes(notes), code, final, suggestion,
-                    at, elapsed or 0, legacy_detail=detail or "",
+                    at, elapsed or 0, legacy_detail=detail or "", page_title=page_title or "",
+                    site_name=site_name or "",
                 )
                 out[url] = Verdict(latest, 1, at)
             elif url in streak_ended:

@@ -3,6 +3,14 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## Unveröffentlicht
+
+- Neue Kategorie „Thema gewechselt?“ (≠): Der Link geht, aber der Seitentitel hat kein Wort mit
+  dem Titel des Lesezeichens gemeinsam. So fallen Domains auf, die jetzt jemand anderem gehören.
+  Der Detailbereich zeigt den Seitentitel. Die Prüfung merkt sich dafür Seitentitel und
+  `og:site_name`; Links, die vor dieser Version geprüft wurden, kommen erst nach einer neuen
+  Prüfung in die Kategorie.
+
 ## 1.0.2 – 2026-12-08
 
 - Der Detailbereich zeigt den Ablagepfad in einer eigenen Zeile. Die Ordner eines Pfads trennt

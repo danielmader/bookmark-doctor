@@ -130,6 +130,13 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   - Zurückgezogen: „`snapshot` behält beim zweiten Versuch eine alte `-wal`-Kopie“. Nachgestellt
     mit einer echten WAL: SQLite löscht sie beim Schließen der Kopie selbst, der zweite Versuch
     las die neuen Daten. Nichts geändert.
+- Kategorie „Thema gewechselt?“ (Mad, 2026-12-08, für Version 1.1.0): Ein Link, der geht, dessen
+  Seitentitel aber kein Wort mit dem Titel des Lesezeichens teilt (Regeln in
+  `src/bookmark_doctor/topic.py`). Gemessen an 1935 funktionierenden Seiten von Mads Profil: 27
+  Treffer, davon 11 mit neuem Besitzer, Namen oder Thema (zwei Domains sind jetzt Online-Casinos),
+  6 Botschutz-Seiten mit HTTP 200, die die Prüfung nicht erkennt, und 10 mit vagem Titel. Die
+  Prüfung speichert dafür Seitentitel und `og:site_name` (neue Spalten in `checks`). Noch nicht
+  in einem Release.
 - Version 1.0.2 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #11 gemergt. Der
   signierte Tag `v1.0.2` zeigt auf den Merge-Commit von PR #11; das Release ist angelegt.
 - Version 1.0.1 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #10 gemergt. Der
@@ -149,6 +156,14 @@ Die Prüf-Historie dieser Links ist aus Mads Zustand kopiert, die Kategorien sti
 neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins Repo.
 
 ## Offen
+
+- Botschutz-Seiten mit HTTP 200, die `CHALLENGE_PHRASES` in `src/bookmark_doctor/checker.py`
+  nicht kennt (gefunden 2026-12-08 bei „Thema gewechselt?“): „Dein Browser wird geprüft!“ (3),
+  „Making sure you're not a bot!“ (2), „Verifying your request“ (1). Sie stehen unter ok und
+  damit unter „Thema gewechselt?“. Vorschlag an Mad, noch nicht entschieden.
+- Veraltete Seiten erkennen: an Mads Profil gemessen kein verlässliches Signal (2026-12-08).
+  Vorschlag: keine Kategorie, höchstens das Seitendatum als Information. Mad hat noch nicht
+  entschieden.
 
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`
   liefert wie Firefox. Wenn nicht, legt ein URL-Wechsel eine zweite `moz_places`-Zeile für

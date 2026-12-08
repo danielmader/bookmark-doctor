@@ -6,10 +6,11 @@ from textual.geometry import Region
 from textual.widgets import DataTable, Input, Markdown, OptionList
 
 from bookmark_doctor import settings
+from bookmark_doctor.checker import CheckResult, Status
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.profiles import Profile
 from bookmark_doctor.review import CATEGORIES, build_rows
-from bookmark_doctor.store import Change
+from bookmark_doctor.store import Change, Store
 from bookmark_doctor.tui import (
     COLORS,
     RED,
@@ -660,3 +661,23 @@ def test_the_edit_dialog_can_take_a_planned_field_back(tagged_profile: Profile, 
 
     guid, pending = asyncio.run(go())
     assert pending == ({guid: Change(guid, "update", **left)} if left else {})
+
+
+def test_the_detail_panel_shows_the_title_of_a_page_that_changed_topic(db, places_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(places_path.parent / "data"))
+    db.bookmark("https://example.com/", "Widgetpro | Shop", tags=("x",))
+    db.conn.close()
+    profile = Profile("test", places_path.parent)
+    with Store.for_profile(profile) as store:
+        store.record([CheckResult("https://example.com/", Status.OK, checked_at=1, page_title="Online casino bonus")])
+
+    async def go():
+        app = BookmarkDoctor(profile, "topic")
+        async with app.run_test(size=(120, 30)) as pilot:
+            await pilot.pause()
+            text = app.query_one("#detail-text")
+            return [s.text.rstrip() for s in text.render_lines(Region(0, 0, text.size.width, text.size.height))]
+
+    lines = asyncio.run(go())
+    assert "Page title: Online casino bonus" in lines, lines
+    assert any("≠ topic changed?" in line for line in lines), lines

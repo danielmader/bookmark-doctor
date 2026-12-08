@@ -27,6 +27,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "cat.local": {"en": "local", "de": "lokal"},
     "cat.skipped": {"en": "skipped", "de": "übersprungen"},
     "cat.ok": {"en": "ok", "de": "ok"},
+    "cat.topic": {"en": "topic changed?", "de": "Thema gewechselt?"},
     "cat.tracker": {"en": "tracker", "de": "mit Tracker"},
     "cat.untagged": {"en": "untagged", "de": "ohne Tag"},
     "cat.duplicate": {"en": "duplicate", "de": "doppelt"},
@@ -38,8 +39,8 @@ TEXTS: dict[str, dict[str, str]] = {
     "row.delete": {"en": "delete", "de": "löschen"},
     "row.change": {"en": "change: {parts}", "de": "ändern: {parts}"},
     "help.cat.problems": {
-        "en": "Everything that needs a look: link problems, trackers, missing tags, duplicates.",
-        "de": "Alles, was einen Blick braucht: Link-Probleme, Tracker, fehlende Tags, Doppelte.",
+        "en": "Everything that needs a look: link problems, changed topics, trackers, missing tags, duplicates.",
+        "de": "Alles, was einen Blick braucht: Link-Probleme, gewechselte Themen, Tracker, fehlende Tags, Doppelte.",
     },
     "help.cat.pending": {
         "en": "Changes planned with e, u or d. a writes them to Firefox.",
@@ -94,6 +95,14 @@ TEXTS: dict[str, dict[str, str]] = {
         "Not a problem; C and check leave it out. i on an ignored row takes it back.",
         "de": "Mit i ignoriert (die Adresse oder die ganze Domain) oder Domain auf der Whitelist (w). "
         "Kein Problem; C und check lassen es aus. i auf einer ignorierten Zeile nimmt das zurück.",
+    },
+    "help.cat.topic": {
+        "en": "The link works, but the page title shares no word with the bookmark title: the site may have a new "
+        "owner or topic. Often the title is only vague. o opens it; e gives the bookmark a title that fits; "
+        "i ignores the link.",
+        "de": "Der Link geht, aber der Seitentitel hat kein Wort mit dem Titel des Lesezeichens gemeinsam: Die Site "
+        "hat vielleicht einen neuen Besitzer oder ein neues Thema. Oft ist der Titel nur vage. o öffnet sie; e gibt "
+        "dem Lesezeichen einen passenden Titel; i ignoriert den Link.",
     },
     "help.cat.tracker": {
         "en": "The URL carries tracking parameters (utm_…, fbclid, gclid …). u removes them; w allows them on this domain.",
@@ -321,6 +330,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "Tags (comma-separated; while typing, ↓ picks an existing tag)",
         "de": "Tags (mit Komma getrennt; beim Tippen wählt ↓ einen vorhandenen Tag)",
     },
+    "ui.page_title": {"en": "Page title: {title}", "de": "Seitentitel: {title}"},
     "ui.folder": {"en": "Folder", "de": "Ordner"},
     "ui.status": {"en": "Status", "de": "Status"},
     "ui.info": {"en": "Info", "de": "Info"},

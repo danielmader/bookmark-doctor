@@ -111,6 +111,19 @@ def test_old_state_files_keep_their_stored_detail(tmp_path: Path) -> None:
     assert store.verdicts()[URL].result.detail == "HTTP 404"
 
 
+def test_a_state_file_of_version_1_0_keeps_the_page_names_of_new_checks(tmp_path: Path) -> None:
+    path = tmp_path / "s.sqlite"
+    old = sqlite3.connect(path)
+    old.executescript(
+        "CREATE TABLE checks (url TEXT NOT NULL, checked_at REAL NOT NULL, status TEXT NOT NULL,"
+        " detail TEXT, http_status INTEGER, final_url TEXT, suggestion TEXT, elapsed REAL, notes TEXT);"
+    )
+    old.close()
+    store = Store(path)
+    store.record([CheckResult(URL, Status.OK, checked_at=1, page_title="Widgets | Shop", site_name="Example")])
+    latest = Store(path).verdicts()[URL].result
+    assert (latest.page_title, latest.site_name) == ("Widgets | Shop", "Example")
+
 
 def test_history_lists_status_newest_first(tmp_path: Path) -> None:
     store = Store(tmp_path / "s.sqlite")

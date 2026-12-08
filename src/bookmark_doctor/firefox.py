@@ -77,7 +77,7 @@ def judge(url: str, view: PageView | None, checked_at: float | None = None) -> C
         status, key = Status.OK, "note.firefox_ok"
     return CheckResult(
         url, status, (note or msg(key, title=shown),), final_url=view.final_url or None,
-        checked_at=checked_at if checked_at is not None else time.time(),
+        checked_at=checked_at if checked_at is not None else time.time(), page_title=" ".join(view.title.split()),
     )
 
 

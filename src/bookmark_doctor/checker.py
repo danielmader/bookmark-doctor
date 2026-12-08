@@ -15,7 +15,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Self
+from typing import NamedTuple, Self
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -60,6 +60,10 @@ CHALLENGE_PHRASES = (
 _CHALLENGE_MAX = 16 * 1024
 READER_HEAD = 300  # characters of visible text that count; further down, words like "blocked" are content
 _TITLE = re.compile(r"<title[^>]*>([^<]*)</title>")
+_ANY_CASE_TITLE = re.compile(_TITLE.pattern, re.IGNORECASE)  # _TITLE reads lowered pages
+_SITE_NAME = re.compile(
+    r"""<meta\b(?=[^>]*\b(?:property|name)=["']og:site_name["'])[^>]*\bcontent=(["'])(.*?)\1""", re.IGNORECASE,
+)
 _HIDDEN = re.compile(r"<(script|style)\b.*?</\1>", re.DOTALL)
 _TAG = re.compile(r"<[^>]*>")
 # GoDaddy parks a domain with a near-empty page whose script jumps to /lander, its sales page.
@@ -116,6 +120,8 @@ class CheckResult:
     checked_at: float = 0.0
     elapsed: float = 0.0
     legacy_detail: str = ""  # checks stored before notes existed
+    page_title: str = ""
+    site_name: str = ""  # og:site_name, the name a site gives itself
 
     @property
     def detail(self) -> str:
@@ -163,6 +169,13 @@ Notes = tuple[Msg, ...]
 
 def visible_text(lowered: str) -> str:
     return html.unescape(_TAG.sub(" ", _HIDDEN.sub(" ", lowered)))
+
+
+def page_names(body: str) -> tuple[str, str]:
+    """The page's title and the name the site gives itself, as a reader sees them."""
+    title = m[1] if (m := _ANY_CASE_TITLE.search(body)) else ""
+    site = m[2] if (m := _SITE_NAME.search(body)) else ""
+    return " ".join(html.unescape(title).split()), " ".join(html.unescape(site).split())
 
 
 def challenge_phrase(text: str) -> str | None:
@@ -310,11 +323,18 @@ def _gaierror(exc: BaseException) -> socket.gaierror | None:
 
 _DNS_GONE = {socket.EAI_NONAME, getattr(socket, "EAI_NODATA", socket.EAI_NONAME)}
 
-Outcome = tuple[Status, Notes, int | None, str | None, str | None]
+class Outcome(NamedTuple):
+    status: Status
+    notes: Notes
+    code: int | None = None
+    final: str | None = None
+    suggestion: str | None = None
+    page_title: str = ""
+    site_name: str = ""
 
 
 def _failed(exc: Exception) -> Outcome:
-    return Status.ERROR, (msg("note.http_error", error=f"{type(exc).__name__}: {exc}"),), None, None, None
+    return Outcome(Status.ERROR, (msg("note.http_error", error=f"{type(exc).__name__}: {exc}"),))
 
 
 class Checker:
@@ -382,9 +402,11 @@ class Checker:
                 if attempt < self._dns_retries:  # a pause holds every task, so only before another try
                     self._pause_dns()
             else:
-                outcome = (Status.ERROR, (msg("note.dns_trouble"),), None, None, None)
-        status, notes, code, final, suggestion = outcome
-        return CheckResult(url, status, notes, code, final, suggestion, started, time.time() - started)
+                outcome = Outcome(Status.ERROR, (msg("note.dns_trouble"),))
+        return CheckResult(
+            url, outcome.status, outcome.notes, outcome.code, outcome.final, outcome.suggestion,
+            started, time.time() - started, page_title=outcome.page_title, site_name=outcome.site_name,
+        )
 
     def _pause_dns(self) -> None:
         """The resolver said "try later": every task waits, instead of hammering it."""
@@ -400,15 +422,15 @@ class Checker:
             fetched = await self._fetch_with_retry(url)
         except httpx.TimeoutException:
             status = Status.LOCAL if await self._local(host) else Status.TIMEOUT
-            return status, (msg("note.no_answer", seconds=f"{self.retry_timeout:.0f}"),), None, None, None
+            return Outcome(status, (msg("note.no_answer", seconds=f"{self.retry_timeout:.0f}"),))
         except (httpx.ConnectError, httpx.RemoteProtocolError) as exc:
             dns = _gaierror(exc)
             if dns is not None:
                 if dns.errno not in _DNS_GONE:
                     return None
                 if _is_local(host):
-                    return Status.LOCAL, (msg("note.unresolvable", host=host),), None, None, None
-                return Status.DEAD, (msg("note.no_domain", host=host),), None, None, None
+                    return Outcome(Status.LOCAL, (msg("note.unresolvable", host=host),))
+                return Outcome(Status.DEAD, (msg("note.no_domain", host=host),))
             if "CERTIFICATE_VERIFY_FAILED" in str(exc):
                 outcome = await self._behind_cert_error(url, host, str(exc))
                 if outcome:
@@ -418,11 +440,11 @@ class Checker:
                 if fallback:
                     return fallback
             status = Status.LOCAL if await self._local(host) else Status.ERROR
-            return status, (msg("note.connect_failed", error=exc),), None, None, None
+            return Outcome(status, (msg("note.connect_failed", error=exc),))
         except httpx.HTTPError as exc:
             return _failed(exc)
         status, detail, suggestion = classify(url, fetched)
-        return status, detail, fetched.status_code, fetched.final_url, suggestion
+        return Outcome(status, detail, fetched.status_code, fetched.final_url, suggestion, *page_names(fetched.body))
 
     async def _behind_cert_error(self, url: str, host: str, error: str) -> Outcome | None:
         """Judge the page itself; Firefox completes chains the server leaves out."""
@@ -437,11 +459,10 @@ class Checker:
         elif _is_local(host):
             note = msg("note.cert_local", reason=reason)
         elif status is Status.OK:
-            return Status.ERROR, (msg("note.cert_warns", reason=reason),), \
-                fetched.status_code, fetched.final_url, None
+            return Outcome(Status.ERROR, (msg("note.cert_warns", reason=reason),), fetched.status_code, fetched.final_url)
         else:
             note = msg("note.cert", reason=reason)
-        return status, (*notes, note), fetched.status_code, fetched.final_url, suggestion
+        return Outcome(status, (*notes, note), fetched.status_code, fetched.final_url, suggestion)
 
     async def _local(self, host: str) -> bool:
         """Only asked after a failure, to keep DNS traffic low."""
@@ -461,7 +482,7 @@ class Checker:
         status, _, _ = classify(plain, fetched)
         if status is not Status.OK:
             return None
-        return Status.HTTP_ONLY, (msg("note.http_only"),), fetched.status_code, fetched.final_url, plain
+        return Outcome(Status.HTTP_ONLY, (msg("note.http_only"),), fetched.status_code, fetched.final_url, plain)
 
     async def _fetch_with_retry(self, url: str) -> Fetched:
         try:

@@ -152,7 +152,7 @@ COLORS = {
     "problems": RED, "pending": YELLOW, "all": BLUE,
     "dead": RED, "parked": RED, "soft404": ORANGE, "redirect": CYAN, "http_only": YELLOW, "error": ORANGE,
     "timeout": YELLOW, "blocked": MAGENTA, "local": BLUE, "skipped": GREY, "ok": GREEN, "unchecked": GREY,
-    "ignored": GREY, "tracker": YELLOW, "untagged": PINK, "duplicate": PURPLE,
+    "ignored": GREY, "topic": ORANGE, "tracker": YELLOW, "untagged": PINK, "duplicate": PURPLE,
 }
 CARE = [c for c in CATEGORIES if c.group == "care"]
 
@@ -737,6 +737,9 @@ class BookmarkDoctor(App):
         c = row_category(r)
         detail_text = r.verdict.result.detail if r.verdict else ""
         lines.append(f"[bold {COLORS[c.key]}]{c.symbol} {escape(r.status_label)}[/]  {escape(detail_text)}".rstrip())
+        page_title = r.verdict.result.page_title if r.verdict else ""
+        if page_title and page_title not in detail_text:  # a check in Firefox names it already
+            lines.append(escape(t("ui.page_title", title=page_title)))
         care = [f"[bold {COLORS[k.key]}]{k.symbol} {escape(k.label)}[/]" for k in CARE if k.pred(r)]
         if care:
             lines.append("   ".join(care))
