@@ -27,7 +27,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "cat.local": {"en": "local", "de": "lokal"},
     "cat.skipped": {"en": "skipped", "de": "übersprungen"},
     "cat.ok": {"en": "ok", "de": "ok"},
-    "cat.topic": {"en": "topic changed?", "de": "Thema gewechselt?"},
+    "cat.topic": {"en": "topic changed?", "de": "Themawechsel?"},
     "cat.tracker": {"en": "tracker", "de": "mit Tracker"},
     "cat.untagged": {"en": "untagged", "de": "ohne Tag"},
     "cat.duplicate": {"en": "duplicate", "de": "doppelt"},

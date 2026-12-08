@@ -5,7 +5,7 @@ import pytest
 from textual.geometry import Region
 from textual.widgets import DataTable, Input, Markdown, OptionList
 
-from bookmark_doctor import settings
+from bookmark_doctor import i18n, settings
 from bookmark_doctor.checker import CheckResult, Status
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.profiles import Profile
@@ -14,9 +14,11 @@ from bookmark_doctor.store import Change, Store, Verdict
 from bookmark_doctor.tui import (
     COLORS,
     RED,
+    SIDEBAR_TEXT,
     YELLOW,
     BookmarkDoctor,
     _care_cell,
+    _category_prompt,
     _columns,
     _help_markdown,
     _status_cell,
@@ -695,3 +697,10 @@ def test_the_detail_panel_shows_the_title_of_a_page_that_changed_topic(db, place
     lines = asyncio.run(go())
     assert "Page title: Online casino bonus" in lines, lines
     assert any("≠ topic changed?" in line for line in lines), lines
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+def test_every_category_name_fits_the_sidebar_uncut(language: str) -> None:
+    i18n.set_language(language)
+    for c in CATEGORIES:
+        assert c.label in _category_prompt(c, 9999, SIDEBAR_TEXT).plain, c.label

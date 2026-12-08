@@ -130,21 +130,26 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   - Zurückgezogen: „`snapshot` behält beim zweiten Versuch eine alte `-wal`-Kopie“. Nachgestellt
     mit einer echten WAL: SQLite löscht sie beim Schließen der Kopie selbst, der zweite Versuch
     las die neuen Daten. Nichts geändert.
-- Kategorie „Thema gewechselt?“ (Mad, 2026-12-08, für Version 1.1.0): Ein Link, der geht, dessen
-  Seitentitel aber kein Wort mit dem Titel des Lesezeichens teilt (Regeln in
+- Kategorie „Themawechsel?“ (Mad, 2026-12-08, für Version 1.1.0, dort noch „Thema gewechselt?“;
+  der Name war in der Leiste abgeschnitten): Ein Link, der geht, dessen Seitentitel aber kein
+  Wort mit dem Titel des Lesezeichens teilt (Regeln in
   `src/bookmark_doctor/topic.py`). Gemessen an 1929 funktionierenden Seiten von Mads Profil: 22
   Treffer, davon 11 mit neuem Besitzer, Namen oder Thema (zwei Domains sind jetzt Online-Casinos),
   10 mit vagem Titel und 1 Botschutz-Seite (s.u.). Die Prüfung speichert dafür Seitentitel und
   `og:site_name` (neue Spalten in `checks`). Eine Kategorie „veraltet?“ gibt es nicht: An Mads
-  Profil gemessen gab es dafür kein verlässliches Signal (Mad, 2026-12-08). Teil von Version 1.1.0.
+  Profil gemessen gab es dafür kein verlässliches Signal (Mad, 2026-12-08). Teil von Version 1.1.0, der neue Name ab 1.1.1.
+  Mads erster voller Lauf mit 1.1.0 (2026-12-08) ergab ebenfalls 22 Treffer.
 - Drei neue Botschutz-Texte in `CHALLENGE_PHRASES` (Mad, 2026-12-08, gefunden über „Thema
   gewechselt?“): „Dein Browser wird geprüft!“, „Making sure you're not a bot!“, „Verifying your
   request“. Über die gespeicherten Seiten nachgerechnet wechseln genau 6 Links von ok zu Botschutz,
   sonst ändert sich kein Urteil. Die Seite mit „Verifying your request“ bleibt ok: Sie ist 72 KB
   groß, und Texte zählen nur auf Seiten unter 16 KB (`_CHALLENGE_MAX`). Die Prüfung mit Firefox
   (`f`) hat diese Grenze nicht. Teil von Version 1.1.0.
-- Version 1.1.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag stehen auf `testing`. Tag `v1.1.0`
-  und Release folgen nach dem Merge des PR nach `main`.
+- Version 1.1.1 (Mad, 2026-12-08): nur die Umbenennung in „Themawechsel?“. Nummer und
+  CHANGELOG-Eintrag stehen auf `testing`. Tag `v1.1.1` und Release folgen nach dem Merge des PR
+  nach `main`.
+- Version 1.1.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #12 gemergt. Der
+  signierte Tag `v1.1.0` zeigt auf den Merge-Commit von PR #12; das Release ist angelegt.
 - Version 1.0.2 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #11 gemergt. Der
   signierte Tag `v1.0.2` zeigt auf den Merge-Commit von PR #11; das Release ist angelegt.
 - Version 1.0.1 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #10 gemergt. Der

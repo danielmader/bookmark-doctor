@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## 1.1.1 – 2026-12-08
+
+- Die Kategorie „Thema gewechselt?“ heißt auf Deutsch jetzt „Themawechsel?“; der alte Name war
+  in der Kategorie-Leiste abgeschnitten.
+
 ## 1.1.0 – 2026-12-08
 
 - Neue Kategorie „Thema gewechselt?“ (≠): Der Link geht, aber der Seitentitel hat kein Wort mit
