@@ -12,6 +12,7 @@ from bookmark_doctor.store import Change, Store
 
 DAY = 24 * 3600
 URL = "https://example.com/a"
+OTHER = "https://example.com/b"
 
 
 def result(status: Status, at: float, url: str = URL) -> CheckResult:
@@ -118,10 +119,17 @@ def test_a_state_file_of_version_1_0_keeps_the_page_names_of_new_checks(tmp_path
         "CREATE TABLE checks (url TEXT NOT NULL, checked_at REAL NOT NULL, status TEXT NOT NULL,"
         " detail TEXT, http_status INTEGER, final_url TEXT, suggestion TEXT, elapsed REAL, notes TEXT);"
     )
+    old.execute("INSERT INTO checks VALUES (?, 1, 'ok', '', 200, NULL, NULL, 0, '[]')", (URL,))
+    old.execute("INSERT INTO checks VALUES (?, 1, 'ok', '', 200, NULL, NULL, 0, '[]')", (OTHER,))
+    old.commit()
     old.close()
-    store = Store(path)
-    store.record([CheckResult(URL, Status.OK, checked_at=1, page_title="Widgets | Shop", site_name="Example")])
-    latest = Store(path).verdicts()[URL].result
+    with Store(path) as store:
+        before = store.verdicts()[URL].result
+        assert (before.page_title, before.site_name) == ("", "")
+        assert not build_rows([bm("g", URL)], store.verdicts(), set(), {})[0].topic_changed
+        store.record([CheckResult(OTHER, Status.OK, checked_at=2, page_title="Widgets | Shop", site_name="Example")])
+    with Store(path) as store:
+        latest = store.verdicts()[OTHER].result
     assert (latest.page_title, latest.site_name) == ("Widgets | Shop", "Example")
 
 

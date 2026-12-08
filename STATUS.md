@@ -165,7 +165,6 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
 
 ## Offen
 
-
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`
   liefert wie Firefox. Wenn nicht, legt ein URL-Wechsel eine zweite `moz_places`-Zeile für
   dieselbe Seite an (harmlos, aber unschön). Prüfbar mit einem Fall im Orakel-Skript.
