@@ -143,8 +143,8 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   sonst ändert sich kein Urteil. Die Seite mit „Verifying your request“ bleibt ok: Sie ist 72 KB
   groß, und Texte zählen nur auf Seiten unter 16 KB (`_CHALLENGE_MAX`). Die Prüfung mit Firefox
   (`f`) hat diese Grenze nicht. Teil von Version 1.1.0.
-- Version 1.1.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag stehen auf `testing`. Tag `v1.1.0`
-  und Release folgen nach dem Merge des PR nach `main`.
+- Version 1.1.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #12 gemergt. Der
+  signierte Tag `v1.1.0` zeigt auf den Merge-Commit von PR #12; das Release ist angelegt.
 - Version 1.0.2 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #11 gemergt. Der
   signierte Tag `v1.0.2` zeigt auf den Merge-Commit von PR #11; das Release ist angelegt.
 - Version 1.0.1 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #10 gemergt. Der
