@@ -92,6 +92,12 @@ def tag_suggestions(text: str, known: Counter[str], limit: int = 6) -> list[str]
     return hits[:limit]
 
 
+def remaining_tags(text: str, known: Counter[str]) -> list[str]:
+    """Every known tag that is not in the tag line yet, alphabetically: the full list that ↓ offers."""
+    taken = {tag.strip().lower() for tag in text.split(",")}
+    return sorted((tag for tag in known if tag.lower() not in taken), key=str.lower)
+
+
 def _planned_tags(row: Row) -> tuple[str, ...]:
     """The tags a bookmark will have: a planned change of its tags counts already."""
     change = row.change
@@ -295,6 +301,7 @@ class EditScreen(ModalScreen[Change | None]):
         self.start_title = change.title if change and change.title is not None else b.title
         self.start_url = change.url if change and change.url is not None else b.url
         self.start_tags = _planned_tags(row)
+        self.full_list = False  # the tag list shows every tag (from ↓), not the matches of the word being typed
 
     def compose(self) -> ComposeResult:
         result = self.row.verdict.result if self.row.verdict else None
@@ -320,13 +327,19 @@ class EditScreen(ModalScreen[Change | None]):
 
     @on(Input.Changed, "#tags")
     def offer_tags(self, event: Input.Changed) -> None:
+        self._offer(tag_suggestions(event.value, self.known_tags), full=False)
+
+    def _offer(self, tags: list[str], full: bool) -> None:
         offers = self.query_one("#tag-list", OptionList)
         offers.clear_options()
-        offers.add_options([Option(Text(tag), id=tag) for tag in tag_suggestions(event.value, self.known_tags)])
+        offers.add_options([Option(Text(tag), id=tag) for tag in tags])
         offers.set_class(offers.option_count > 0, "open")
+        self.full_list = full
 
     def on_key(self, event: events.Key) -> None:
         tags, offers = self.query_one("#tags", Input), self.query_one("#tag-list", OptionList)
+        if event.key == "down" and self.focused is tags and not offers.option_count:
+            self._offer(remaining_tags(tags.value, self.known_tags), full=True)
         if event.key == "down" and self.focused is tags and offers.option_count:
             offers.focus()
             offers.highlighted = 0
@@ -340,7 +353,8 @@ class EditScreen(ModalScreen[Change | None]):
     @on(OptionList.OptionSelected, "#tag-list")
     def take_tag(self, event: OptionList.OptionSelected) -> None:
         tags = self.query_one("#tags", Input)
-        tags.value = with_tag(tags.value, event.option.id or "")
+        line = tags.value + "," if self.full_list else tags.value  # a pick from the full list adds, not replaces
+        tags.value = with_tag(line, event.option.id or "")
         tags.cursor_position = len(tags.value)
         tags.focus()
 

@@ -89,6 +89,8 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
 - Tag-Vorschläge beim Bearbeiten (Mad, 2026-12-07): Beim Tippen in der Tag-Zeile erscheint eine
   Liste vorhandener Tags (zuerst die, die mit dem Getippten beginnen, dann die meistbenutzten);
   `↓` wählt, `Esc` geht zurück in die Zeile. Der Dialog scrollt auf kleinen Terminals.
+  Ohne Vorschläge zeigt `↓` alle Tags, die noch nicht in der Zeile stehen, alphabetisch (Mad,
+  2026-12-08); `Enter` in einem Feld speichert den Dialog.
 - Ignorieren überarbeitet (Mad, 2026-12-08): `i` fragt, ob nur die Adresse (dieses Profil) oder
   die ganze Domain (Whitelist, alle Profile) ignoriert wird. Auf ignorierten Zeilen heißt `i`
   „Wieder beachten“ und nimmt beides zurück. Vorher blieb ein Lesezeichen einer Whitelist-Domain

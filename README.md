@@ -64,7 +64,7 @@ geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
 | `o` | Auswahl im Browser öffnen |
 | `b` | die nächsten 10 Links der Liste als Tabs öffnen (nochmal `b`: die nächsten 10) |
 | `Leertaste` / `m` | Zeile markieren / alle markieren; eine andere Kategorie oder Suche hebt die Markierung auf |
-| `e` | bearbeiten: Titel, URL, Tags (beim Tippen schlägt es vorhandene Tags vor, `↓` wählt); mit Wayback-Archiv, Vorschlag, Live-Prüfung; `Enter` in einem Feld speichert |
+| `e` | bearbeiten: Titel, URL, Tags (beim Tippen schlägt es vorhandene Tags vor, `↓` wählt; ohne Vorschläge zeigt `↓` alle Tags); mit Wayback-Archiv, Vorschlag, Live-Prüfung; `Enter` in einem Feld speichert |
 | `u` | vorgeschlagene URL übernehmen (neue Adresse, ohne Tracker) |
 | `d` | zum Löschen vormerken |
 | `i` | ignorieren: nur die Adresse (dieses Profil) oder die ganze Domain (alle Profile, kommt auf die Whitelist). Ignorierte Links werden nicht geprüft und zählen nicht als Problem. Auf einer ignorierten Zeile heißt `i` „Wieder beachten“ und nimmt Adresse und Domain zurück |

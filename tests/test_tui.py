@@ -580,3 +580,27 @@ def test_enter_in_a_field_of_the_edit_dialog_saves(tagged_profile: Profile, fiel
     screen, changes = asyncio.run(go())
     assert screen == "Screen"  # the dialog is closed
     assert len(changes) == 1 and getattr(changes[0], field) is not None
+
+
+@pytest.mark.parametrize(("typed", "offered", "result"), [
+    ("", ["news", "python"], "news, "),  # every tag, alphabetically
+    ("news, ", ["python"], "news, python, "),  # a tag already in the line is left out
+    ("zzz", ["news", "python"], "zzz, news, "),  # a new tag that matches nothing stays
+])
+def test_down_in_the_tag_line_offers_every_tag(tagged_profile: Profile, typed: str, offered: list[str], result: str) -> None:
+    async def go():
+        app = BookmarkDoctor(tagged_profile, "untagged")
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            await pilot.press("e")
+            await pilot.pause()
+            tags = app.screen.query_one("#tags", Input)
+            tags.focus()
+            await pilot.press(*typed, "down")
+            await pilot.pause()
+            shown = [str(o.prompt) for o in app.screen.query_one("#tag-list", OptionList).options]
+            await pilot.press("enter")
+            await pilot.pause()
+            return shown, tags.value
+
+    assert asyncio.run(go()) == (offered, result)
