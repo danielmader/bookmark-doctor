@@ -104,6 +104,26 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Vorschlag) und Vorschlag stehen ganz unten, untereinander, mit gemeinsamer Einrückung, blau und
   unterstrichen. Brauchen lange URLs mehr Platz, wird der Bereich höher (höchstens die halbe
   Bildschirmhöhe); der übrige Text scrollt darüber.
+- Code-Review des ganzen Pakets (2026-12-08, Mad hat es gewünscht; Claude, `/code-review`): zehn
+  Befunde, neun behoben, jeder mit einem Test, der vorher fehlschlug.
+  - Eine URL, die httpx nicht lesen kann (z.B. `https://xn--a.com/`), ist jetzt „Fehler“; vorher
+    brach die ganze Prüfung ab und speicherte nichts.
+  - „geparkt“ wegen eines Worts aus `_PARKED_BODY` gilt nur noch für Seiten mit weniger als
+    4096 Zeichen sichtbarem Text. Vorher reichte „Afternic“ irgendwo in einem langen Artikel.
+    Die Grenze ist nicht an echten Seiten gemessen; die nächste volle Prüfung zeigt, ob die
+    Zahl der geparkten Links gleich bleibt.
+  - Der Schutz „Netzwerk gestört“ zählt `DEAD` nicht mehr mit. Vorher verwarf er eine Nachprüfung
+    von 20 oder mehr Links, wenn über die Hälfte tot war.
+  - Bearbeiten-Dialog: Was er zeigt, ist die ganze Planung. Ein Feld, das wieder den Wert des
+    Lesezeichens hat, ist nicht mehr geplant; sind es alle, entfällt die Planung.
+  - Profil-Sperre: Hält der eigene Prozess sie, öffnet `firefox_running` die Datei nicht mehr
+    (das Schließen hob die Sperre auf), und ein zweites Schreiben im selben Prozess wird abgelehnt.
+  - Kleiner: Fehlermeldung von `snapshot` in beiden Sprachen; die CLI meldet ein unbekanntes
+    Profil und eine unlesbare Datenbank mit einer Zeile und Code 2; `backup_places` verträgt
+    `#`, `?` und `%` im Profilpfad; nach dem letzten DNS-Versuch keine Pause mehr.
+  - Zurückgezogen: „`snapshot` behält beim zweiten Versuch eine alte `-wal`-Kopie“. Nachgestellt
+    mit einer echten WAL: SQLite löscht sie beim Schließen der Kopie selbst, der zweite Versuch
+    las die neuen Daten. Nichts geändert.
 
 ## Testprofil
 
@@ -123,21 +143,3 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
   auflösbar ist) erscheinen als „tot“. Abhilfe: Domain mit `w` von der Prüfung ausnehmen.
 - 18 Links eines Netzwerks mit Anmeldepflicht landen auf der Startseite; sie
   stehen unter „Seite weg?“, nicht unter „tot“.
-- Code-Review des ganzen Pakets (2026-12-08, Mad hat es gewünscht; Claude, `/code-review`).
-  Zehn Befunde, noch keiner behoben. Die ersten drei und der fünfte sind nachgestellt, der
-  vierte ist aus dem Code gelesen:
-  1. `Checker.check` fängt nur `httpx.HTTPError`. Eine URL wie `https://xn--a.com/` wirft
-     `idna.core.InvalidCodepoint`; die ganze Prüfung bricht ab, nichts wird gespeichert.
-  2. `parked_marker` sucht die Wörter aus `_PARKED_BODY` im ganzen Seitentext. Ein langer
-     Artikel, der „Afternic“ nur erwähnt, gilt als „geparkt“ und damit als Löschkandidat.
-  3. `check_and_record` zählt `DEAD` zu den Netzwerkfehlern. Eine Nachprüfung von 20 oder
-     mehr Links, von denen mehr als die Hälfte tot ist, wird verworfen („Netzwerk gestört“).
-  4. Bearbeiten-Dialog: Ein geplantes Feld lässt sich nicht auf den alten Wert zurücksetzen;
-     `_merge` behält die alte Planung. Abhilfe bisher: `u`.
-  5. `firefox_running` und `hold_profile_lock` nutzen beide `fcntl.lockf`. Ruft derselbe
-     Prozess `firefox_running` während eines `apply` auf (zweites `a` in der TUI), ist die
-     Sperre weg.
-  6. Kleiner: `snapshot` kann beim zweiten Versuch eine alte `-wal`-Kopie behalten; dessen
-     Fehlermeldung ist fest deutsch; die CLI zeigt bei unbekanntem Profil einen Traceback;
-     `backup_places` baut die SQLite-URI ohne Escaping (`#`, `?`, `%` im Pfad); nach dem
-     letzten DNS-Versuch wartet die Prüfung noch einmal 70 s.
