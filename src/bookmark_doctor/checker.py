@@ -49,17 +49,20 @@ _PARKED_BODY = (
 # names above shows a lot.
 _PARKED_TEXT_MAX = 4 * 1024
 # What bot checks tell the reader. Challenge pages sent with 200 are small, and real pages can
-# load the same scripts, so their visible text counts only on small pages. The title counts on
-# every page: of 1718 pages of 16 KB or more in one real profile, only a bot check had such a
-# title (2026-12-08).
-CHALLENGE_PHRASES = (
+# load the same scripts, so their visible text counts only on small pages. On a large page only a
+# title with a phrase that only bot checks use counts: of 1718 pages of 16 KB or more in one real
+# profile, only a bot check had any challenge phrase in its title (2026-12-08).
+# Only bot checks say these; the others also stand in ordinary titles ("Airport security check").
+BOT_CHECK_PHRASES = (
     "just a moment", "nur einen moment", "attention required", "client challenge", "challenge validation",
-    "security check", "sicherheitsüberprüfung", "are you a robot", "verify you are human",
-    "verifying you are human", "browser wird überprüft", "browser wird geprüft", "checking your browser",
-    "making sure you're not a bot", "verifying your request", "press & hold",
-    "has been denied", "incapsula incident", "ungewöhnlichen datenverkehr", "unusual traffic",
-    "anfrage wurde blockiert", "request was blocked", "request blocked", "zugriff verweigert", "access denied",
-    "ddos-guard",
+    "are you a robot", "verify you are human", "verifying you are human", "browser wird überprüft",
+    "browser wird geprüft", "checking your browser", "making sure you're not a bot", "verifying your request",
+    "press & hold", "incapsula incident", "ddos-guard",
+)
+CHALLENGE_PHRASES = (
+    *BOT_CHECK_PHRASES, "security check", "sicherheitsüberprüfung", "has been denied",
+    "ungewöhnlichen datenverkehr", "unusual traffic", "anfrage wurde blockiert", "request was blocked",
+    "request blocked", "zugriff verweigert", "access denied",
 )
 _CHALLENGE_MAX = 16 * 1024
 READER_HEAD = 300  # characters of visible text that count; further down, words like "blocked" are content
@@ -214,20 +217,18 @@ def page_names(body: str, limit: int | None = _NAME_MAX) -> tuple[str, str]:
     return one_line(parser.title or "", limit), one_line(parser.site, limit)
 
 
-def challenge_phrase(text: str) -> str | None:
+def challenge_phrase(text: str, phrases: tuple[str, ...] = CHALLENGE_PHRASES) -> str | None:
     text = text.replace("’", "'")  # a typographic apostrophe, as in "you’re"
-    return next((p for p in CHALLENGE_PHRASES if p in text), None)
+    return next((p for p in phrases if p in text), None)
 
 
 def _challenge(lowered: str, title: str) -> str | None:
     """What marks a page as a bot check, if anything: its title, or on a small page its first words."""
-    if phrase := challenge_phrase(title):
-        return phrase
     if len(lowered) >= _CHALLENGE_MAX:
-        return None
+        return challenge_phrase(title, BOT_CHECK_PHRASES)
     if "_incapsula_resource" in lowered:
         return "_incapsula_resource"
-    return challenge_phrase(" ".join(visible_text(lowered).split())[:READER_HEAD])
+    return challenge_phrase(f"{title}\n{' '.join(visible_text(lowered).split())[:READER_HEAD]}")
 
 
 def parked_marker(url: str, lowered: str) -> str | None:

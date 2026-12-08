@@ -529,6 +529,12 @@ def test_a_large_page_that_starts_with_a_bot_check_phrase_in_its_text_is_ok() ->
     assert run(lambda req: html(page), "https://example.com/").status is Status.OK
 
 
+@pytest.mark.parametrize("title", ["Airport security check: what to expect", "Access denied in German law"])
+def test_a_large_article_whose_title_uses_words_of_a_block_page_is_ok(title: str) -> None:
+    page = f"<html><head><title>{title}</title></head><body>" + "x" * 70_000
+    assert run(lambda req: html(page), "https://example.com/a").status is Status.OK
+
+
 @pytest.mark.parametrize(("bookmark", "target"), [
     ("http://example.com:80/", "http://example.com/de/"),
     ("https://bücher.example/", "https://xn--bcher-kva.example/de/"),

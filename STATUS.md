@@ -157,7 +157,9 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
 - Botschutz-Text im Titel zählt auf jeder Seite (Mad, 2026-12-08, für Version 1.2.0). Anlass:
   Eine Botschutz-Seite von 72 KB stand unter „ok“ und „Themawechsel?“, weil Texte nur auf Seiten
   unter 16 KB zählten. Über die 2152 gespeicherten Seiten nachgerechnet ändert sich genau dieses Urteil; von
-  1718 Seiten mit 16 KB oder mehr hat nur diese einen solchen Titel. Der sichtbare Text zählt
+  1718 Seiten mit 16 KB oder mehr hat nur diese einen solchen Titel. Auf großen Seiten zählen nur
+  Texte, die allein Bot-Prüfungen verwenden (`BOT_CHECK_PHRASES`); „Access denied“ oder „security
+  check“ stehen auch in normalen Artikeltiteln (Review, 2026-12-08). Der sichtbare Text zählt
   weiter nur auf kleinen Seiten. Teil von Version 1.2.0.
 - Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag stehen auf `testing`. Tag `v1.2.0`
   und Release folgen nach dem Merge des PR nach `main`.

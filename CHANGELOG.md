@@ -9,9 +9,10 @@ Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
   weiter (z.B. auf `/de/` oder `/de/home.html`), gilt der Link als ok. Bisher stand er unter
   „umgezogen“, und `u` hat die lange Adresse übernommen. Wechselt dabei nur https oder `www.`,
   schlägt das Tool die neue Startseite vor, ohne den Pfad.
-- Ein Botschutz-Text im Seitentitel zählt jetzt auch auf großen Seiten. Bisher wurden nur Seiten
-  unter 16 KB nach solchen Texten durchsucht, und eine große Botschutz-Seite stand unter „ok“
-  (und damit oft unter „Themawechsel?“).
+- Ein Botschutz-Text im Seitentitel zählt jetzt auch auf großen Seiten, wenn ihn nur Bot-Prüfungen
+  verwenden (z.B. „Just a moment“, „Verifying your request“; nicht „Access denied“). Bisher wurden
+  nur Seiten unter 16 KB nach solchen Texten durchsucht, und eine große Botschutz-Seite stand unter
+  „ok“ (und damit oft unter „Themawechsel?“).
 
 ## 1.1.1 – 2026-12-08
 
