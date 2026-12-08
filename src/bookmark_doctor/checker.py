@@ -166,9 +166,9 @@ def visible_text(lowered: str) -> str:
     return html.unescape(_TAG.sub(" ", _HIDDEN.sub(" ", lowered)))
 
 
-def one_line(text: str) -> str:
+def one_line(text: str, limit: int | None = _NAME_MAX) -> str:
     """Text as one short line, the way a title bar shows it."""
-    return " ".join(text.split())[:_NAME_MAX]
+    return " ".join(text.split())[:limit]
 
 
 class _PageNames(HTMLParser):
@@ -184,6 +184,8 @@ class _PageNames(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag == "svg":
             self._svg += 1
+        elif tag == "body":
+            self._svg = 0  # an icon left open in the head
         elif tag == "title" and self.title is None and not self._svg:
             self._draft = ""
         elif tag == "meta" and not self.site:
@@ -202,12 +204,12 @@ class _PageNames(HTMLParser):
             self._draft += data
 
 
-def page_names(body: str) -> tuple[str, str]:
+def page_names(body: str, limit: int | None = _NAME_MAX) -> tuple[str, str]:
     """The page's title and the name the site gives itself (og:site_name), as a reader sees them."""
     parser = _PageNames()
     parser.feed(body)
     parser.close()
-    return one_line(parser.title or ""), one_line(parser.site)
+    return one_line(parser.title or "", limit), one_line(parser.site, limit)
 
 
 def challenge_phrase(text: str) -> str | None:
@@ -280,7 +282,7 @@ def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
         return Status.BLOCKED, (note,), None
     if code >= 400:
         return Status.ERROR, (msg("note.http", code=code),), None
-    title = page_names(f.body)[0].lower()
+    title = page_names(f.body, limit=None)[0].lower()  # "not found" may stand at the end of a long title
     challenge = _challenge(body, title)
     if challenge:
         return Status.BLOCKED, (msg("note.http_bot", code=code, marker=challenge),), None

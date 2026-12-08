@@ -480,3 +480,12 @@ def test_the_title_of_an_icon_is_not_the_page_title() -> None:
 def test_an_icon_titled_404_does_not_make_the_page_gone() -> None:
     page = "<html><head><title>Shop</title></head><body><svg><title>Error 404</title></svg></body></html>"
     assert run(lambda req: html(page), "https://example.com/a").status is Status.OK
+
+
+def test_a_long_title_still_says_not_found_at_its_end() -> None:
+    page = "<html><head><title>" + "word " * 70 + "- 404 not found</title></head></html>"
+    assert run(lambda req: html(page), "https://example.com/a").status is Status.SOFT404
+
+
+def test_an_icon_left_open_in_the_head_does_not_hide_the_title() -> None:
+    assert page_names("<head><svg><title>Icon</title></head><body><title>Real page</title>")[0] == "Real page"
