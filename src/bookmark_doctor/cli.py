@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import sys
+from importlib import metadata
 
 from bookmark_doctor import actions, i18n, settings
 from bookmark_doctor.checker import Status
@@ -30,6 +31,10 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--lang", choices=i18n.LANGUAGES, default=argparse.SUPPRESS, help=t("cli.lang"))
     parser = argparse.ArgumentParser(prog="bookmark-doctor", description=t("cli.description"), parents=[common])
     parser.add_argument("-p", "--profile", help=t("cli.profile"))
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {metadata.version('bookmark-doctor')}",
+        help=t("cli.version"),
+    )
     sub = parser.add_subparsers(dest="command")
     tui = sub.add_parser("tui", help=t("cli.tui"), parents=[common])
     tui.add_argument("--category", default="problems", help=argparse.SUPPRESS)  # kept across a language switch

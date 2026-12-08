@@ -252,6 +252,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "language: en or de (saved for next time; default en)",
         "de": "Sprache: en oder de (wird gespeichert; Standard en)",
     },
+    "cli.version": {"en": "show the version and exit", "de": "Version anzeigen und beenden"},
     "cli.tui": {"en": "start the user interface (default)", "de": "Oberfläche starten (Standard)"},
     "cli.check": {
         "en": "check all links without the user interface (e.g. from a timer)",
