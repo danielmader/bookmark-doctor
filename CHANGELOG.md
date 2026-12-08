@@ -3,7 +3,7 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
-## Unveröffentlicht
+## 1.2.0 – 2026-12-08
 
 - Ein Lesezeichen auf eine Startseite bleibt die Startseite. Leitet sie innerhalb ihrer Site
   weiter (z.B. auf `/de/` oder `/de/home.html`), gilt der Link als ok. Bisher stand er unter
