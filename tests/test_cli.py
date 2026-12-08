@@ -1,3 +1,4 @@
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -17,3 +18,11 @@ def test_a_database_that_cannot_be_copied_is_a_message(places_path: Path, monkey
     places_path.write_bytes(b"not a database")
     assert cli.main(["-p", str(places_path.parent), "check"]) == 2
     assert capsys.readouterr().err.strip()
+
+
+def test_version_prints_the_number_of_the_package(capsys) -> None:
+    project = tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8"))
+    with pytest.raises(SystemExit) as stop:
+        cli.main(["--version"])
+    assert stop.value.code == 0
+    assert capsys.readouterr().out.strip() == f"bookmark-doctor {project['project']['version']}"

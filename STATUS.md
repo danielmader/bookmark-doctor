@@ -105,7 +105,9 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   unterstrichen. Brauchen lange URLs mehr Platz, wird der Bereich höher (höchstens die halbe
   Bildschirmhöhe); der übrige Text scrollt darüber.
 - Code-Review des ganzen Pakets (2026-12-08, Mad hat es gewünscht; Claude, `/code-review`): zehn
-  Befunde, neun behoben, jeder mit einem Test, der vorher fehlschlug.
+  Befunde, neun behoben, jeder mit einem Test, der vorher fehlschlug. Mit PR #8 gemergt (Mad,
+  2026-12-08); ein Reviewer mit frischem Kontext hat den Diff vorher gelesen, seine Punkte sind
+  im PR behoben.
   - Eine URL, die httpx nicht lesen kann (z.B. `https://xn--a.com/`), ist jetzt „Fehler“; vorher
     brach die ganze Prüfung ab und speicherte nichts.
   - „geparkt“ wegen eines Worts aus `_PARKED_BODY` gilt nur noch für Seiten mit weniger als
@@ -124,6 +126,9 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   - Zurückgezogen: „`snapshot` behält beim zweiten Versuch eine alte `-wal`-Kopie“. Nachgestellt
     mit einer echten WAL: SQLite löscht sie beim Schließen der Kopie selbst, der zweite Versuch
     las die neuen Daten. Nichts geändert.
+- Version 1.0.0 (Mad, 2026-12-08): Nummer in `pyproject.toml`, `bookmark-doctor --version` liest
+  sie aus den Paketdaten, `CHANGELOG.md` neu (deutsch wie das README). Im PR #9. Der Tag `v1.0.0`
+  und das Release auf GitHub kommen nach dem Merge auf `main`; beides gibt Mad einzeln frei.
 
 ## Testprofil
 
@@ -143,18 +148,17 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
   auflösbar ist) erscheinen als „tot“. Abhilfe: Domain mit `w` von der Prüfung ausnehmen.
 - 18 Links eines Netzwerks mit Anmeldepflicht landen auf der Startseite; sie
   stehen unter „Seite weg?“, nicht unter „tot“.
-- Architektur-Prüfung (2026-12-08, Mad hat sie gewünscht; Subagent mit frischem Kontext, die
-  Punkte 1 bis 3 von Claude am Code nachgelesen). Keine Import-Zyklen; `places`, `checker`,
-  `firefox`, `review` und `store` sind sauber geschnitten. Noch nichts umgebaut, Mad entscheidet:
-  1. Die Logik für Planen, Ignorieren, Whitelist und Rückgängig steckt in der Textual-App
-     (`tui.py`, `_queue` bis `_change_settings`). Sie ist nur über die Oberfläche testbar, und ein
-     CLI-Befehl müsste sie kopieren. Vorschlag: eigenes Modul ohne Textual. Mittel.
-  2. CLI und TUI laden die Zeilen und wählen die Prüf-Kandidaten je für sich (`cli.py` im
-     Zweig `check`/`firefox`, `tui.py` in `reload` und `_check`). Vorschlag: je eine Funktion in
-     `review.py`. Klein.
-  3. Die Schlüssel der Prüf-Notizen (`note.*`) stehen in der Datenbank. Wird einer umbenannt,
-     verschwindet der Detailtext alter Prüfungen ohne Fehler (`store._notes`). Vorschlag: ein
-     Test, der die gespeicherten Schlüssel festhält. Klein.
-  4. Klein: `check_and_record` baut seinen `Checker` selbst, Tests ersetzen ihn per
-     `monkeypatch`; `Store` hat kein `close`; `checker.py` importiert `within` aus `settings.py`.
-  5. So lassen: Sprache als globaler Zustand mit Neustart beim Wechsel; `checker.py` nicht teilen.
+- Architektur-Prüfung (2026-12-08, Mad hat sie gewünscht; Subagent mit frischem Kontext). Keine
+  Import-Zyklen; `places`, `checker`, `firefox`, `review` und `store` sind sauber geschnitten.
+  Umgebaut (Mad, 2026-12-08), im PR von `testing` nach PR #8; ein Reviewer mit frischem Kontext
+  hat alle TUI-Aktionen und CLI-Befehle alt gegen neu verglichen und keinen Unterschied im
+  Verhalten gefunden, außer dem gewollten: Ein Bearbeiten, das die Planung nicht ändert, ist kein
+  Rückgängig-Schritt mehr.
+  - `session.py`: `Session` hält die Zeilen eines Profils und macht jeden Schritt, der Planung,
+    ignorierte Links oder die Whitelist ändert, samt Rückgängig. Die TUI zeigt nur noch an und
+    fragt; die CLI nutzt dieselbe `Session`. Tests ohne Oberfläche: `tests/test_session.py`.
+  - `review.urls_to_check` wählt die Prüf-Kandidaten für CLI und TUI.
+  - `tests/test_i18n.py` hält die Schlüssel `note.*` fest, die in der Datenbank stehen.
+  Offen, klein: `check_and_record` baut seinen `Checker` selbst (Tests ersetzen ihn per
+  `monkeypatch`); `Store` hat kein `close`; `checker.py` importiert `within` aus `settings.py`.
+  So lassen: Sprache als globaler Zustand mit Neustart beim Wechsel; `checker.py` nicht teilen.

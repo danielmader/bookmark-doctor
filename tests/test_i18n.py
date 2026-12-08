@@ -1,3 +1,4 @@
+import json
 import string
 
 import pytest
@@ -48,3 +49,25 @@ def test_notes_survive_a_json_round_trip() -> None:
     notes = (msg("note.http", code=404), msg("note.cert_chain"))
     assert i18n.notes_from_json(i18n.notes_to_json(notes)) == notes
     assert Msg("note.http", (("code", "404"),)) == notes[0]
+
+
+# Check notes are stored by key (state.sqlite, column notes). A key that leaves TEXTS makes every
+# stored check that carries it lose its detail text without an error, so a renamed key stays here
+# and in TEXTS as an alias.
+STORED_NOTE_KEYS = (
+    "note.http", "note.http_refused", "note.firefox_ok", "note.firefox_blocked", "note.firefox_not_found",
+    "note.firefox_to_home", "note.firefox_login", "note.firefox_parked", "note.login", "note.http_bot",
+    "note.parked", "note.soft404_title", "note.to_home", "note.moved", "note.temp_redirect", "note.not_web",
+    "note.search_template", "note.dns_trouble", "note.no_answer", "note.unresolvable", "note.no_domain",
+    "note.connect_failed", "note.http_error", "note.cert_chain", "note.cert_local", "note.cert_warns",
+    "note.cert", "note.http_only",
+)
+
+
+@pytest.mark.parametrize("key", STORED_NOTE_KEYS)
+def test_a_note_stored_by_an_earlier_version_can_still_be_read(key: str) -> None:
+    assert i18n.notes_from_json(json.dumps([[key, {}]])) == (Msg(key, ()),)
+
+
+def test_every_note_a_check_can_store_is_on_the_list_of_stored_keys() -> None:
+    assert {key for key in i18n.TEXTS if key.startswith("note.")} <= set(STORED_NOTE_KEYS)

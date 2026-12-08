@@ -1,4 +1,4 @@
-"""Undo for the TUI: before a step changes the review state, remember that state, so it can be put back.
+"""Undo for a session: before a step changes the review state, remember that state, so it can be put back.
 
 The review state is what the user decides while reviewing: ignored links and planned changes of the
 profile (the store), and the whitelists (settings). Writes to Firefox are not part of it.

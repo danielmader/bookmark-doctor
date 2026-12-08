@@ -44,6 +44,7 @@ uv run bookmark-doctor -p work firefox # Links mit Botschutz in einem Firefox oh
 uv run bookmark-doctor -p work apply   # vorgemerkte Änderungen schreiben
 uv run bookmark-doctor categories      # alle Kategorien erklären
 uv run bookmark-doctor --lang de       # Deutsch (wird gespeichert; zurück mit --lang en)
+uv run bookmark-doctor --version       # Versionsnummer anzeigen
 ```
 
 `check` druckt am Ende dieselbe Liste wie die Kategorie-Leiste der TUI: gleiche Namen,

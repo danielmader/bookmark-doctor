@@ -5,7 +5,13 @@ from pathlib import Path
 from bookmark_doctor import actions, cli, i18n, settings
 from bookmark_doctor.checker import CheckResult, Status
 from bookmark_doctor.places import Bookmark
-from bookmark_doctor.review import CATEGORIES, build_rows, count, summary_lines
+from bookmark_doctor.review import (
+    CATEGORIES,
+    build_rows,
+    count,
+    summary_lines,
+    urls_to_check,
+)
 from bookmark_doctor.settings import Settings
 from bookmark_doctor.store import Change, Store, Verdict
 
@@ -165,3 +171,13 @@ def test_a_search_bookmark_gets_no_move_suggestion_from_an_old_check() -> None:
     v = Verdict(CheckResult(url, Status.REDIRECT, suggestion="https://new.example/search?q=x", checked_at=1), 1, 1)
     (row,) = build_rows([bm("g", url)], {url: v}, set(), {})
     assert row.suggestion is None  # taking it would break the keyword search
+
+
+def test_the_links_to_check_leave_out_ignored_ones_and_name_each_once() -> None:
+    marks = [bm("a", "https://a.example/"), bm("twin", "https://a.example/"), bm("ign", "https://ign.example/")]
+    rows = build_rows(marks, {}, {"https://ign.example/"}, {})
+    assert urls_to_check(rows) == ["https://a.example/"]
+
+
+def test_only_links_that_turn_programs_away_go_to_firefox() -> None:
+    assert urls_to_check(mixed_rows(), only=Status.BLOCKED) == ["https://blocked.example/"]

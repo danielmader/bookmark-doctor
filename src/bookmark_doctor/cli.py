@@ -3,14 +3,14 @@
 import argparse
 import asyncio
 import sys
+from importlib import metadata
 
 from bookmark_doctor import actions, i18n, settings
 from bookmark_doctor.checker import Status
 from bookmark_doctor.i18n import t
-from bookmark_doctor.places import load_bookmarks, snapshot
 from bookmark_doctor.profiles import discover_profiles, find_profile, firefox_running
-from bookmark_doctor.review import build_rows, explained, summary_lines
-from bookmark_doctor.store import Store
+from bookmark_doctor.review import explained, summary_lines, urls_to_check
+from bookmark_doctor.session import Session
 
 
 def choose_language(argv: list[str] | None) -> None:
@@ -31,6 +31,10 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--lang", choices=i18n.LANGUAGES, default=argparse.SUPPRESS, help=t("cli.lang"))
     parser = argparse.ArgumentParser(prog="bookmark-doctor", description=t("cli.description"), parents=[common])
     parser.add_argument("-p", "--profile", help=t("cli.profile"))
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {metadata.version('bookmark-doctor')}",
+        help=t("cli.version"),
+    )
     sub = parser.add_subparsers(dest="command")
     tui = sub.add_parser("tui", help=t("cli.tui"), parents=[common])
     tui.add_argument("--category", default="problems", help=argparse.SUPPRESS)  # kept across a language switch
@@ -74,33 +78,27 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     assert profile is not None
-    store = Store.for_profile(profile)
+    session = Session(profile)
+    store = session.store
     if args.command in ("check", "firefox"):
         try:
-            with snapshot(profile) as conn:
-                bookmarks = load_bookmarks(conn)
+            session.reload()
         except RuntimeError as exc:
             return _failed(exc)
-        prefs = settings.load()
-        rows = build_rows(bookmarks, store.verdicts(), store.ignored(), store.pending(), prefs)
-        candidates = [r for r in rows if not r.ignored]
         if args.command == "firefox":
-            candidates = [r for r in candidates if r.status is Status.BLOCKED]
-        elif args.problems_only:
-            candidates = [r for r in candidates if r.status not in (None, Status.OK)]
-        urls = list(dict.fromkeys(r.bookmark.url for r in candidates))
-        if args.command == "firefox":
+            urls = urls_to_check(session.rows, only=Status.BLOCKED)
             print(t("cli.firefox_checking", name=profile.name, links=len(urls)), file=sys.stderr)
             run = actions.verify_in_firefox(store, urls)
         else:
-            print(t("cli.checking", name=profile.name, links=len(urls), bookmarks=len(bookmarks)), file=sys.stderr)
+            urls = urls_to_check(r for r in session.rows if not (args.problems_only and r.status in (None, Status.OK)))
+            print(t("cli.checking", name=profile.name, links=len(urls), bookmarks=len(session.rows)), file=sys.stderr)
             run = actions.check_and_record(store, urls)
         try:
             asyncio.run(run)
         except RuntimeError as exc:
             return _failed(exc)
-        rows = build_rows(bookmarks, store.verdicts(), store.ignored(), store.pending(), prefs)
-        print("\n".join(summary_lines(rows)))
+        session.refresh()
+        print("\n".join(summary_lines(session.rows)))
         return 0
     if args.command == "apply":
         try:
