@@ -104,7 +104,7 @@ def with_tag(text: str, tag: str) -> str:
 
 def _columns(width: int) -> list[tuple[str, str, int]]:
     """Table columns for `width` cells; the title takes what the others leave. URL and info sit below."""
-    fixed = [("", "mark", 1), (t("ui.status"), "status", 15), ("", "care", 3)]
+    fixed = [("", "mark", 1), (t("ui.status"), "status", 15), ("", "care", len(CARE))]
     if width >= 70:
         fixed.append(("Host", "host", 18))
     if width >= 110:
@@ -122,7 +122,8 @@ def _help_markdown(keys: list[tuple[str, str]]) -> str:
     lines += [
         "", f"## {t('help.symbols')}", "",
         f"- `✔` {t('help.symbol_confirmed')}", f"- `3×` {t('help.symbol_streak')}", f"- `●` {t('help.symbol_marked')}",
-        f"- `✎` {t('help.symbol_planned')}", f"- {t('help.symbol_care')}",
+        f"- `✎` {t('help.symbol_planned')}",
+        f"- {t('help.symbol_care', symbols=' '.join(f'`{c.symbol}`' for c in CARE))}",
         "", f"## {t('help.keys')}", "", "| | |", "|---|---|",
         *(f"| `{key}` | {description} |" for key, description in keys),
         "", t("help.close"),

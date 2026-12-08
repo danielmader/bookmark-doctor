@@ -10,13 +10,15 @@ from bookmark_doctor.checker import CheckResult, Status
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.profiles import Profile
 from bookmark_doctor.review import CATEGORIES, build_rows
-from bookmark_doctor.store import Change, Store
+from bookmark_doctor.store import Change, Store, Verdict
 from bookmark_doctor.tui import (
     COLORS,
     RED,
     YELLOW,
     BookmarkDoctor,
     _care_cell,
+    _columns,
+    _help_markdown,
     _status_cell,
 )
 
@@ -206,6 +208,18 @@ def test_status_cell_marks_a_planned_delete_red_and_a_change_yellow() -> None:
     cells = {r.bookmark.guid: _status_cell(r) for r in build_rows(marks, {}, set(), pending)}
     assert cells["del"].plain.startswith("✎") and RED in str(cells["del"].style)
     assert cells["edit"].plain.startswith("✎") and YELLOW in str(cells["edit"].style)
+
+
+def test_the_care_column_fits_every_tidy_up_symbol_and_the_help_names_them() -> None:
+    url = "https://example.com/?utm_source=x"
+    marks = [Bookmark(g, "Widgetpro | Shop", url, "Menu", (), None, 0) for g in ("a", "b")]
+    verdicts = {url: Verdict(CheckResult(url, Status.OK, checked_at=1, page_title="Online casino bonus"), 1, 1)}
+    row = build_rows(marks, verdicts, set(), {})[0]
+    symbols = _care_cell(row).plain
+    assert symbols == "".join(c.symbol for c in CATEGORIES if c.group == "care")
+    assert {key: width for _, key, width in _columns(80)}["care"] >= len(symbols)
+    help_line = next(line for line in _help_markdown([]).splitlines() if "tidy-up symbols" in line)
+    assert all(f"`{s}`" in help_line for s in symbols), help_line
 
 
 def test_care_cell_shows_the_symbol_of_each_tidy_up_category() -> None:

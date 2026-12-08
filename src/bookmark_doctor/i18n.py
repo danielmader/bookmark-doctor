@@ -127,8 +127,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "de": "vorgemerkte Änderung (gelb) oder Löschung (rot, Titel durchgestrichen)",
     },
     "help.symbol_care": {
-        "en": "The narrow column after the status shows the tidy-up symbols `◎` `#` `≡` of the row.",
-        "de": "Die schmale Spalte nach dem Status zeigt die Pflege-Symbole `◎` `#` `≡` der Zeile.",
+        "en": "The narrow column after the status shows the tidy-up symbols {symbols} of the row.",
+        "de": "Die schmale Spalte nach dem Status zeigt die Pflege-Symbole {symbols} der Zeile.",
     },
     "help.symbol_marked": {
         "en": "marked row (space); another category or a search clears the marks",
