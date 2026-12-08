@@ -1,0 +1,131 @@
+"""The review of one profile, without a screen.
+
+A session holds the rows and makes every step that changes what the user decided: planned changes
+and ignored links (the store), and the whitelists (settings). Each step can be taken back by undo.
+The TUI and the CLI show a session; neither changes the review state on its own.
+"""
+
+from collections.abc import Callable, Iterable
+
+from bookmark_doctor import settings, undo
+from bookmark_doctor.i18n import t
+from bookmark_doctor.places import Bookmark, load_bookmarks, snapshot
+from bookmark_doctor.profiles import Profile
+from bookmark_doctor.review import Row, rows_from
+from bookmark_doctor.settings import Settings
+from bookmark_doctor.store import Change, Store
+
+UNDO_STEPS = 50  # steps undo can take back
+
+# What each whitelist step does with the URL of a row. The TUI offers the steps by these names and
+# calls its messages ui.whitelist_<step>.
+WHITELIST_STEPS: dict[str, Callable[[Settings, str], None]] = {
+    "skip": Settings.skip, "unskip": Settings.unskip, "allow_params": Settings.allow_params,
+}
+
+
+def _merged(old: Change | None, new: Change) -> Change:
+    """The old plan with the fields of the new one on top; a delete on either side leaves only the new plan."""
+    if old is None or "delete" in (old.action, new.action):
+        return new
+    return Change(
+        new.guid, "update",
+        new.title if new.title is not None else old.title,
+        new.url if new.url is not None else old.url,
+        new.tags if new.tags is not None else old.tags,
+    )
+
+
+class Session:
+    def __init__(self, profile: Profile, store: Store | None = None) -> None:
+        self.profile = profile
+        self.store = store or Store.for_profile(profile)
+        self.rows: list[Row] = []
+        self.by_guid: dict[str, Row] = {}
+        self._bookmarks: list[Bookmark] = []
+        self._undo: list[undo.Step] = []
+
+    def reload(self) -> None:
+        """Read the bookmarks again from a copy of places.sqlite."""
+        with snapshot(self.profile) as conn:
+            self._bookmarks = load_bookmarks(conn)
+        self.refresh()
+
+    def refresh(self) -> None:
+        """Join the bookmarks with the store and the settings as they are now, e.g. after a check."""
+        self.rows = rows_from(self._bookmarks, self.store, settings.load())
+        self.by_guid = {r.bookmark.guid: r for r in self.rows}
+
+    # -- steps: each one is remembered for undo under the name of the key that makes it --
+
+    def plan(self, changes: Iterable[Change], label_key: str) -> None:
+        """Plan the changes; fields planned earlier for the same bookmark stay."""
+        self._remember(label_key)
+        pending = self.store.pending()
+        for change in changes:
+            self.store.queue(_merged(pending.get(change.guid), change))
+        self.refresh()
+
+    def replace_plan(self, change: Change, label_key: str) -> None:
+        """Make `change` the whole plan of its bookmark; a change without a field means no plan."""
+        if self.store.pending().get(change.guid) == change:
+            return
+        self._remember(label_key)
+        if (change.action, change.title, change.url, change.tags) == ("update", None, None, None):
+            self.store.unqueue([change.guid])
+        else:
+            self.store.queue(change)
+        self.refresh()
+
+    def drop_plans(self, guids: Iterable[str], label_key: str) -> None:
+        self._remember(label_key)
+        self.store.unqueue(guids)
+        self.refresh()
+
+    def ignore(self, rows: Iterable[Row]) -> None:
+        """Ignore the addresses of the rows, in this profile."""
+        self._remember("key.ignore")
+        self.store.set_ignored({r.bookmark.url for r in rows}, True)
+        self.refresh()
+
+    def unignore(self, rows: Iterable[Row]) -> None:
+        """Ignore no more: drop the address from the ignored links, and the domain from the whitelist."""
+        rows = list(rows)
+        self._remember("key.unignore")
+        self.store.set_ignored({r.bookmark.url for r in rows}, False)
+        self._change_settings([r for r in rows if r.domain_skipped], "unskip")
+        self.refresh()
+
+    def whitelist(self, rows: Iterable[Row], step: str, label_key: str) -> None:
+        self._remember(label_key)
+        self._change_settings(rows, step)
+        self.refresh()
+
+    @staticmethod
+    def _change_settings(rows: Iterable[Row], step: str) -> None:
+        prefs = settings.load()
+        for r in rows:
+            WHITELIST_STEPS[step](prefs, r.bookmark.url)
+        settings.save(prefs)
+
+    # -- undo --
+
+    def _remember(self, label_key: str) -> None:
+        self._undo = [*self._undo[-(UNDO_STEPS - 1):], undo.take(self.store, t(label_key))]
+
+    @property
+    def can_undo(self) -> bool:
+        return bool(self._undo)
+
+    def undo(self) -> str | None:
+        """Take the last step back; its name, or None when there is none."""
+        if not self._undo:
+            return None
+        step = self._undo.pop()
+        undo.restore(self.store, step)
+        self.refresh()
+        return step.label
+
+    def forget_undo(self) -> None:
+        """After a write to Firefox: what is written cannot be planned again by undo."""
+        self._undo.clear()

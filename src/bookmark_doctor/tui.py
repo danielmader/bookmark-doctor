@@ -35,41 +35,29 @@ from textual.widgets import (
 from textual.widgets.data_table import CellDoesNotExist, RowDoesNotExist
 from textual.widgets.option_list import Option
 
-from bookmark_doctor import actions, browser, i18n, settings, undo
+from bookmark_doctor import actions, browser, i18n, settings
 from bookmark_doctor.checker import Checker, CheckResult, Status
 from bookmark_doctor.i18n import t
-from bookmark_doctor.places import load_bookmarks, snapshot
 from bookmark_doctor.profiles import Profile, discover_profiles, firefox_running
 from bookmark_doctor.review import (
     CATEGORIES,
     GROUPS,
     Category,
     Row,
-    build_rows,
     category,
     count,
     explained,
     row_category,
     status_label,
+    urls_to_check,
 )
+from bookmark_doctor.session import Session
 from bookmark_doctor.settings import host_of
 from bookmark_doctor.store import Change, Store
 
 BATCH = 10
-UNDO_STEPS = 50  # steps z can take back
 DETAIL_HEIGHT = 9  # lines of the detail panel, border included, unless long URLs need more
 SIDEBAR_TEXT = 22  # text cells inside the sidebar: its width minus border, padding and scrollbar
-
-
-def _merge(old: Change | None, new: Change) -> Change:
-    if old is None or new.action == "delete" or old.action == "delete":
-        return new
-    return Change(
-        new.guid, "update",
-        new.title if new.title is not None else old.title,
-        new.url if new.url is not None else old.url,
-        new.tags if new.tags is not None else old.tags,
-    )
 
 
 def _same_tags(a: Iterable[str], b: Iterable[str]) -> bool:
@@ -559,16 +547,13 @@ class BookmarkDoctor(App):
     def __init__(self, profile: Profile | None = None, category_key: str = "problems") -> None:
         super().__init__()
         self._profile: Profile | None = None
-        self.store: Store | None = None
-        self.rows: list[Row] = []
-        self.by_guid: dict[str, Row] = {}
+        self.session: Session | None = None  # the review of the loaded profile; it owns rows, plans and undo
         self.category_key = category_key
         self.marked: set[str] = set()
         self._usable: set[str] = set()  # the CONTEXTUAL keys the list on screen can use
         self.batch_offset: dict[str, int] = {}
         self._preselected = profile
         self._table_width = 0
-        self.undo_steps: list[undo.Step] = []
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -599,7 +584,7 @@ class BookmarkDoctor(App):
             unignore = bool(rows) and all(r.ignored for r in rows)
             return unignore if action == "unignore" else not unignore
         if action == "undo":
-            return bool(self.undo_steps)
+            return self.review.can_undo
         return action not in CONTEXTUAL or action in self._usable
 
     # -- data --
@@ -609,31 +594,45 @@ class BookmarkDoctor(App):
         assert self._profile is not None, "no profile loaded yet"
         return self._profile
 
+    @property
+    def review(self) -> Session:
+        assert self.session is not None, "no profile loaded yet"
+        return self.session
+
+    @property
+    def store(self) -> Store | None:
+        return self.session.store if self.session else None
+
+    @property
+    def rows(self) -> list[Row]:
+        return self.session.rows if self.session else []
+
+    @property
+    def by_guid(self) -> dict[str, Row]:
+        return self.session.by_guid if self.session else {}
+
     def load_profile(self, profile: Profile | None) -> None:
         if profile is None:
             return
         self._profile = profile
-        self.store = Store.for_profile(profile)
+        self.session = Session(profile)
         self.marked.clear()
         self.batch_offset.clear()
-        self.undo_steps.clear()
         self.sub_title = profile.label()
         self.refresh_bindings()  # the bookmark keys come alive, see check_action
         self.reload()
 
     def reload(self) -> None:
-        assert self.store is not None
-        with snapshot(self.profile) as conn:
-            bookmarks = load_bookmarks(conn)
-        self.rebuild(bookmarks)
+        """Read the bookmarks again and show them."""
+        self.review.reload()
+        self._show_rows()
 
-    def rebuild(self, bookmarks=None) -> None:
-        assert self.store is not None
-        bookmarks = bookmarks if bookmarks is not None else [r.bookmark for r in self.rows]
-        self.rows = build_rows(
-            bookmarks, self.store.verdicts(), self.store.ignored(), self.store.pending(), settings.load(),
-        )
-        self.by_guid = {r.bookmark.guid: r for r in self.rows}
+    def rebuild(self) -> None:
+        """Show what the store and the settings say now, e.g. after a check."""
+        self.review.refresh()
+        self._show_rows()
+
+    def _show_rows(self) -> None:
         self.marked &= {r.bookmark.guid for r in self.visible_rows()}  # a row that left the list loses its mark
         options = self.query_one("#categories", OptionList)
         counts = count(self.rows)
@@ -839,26 +838,25 @@ class BookmarkDoctor(App):
         )
 
     def action_check_all(self) -> None:
-        self._check([r.bookmark.url for r in self.rows if not r.ignored])
+        self._check(urls_to_check(self.rows))
 
     def action_check_visible(self) -> None:
-        self._check([r.bookmark.url for r in self.visible_rows() if not r.ignored])
+        self._check(urls_to_check(self.visible_rows()))
 
     def action_check_selected(self) -> None:
-        self._check([r.bookmark.url for r in self.targets() if not r.ignored])
+        self._check(urls_to_check(self.targets()))
 
     def action_check_firefox(self) -> None:
         """Let a headless Firefox look at the visible links that turn programs away."""
-        rows = [r for r in self.visible_rows() if not r.ignored and r.status is Status.BLOCKED]
-        if not rows:
+        urls = urls_to_check(self.visible_rows(), only=Status.BLOCKED)
+        if not urls:
             self.notify(t("ui.firefox_none"))
             return
-        self._check([r.bookmark.url for r in rows], in_firefox=True)
+        self._check(urls, in_firefox=True)
 
     @work(exclusive=True, group="check")
     async def _check(self, urls: list[str], in_firefox: bool = False) -> None:
         assert self.store is not None
-        urls = list(dict.fromkeys(urls))
         if not urls:
             return
         self._check_run += 1
@@ -881,27 +879,12 @@ class BookmarkDoctor(App):
         problems = sum(1 for r in results if r.status not in (Status.OK, Status.SKIPPED))
         self.notify(t("ui.check_done", n=len(results), problems=problems))
 
-    def _remember(self, label_key: str) -> None:
-        """Keep the review state as it is before a step changes it, for z."""
-        assert self.store is not None
-        self.undo_steps = [*self.undo_steps[-(UNDO_STEPS - 1):], undo.take(self.store, t(label_key))]
-
     def action_undo(self) -> None:
-        assert self.store is not None
-        if not self.undo_steps:
+        step = self.review.undo()
+        if step is None:
             return
-        step = self.undo_steps.pop()
-        undo.restore(self.store, step)
-        self.notify(t("ui.undone", step=step.label))
-        self.rebuild()
-
-    def _queue(self, changes: list[Change], label_key: str) -> None:
-        assert self.store is not None
-        self._remember(label_key)
-        for change in changes:
-            old = self.by_guid[change.guid].change if change.guid in self.by_guid else None
-            self.store.queue(_merge(old, change))
-        self.rebuild()
+        self.notify(t("ui.undone", step=step))
+        self._show_rows()
 
     def action_edit(self) -> None:
         guid = self.current_guid()
@@ -911,14 +894,10 @@ class BookmarkDoctor(App):
         def done(change: Change | None) -> None:
             if change is None:
                 return
-            assert self.store is not None
-            self._remember("key.edit")
-            if (change.title, change.url, change.tags) == (None, None, None):
-                self.store.unqueue([guid])
-            else:
-                self.store.queue(change)  # replaces the plan; _merge would keep the fields taken back
+            self.review.replace_plan(change, "key.edit")  # the dialog started from the plan and shows all of it
+            if self.by_guid[guid].change:
                 self.notify(t("ui.queued"))
-            self.rebuild()
+            self._show_rows()
 
         known = Counter(tag for r in self.rows for tag in _planned_tags(r))
         self.push_screen(EditScreen(self.by_guid[guid], known), done)
@@ -930,7 +909,8 @@ class BookmarkDoctor(App):
         if not changes:
             self.notify(t("ui.no_suggestion"), severity="warning")
             return
-        self._queue(changes, "key.suggestion")
+        self.review.plan(changes, "key.suggestion")
+        self._show_rows()
         self.notify(t("ui.urls_queued", n=len(changes)))
 
     def action_delete(self) -> None:
@@ -940,9 +920,9 @@ class BookmarkDoctor(App):
 
         def done(yes: bool | None) -> None:
             if yes:
-                self._queue([Change(r.bookmark.guid, "delete") for r in rows], "key.delete")
+                self.review.plan([Change(r.bookmark.guid, "delete") for r in rows], "key.delete")
                 self.marked.clear()
-                self.refresh_table()
+                self._show_rows()
 
         names = "\n".join(f"• {r.bookmark.title or r.bookmark.url}" for r in rows[:8])
         more = "\n" + t("ui.and_more", n=len(rows) - 8) if len(rows) > 8 else ""
@@ -958,44 +938,29 @@ class BookmarkDoctor(App):
             choices.append(("domain", t("ui.ignore_domain", hosts=hosts)))
 
         def done(choice: str | None) -> None:
-            assert self.store is not None
             if not choice:
                 return
             if choice == "address":
-                self._remember("key.ignore")
-                self.store.set_ignored({r.bookmark.url for r in rows}, True)
+                self.review.ignore(rows)
                 self.notify(t("ui.ignored", n=len(rows)))
             else:
-                self._remember("key.ignore")
-                self._change_settings(rows, "skip")
+                self.review.whitelist(rows, "skip", "key.ignore")
                 self.notify(t("ui.whitelist_skip", hosts=hosts))
-            self.rebuild()
+            self._show_rows()
 
         self.push_screen(ChoiceScreen(t("ui.ignore_title", n=len(rows)), t("ui.ignore_hint"), choices), done)
 
     def action_unignore(self) -> None:
-        """Ignore no more: drop the address from the ignored links, and the domain from the whitelist."""
-        assert self.store is not None
         rows = self.targets()
         if not rows:
             return
-        self._remember("key.unignore")
-        self.store.set_ignored({r.bookmark.url for r in rows}, False)
         skipped = [r for r in rows if r.domain_skipped]
+        self.review.unignore(rows)
         message = t("ui.unignored", n=len(rows))
         if skipped:
-            self._change_settings(skipped, "unskip")
             message += "\n" + t("ui.whitelist_unskip", hosts=_hosts(skipped))
         self.notify(message)
-        self.rebuild()
-
-    @staticmethod
-    def _change_settings(rows: list[Row], method: str) -> None:
-        """Call the Settings method `method` with the URL of each row, and save."""
-        prefs = settings.load()
-        for r in rows:
-            getattr(prefs, method)(r.bookmark.url)
-        settings.save(prefs)
+        self._show_rows()
 
     def action_whitelist(self) -> None:
         rows = self.targets()
@@ -1006,10 +971,9 @@ class BookmarkDoctor(App):
         def done(choice: str | None) -> None:
             if not choice:
                 return
-            self._remember("key.whitelist")
-            self._change_settings(rows, choice)
+            self.review.whitelist(rows, choice, "key.whitelist")
             self.notify(t(f"ui.whitelist_{choice}", hosts=hosts))
-            self.rebuild()
+            self._show_rows()
 
         choices = [("allow_params", t("ui.whitelist_allow"))] if any(r.tracked for r in rows) else []
         if all(r.domain_skipped for r in rows):
@@ -1019,14 +983,12 @@ class BookmarkDoctor(App):
         self.push_screen(ChoiceScreen(t("ui.whitelist_title", hosts=hosts), t("ui.whitelist_hint"), choices), done)
 
     def action_unqueue(self) -> None:
-        assert self.store is not None
         queued = [r.bookmark.guid for r in self.targets() if r.change is not None]
         if not queued:
             self.notify(t("ui.nothing_to_drop"), severity="warning")
             return
-        self._remember("key.unqueue")
-        self.store.unqueue(queued)
-        self.rebuild()
+        self.review.drop_plans(queued, "key.unqueue")
+        self._show_rows()
 
     def action_apply(self) -> None:
         assert self.store is not None
@@ -1062,7 +1024,7 @@ class BookmarkDoctor(App):
         if report.invalid:
             msg += "\n" + t("ui.invalid", items="; ".join(report.invalid))
         self.call_from_thread(self.notify, msg, timeout=15)
-        self.call_from_thread(self.undo_steps.clear)  # what is written cannot be planned again by undo
+        self.call_from_thread(self.review.forget_undo)
         self.call_from_thread(self.reload)
 
 

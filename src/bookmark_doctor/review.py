@@ -1,14 +1,14 @@
 """Join bookmarks, check verdicts and queued changes into rows, and sort them into categories."""
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from bookmark_doctor.checker import Status, search_template
 from bookmark_doctor.i18n import t
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.settings import Settings
-from bookmark_doctor.store import Change, Verdict
+from bookmark_doctor.store import Change, Store, Verdict
 from bookmark_doctor.tracking import strip_trackers
 
 
@@ -135,6 +135,17 @@ def build_rows(
             domain_skipped=skipped,
         ))
     return rows
+
+
+def rows_from(bookmarks: list[Bookmark], store: Store, prefs: Settings) -> list[Row]:
+    """The rows for the bookmarks, with what the store and the settings say about them now."""
+    return build_rows(bookmarks, store.verdicts(), store.ignored(), store.pending(), prefs)
+
+
+def urls_to_check(rows: Iterable[Row], only: Status | None = None) -> list[str]:
+    """Each address once, without the ignored ones; `only` narrows to links of that status."""
+    wanted = (r.bookmark.url for r in rows if not r.ignored and only in (None, r.status))
+    return list(dict.fromkeys(wanted))
 
 
 def count(rows: list[Row]) -> dict[str, int]:
