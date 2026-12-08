@@ -1013,9 +1013,9 @@ class BookmarkDoctor(App):
     @work(exclusive=True, group="apply", thread=True)
     def _apply(self) -> None:
         assert self.store is not None
-        store = Store.for_profile(self.profile)  # sqlite objects stay in their thread
         try:
-            report = actions.apply_pending(self.profile, store)
+            with Store.for_profile(self.profile) as store:  # sqlite objects stay in their thread
+                report = actions.apply_pending(self.profile, store)
         except Exception as exc:  # noqa: BLE001 - whatever stopped the write, the user must read why
             self.call_from_thread(self.notify, t("ui.nothing_written", error=exc), severity="error", timeout=15)
             return

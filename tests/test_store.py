@@ -1,6 +1,8 @@
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from bookmark_doctor import i18n
 from bookmark_doctor.checker import CheckResult, Status
 from bookmark_doctor.i18n import msg
@@ -153,3 +155,11 @@ def test_restore_puts_back_ignored_links_and_planned_changes(tmp_path: Path) -> 
     store.restore(ignored, pending)
     assert store.ignored() == {URL}
     assert store.pending() == {"g1": Change("g1", "update", tags=("a",))}
+
+
+def test_a_store_left_by_its_with_block_is_closed(tmp_path: Path) -> None:
+    with Store(tmp_path / "s.sqlite") as store:
+        store.queue(Change("g1", "delete"))
+    with pytest.raises(sqlite3.ProgrammingError):
+        store.pending()
+    assert set(Store(tmp_path / "s.sqlite").pending()) == {"g1"}
