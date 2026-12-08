@@ -5,7 +5,7 @@ Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 
 ## 1.0.0 – 2026-12-08
 
-Erste Version mit Nummer. Was sie kann, steht im [README](README.md); kurz:
+Erste veröffentlichte Version. Was sie kann, steht im [README](README.md); kurz:
 
 - Liest alle Firefox-Profile (nativ und Flatpak) und prüft die Links der Lesezeichen. Jeder Link
   bekommt eine Kategorie: ok, umgezogen, tot, geparkt, „Seite weg?“, Botschutz, Fehler, langsam,
@@ -16,8 +16,11 @@ Erste Version mit Nummer. Was sie kann, steht im [README](README.md); kurz:
 - Textoberfläche auf Englisch und Deutsch: bearbeiten mit Tag-Vorschlägen, Vorschläge übernehmen,
   löschen, ignorieren (Adresse oder Domain), Whitelist, Rückgängig mit `z`.
 - Schreibt Änderungen in `places.sqlite` und behält dabei Tags und Schlüsselwort. Vorher legt es
-  eine Sicherung an und hält Firefox' Profilsperre.
+  eine Sicherung an und hält Firefox' Profilsperre. Schreiben geht nur bei geschlossenem Firefox;
+  bis dahin bleiben Änderungen vorgemerkt. Geschrieben wird nur in das Datenbank-Schema, das gegen
+  einen echten Firefox geprüft ist (Schema 88).
 - Befehle ohne Oberfläche: `check`, `firefox`, `apply`, `profiles`, `categories`, `--version`.
+- Braucht Python 3.13 oder neuer. Getestet unter Linux.
 
 Zuletzt behoben, nach einem Code-Review:
 
