@@ -5,18 +5,10 @@ import os
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from bookmark_doctor.i18n import LANGUAGES, t
 from bookmark_doctor.tracking import tracker_params
-
-
-def host_of(url: str) -> str:
-    return (urlsplit(url).hostname or "").removeprefix("www.")
-
-
-def within(host: str, domain: str) -> bool:
-    return host == domain or host.endswith("." + domain)
+from bookmark_doctor.urls import host_of, within
 
 
 @dataclass

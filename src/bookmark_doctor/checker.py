@@ -21,7 +21,7 @@ from urllib.parse import urlsplit, urlunsplit
 import httpx
 
 from bookmark_doctor.i18n import Msg, msg, render
-from bookmark_doctor.settings import within
+from bookmark_doctor.urls import host_of, within
 
 Resolver = Callable[[str], Awaitable[list[str]]]
 
@@ -184,7 +184,7 @@ def parked_marker(url: str, lowered: str) -> str | None:
     """What marks the page as a parked domain or one for sale, if anything."""
     if len(lowered) < _LANDER_MAX and _PARKING_LANDER.search(lowered):
         return "/lander"
-    host = (urlsplit(url).hostname or "").removeprefix("www.")
+    host = host_of(url)
     text = visible_text(lowered)
     if host and len(lowered) < _SELLS_ITSELF_MAX:
         # the host on its own (www. allowed), not part of a longer name such as notexample.com or

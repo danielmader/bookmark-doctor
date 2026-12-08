@@ -52,8 +52,8 @@ from bookmark_doctor.review import (
     urls_to_check,
 )
 from bookmark_doctor.session import Session
-from bookmark_doctor.settings import host_of
 from bookmark_doctor.store import Change, Store
+from bookmark_doctor.urls import host_of
 
 BATCH = 10
 DETAIL_HEIGHT = 9  # lines of the detail panel, border included, unless long URLs need more
@@ -615,6 +615,7 @@ class BookmarkDoctor(App):
         if profile is None:
             return
         self._profile = profile
+        # The session before stays open: a check still running for it stores its results there.
         self.session = Session(profile)
         self.marked.clear()
         self.batch_offset.clear()
