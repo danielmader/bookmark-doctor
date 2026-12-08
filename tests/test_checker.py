@@ -527,3 +527,12 @@ def test_a_large_page_titled_as_a_bot_check_is_bot_protection() -> None:
 def test_a_large_page_that_starts_with_a_bot_check_phrase_in_its_text_is_ok() -> None:
     page = "<html><head><title>Shop</title></head><body><p>Just a moment, our sale starts soon.</p>" + "x" * 70_000
     assert run(lambda req: html(page), "https://example.com/").status is Status.OK
+
+
+@pytest.mark.parametrize(("bookmark", "target"), [
+    ("http://example.com:80/", "http://example.com/de/"),
+    ("https://bücher.example/", "https://xn--bcher-kva.example/de/"),
+])
+def test_a_home_page_written_another_way_still_counts_as_its_site(bookmark: str, target: str) -> None:
+    r = run(moving_home(target), bookmark)
+    assert (r.status, r.suggestion) == (Status.OK, None)

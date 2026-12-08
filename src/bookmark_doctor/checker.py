@@ -262,6 +262,12 @@ def _is_home(url: str) -> bool:
     return p.path in ("", "/") and not p.query
 
 
+def _origin(url: str) -> tuple[str, str, int | None]:
+    """Scheme, host and port as the request saw them: punycode, no default port."""
+    u = httpx.URL(url)
+    return u.scheme, u.raw_host.decode("ascii").lower(), u.port
+
+
 def _home_of(url: str) -> str:
     p = urlsplit(url)
     return urlunsplit((p.scheme, p.netloc, "/", "", ""))
@@ -309,12 +315,12 @@ def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
         return Status.OK, (), None
     if sent_home(url, f.final_url):
         return Status.SOFT404, (msg("note.to_home", url=f.final_url),), None
-    if _is_home(url) and _canonical(url)[0] == _canonical(f.final_url)[0]:
+    if _is_home(url) and _origin(url)[1].removeprefix("www.") == _origin(f.final_url)[1].removeprefix("www."):
         # A home page that sends visitors on to a language or start page of its own site stays the
         # bookmark; such paths are not wanted in bookmarks (Mad, 2026-12-08). A new scheme or www is.
-        home = _home_of(f.final_url)
-        if _same_page(url, home):
+        if _origin(url) == _origin(f.final_url):
             return Status.OK, (msg("note.home_forwards", url=f.final_url),), None
+        home = _home_of(f.final_url)
         return Status.REDIRECT, (msg("note.moved", url=home),), home
     permanent = all(hop in (301, 308) for hop, _ in f.history)
     if permanent or _canonical(url) == _canonical(f.final_url):
