@@ -57,7 +57,7 @@ def test_notes_survive_a_json_round_trip() -> None:
 STORED_NOTE_KEYS = (
     "note.http", "note.http_refused", "note.firefox_ok", "note.firefox_blocked", "note.firefox_not_found",
     "note.firefox_to_home", "note.firefox_login", "note.firefox_parked", "note.login", "note.http_bot",
-    "note.parked", "note.soft404_title", "note.to_home", "note.moved", "note.temp_redirect", "note.not_web",
+    "note.parked", "note.soft404_title", "note.to_home", "note.moved", "note.home_forwards", "note.temp_redirect", "note.not_web",
     "note.search_template", "note.dns_trouble", "note.no_answer", "note.unresolvable", "note.no_domain",
     "note.connect_failed", "note.http_error", "note.cert_chain", "note.cert_local", "note.cert_warns",
     "note.cert", "note.http_only",

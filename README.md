@@ -17,7 +17,10 @@ Was es anders macht als Browser-Erweiterungen:
   es selbst; das Tool wertet solche Seiten deshalb normal. Abgelaufene oder falsche
   Zertifikate landen unter „Fehler“, mit dem Hinweis, dass die Seite erreichbar ist.
 - **Weiterleitungen werden zu Vorschlägen.** Umgezogene Seiten und http→https kann man mit
-  einer Taste übernehmen. Geht nur noch http, schlägt das Tool die http-Adresse vor.
+  einer Taste übernehmen. Geht nur noch http, schlägt das Tool die http-Adresse vor. Ein
+  Lesezeichen auf eine Startseite bleibt die Startseite, auch wenn sie auf eine andere Seite
+  desselben Hosts (mit oder ohne `www.`) weiterleitet, z.B. auf `/de/` oder `/home.html`; nur ein
+  Wechsel zu https oder `www.` wird vorgeschlagen.
 - **Themawechsel?** Der Link geht, aber der Seitentitel hat kein Wort mit dem Titel des
   Lesezeichens gemeinsam. Oft hat die Domain einen neuen Besitzer (z.B. ein Online-Casino) oder
   die Seite heißt anders; manchmal ist der Titel nur vage. Der Detailbereich zeigt den aktuellen

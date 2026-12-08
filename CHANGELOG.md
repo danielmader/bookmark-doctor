@@ -3,6 +3,17 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## 1.2.0 – 2026-12-08
+
+- Ein Lesezeichen auf eine Startseite bleibt die Startseite. Leitet sie innerhalb ihrer Site
+  weiter (z.B. auf `/de/` oder `/de/home.html`), gilt der Link als ok. Bisher stand er unter
+  „umgezogen“, und `u` hat die lange Adresse übernommen. Wechselt dabei nur https oder `www.`,
+  schlägt das Tool die neue Startseite vor, ohne den Pfad.
+- Ein Botschutz-Text im Seitentitel zählt jetzt auch auf großen Seiten, wenn ihn nur Bot-Prüfungen
+  verwenden (z.B. „Just a moment“, „Verifying your request“; nicht „Access denied“). Bisher wurden
+  nur Seiten unter 16 KB nach solchen Texten durchsucht, und eine große Botschutz-Seite stand unter
+  „ok“ (und damit oft unter „Themawechsel?“).
+
 ## 1.1.1 – 2026-12-08
 
 - Die Kategorie „Thema gewechselt?“ heißt auf Deutsch jetzt „Themawechsel?“; der alte Name war

@@ -145,9 +145,27 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   sonst ändert sich kein Urteil. Die Seite mit „Verifying your request“ bleibt ok: Sie ist 72 KB
   groß, und Texte zählen nur auf Seiten unter 16 KB (`_CHALLENGE_MAX`). Die Prüfung mit Firefox
   (`f`) hat diese Grenze nicht. Teil von Version 1.1.0.
-- Version 1.1.1 (Mad, 2026-12-08): nur die Umbenennung in „Themawechsel?“. Nummer und
-  CHANGELOG-Eintrag stehen auf `testing`. Tag `v1.1.1` und Release folgen nach dem Merge des PR
-  nach `main`.
+- Startseiten bleiben Startseiten (Mad, 2026-12-08, für Version 1.2.0). Anlass: 33 Startseiten,
+  die Claude für Mad auf die nackte Adresse gekürzt hatte, standen nach der nächsten Prüfung unter
+  „umgezogen“ (`/` → `/de/`, `/de/de/home.html` …), und `u` hat die langen Adressen wieder
+  übernommen. Jetzt gilt eine Startseite, die innerhalb ihrer Site weiterleitet, als ok; ändern
+  sich dabei https oder `www.`, ist der Vorschlag die neue Startseite ohne Pfad. Nachgerechnet an
+  den 281 gespeicherten „umgezogen“-Urteilen von Mads Profil: 36 werden ok, bei 23 wird der
+  Vorschlag zur Startseite, 222 bleiben gleich. Die 32 betroffenen Startseiten (ohne
+  eine, deren Host sich ändert) hat Claude am 2026-12-08 wieder auf die kurze Adresse
+  vorgemerkt; Mad hat sie am 2026-12-08 geschrieben (nachgeprüft: alle 32 kurz, Tags erhalten).
+  Teil von Version 1.2.0.
+- Botschutz-Text im Titel zählt auf jeder Seite (Mad, 2026-12-08, für Version 1.2.0). Anlass:
+  Eine Botschutz-Seite von 72 KB stand unter „ok“ und „Themawechsel?“, weil Texte nur auf Seiten
+  unter 16 KB zählten. Über die 2152 gespeicherten Seiten nachgerechnet ändert sich genau dieses Urteil; von
+  1718 Seiten mit 16 KB oder mehr hat nur diese einen solchen Titel. Auf großen Seiten zählen nur
+  Texte, die allein Bot-Prüfungen verwenden (`BOT_CHECK_PHRASES`); „Access denied“ oder „security
+  check“ stehen auch in normalen Artikeltiteln (Review, 2026-12-08). Der sichtbare Text zählt
+  weiter nur auf kleinen Seiten. Teil von Version 1.2.0.
+- Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag stehen auf `testing`. Tag `v1.2.0`
+  und Release folgen nach dem Merge des PR nach `main`.
+- Version 1.1.1 (Mad, 2026-12-08): nur die Umbenennung in „Themawechsel?“. Mit PR #13 gemergt. Der
+  signierte Tag `v1.1.1` zeigt auf den Merge-Commit von PR #13; das Release ist angelegt.
 - Version 1.1.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #12 gemergt. Der
   signierte Tag `v1.1.0` zeigt auf den Merge-Commit von PR #12; das Release ist angelegt.
 - Version 1.0.2 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #11 gemergt. Der
