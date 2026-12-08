@@ -467,3 +467,16 @@ def test_a_page_title_is_cut_to_a_readable_length() -> None:
 
 def test_a_title_tag_in_capitals_is_read_too() -> None:
     assert run(lambda req: html("<TITLE>Widgets</TITLE>"), "https://example.com/a").page_title == "Widgets"
+
+
+def test_a_title_that_never_closes_gives_no_page_title() -> None:
+    assert page_names("<html><title>Hello world <body>lots of text") == ("", "")
+
+
+def test_the_title_of_an_icon_is_not_the_page_title() -> None:
+    assert page_names("<svg><title>Icon</title></svg><title>Real page</title>")[0] == "Real page"
+
+
+def test_an_icon_titled_404_does_not_make_the_page_gone() -> None:
+    page = "<html><head><title>Shop</title></head><body><svg><title>Error 404</title></svg></body></html>"
+    assert run(lambda req: html(page), "https://example.com/a").status is Status.OK

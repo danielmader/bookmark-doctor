@@ -61,7 +61,6 @@ CHALLENGE_PHRASES = (
 )
 _CHALLENGE_MAX = 16 * 1024
 READER_HEAD = 300  # characters of visible text that count; further down, words like "blocked" are content
-_TITLE = re.compile(r"<title[^>]*>([^<]*)</title>")
 _NAME_MAX = 300  # characters of a page title or site name worth keeping
 _HIDDEN = re.compile(r"<(script|style)\b.*?</\1>", re.DOTALL)
 _TAG = re.compile(r"<[^>]*>")
@@ -80,10 +79,7 @@ _OWN_DOMAIN = (
     r"{own}\s+wird\s+[^\n]{{0,60}}?\b(geparkt)\b",
 )
 _PARKED_HOSTS = ("sedo.com", "dan.com", "hugedomains.com", "afternic.com", "parkingcrew.net", "bodis.com")
-_SOFT404_TITLE = re.compile(
-    r"<title[^>]*>[^<]*(404|not found|nicht gefunden|page not found|seite nicht gefunden)[^<]*</title>",
-    re.IGNORECASE,
-)
+_SOFT404_TITLE = re.compile(r"404|not found|nicht gefunden")
 ONLINE_PROBES = ("https://www.mozilla.org/", "https://www.wikipedia.org/", "https://www.debian.org/")
 _LOCAL_SUFFIXES = (".local", ".lan", ".home", ".internal", ".fritz.box", ".localdomain")
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")  # Tailscale and carrier NAT
@@ -176,27 +172,34 @@ def one_line(text: str) -> str:
 
 
 class _PageNames(HTMLParser):
+    """The first <title> outside an <svg> (an icon's title) that closes; a cut-off one would take in the page."""
+
     def __init__(self) -> None:
         super().__init__()
-        self.title: str | None = None  # None until a <title> opens
+        self.title: str | None = None
         self.site = ""
-        self._in_title = False
+        self._draft: str | None = None
+        self._svg = 0
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
-        if tag == "title" and self.title is None:
-            self.title, self._in_title = "", True
+        if tag == "svg":
+            self._svg += 1
+        elif tag == "title" and self.title is None and not self._svg:
+            self._draft = ""
         elif tag == "meta" and not self.site:
             values = {k: v or "" for k, v in attrs}
             if "og:site_name" in (values.get("property"), values.get("name")):
                 self.site = values.get("content", "")
 
     def handle_endtag(self, tag: str) -> None:
-        if tag == "title":
-            self._in_title = False
+        if tag == "svg":
+            self._svg = max(0, self._svg - 1)
+        elif tag == "title" and self._draft is not None:
+            self.title, self._draft = self._draft, None
 
     def handle_data(self, data: str) -> None:
-        if self._in_title:
-            self.title = (self.title or "") + data
+        if self._draft is not None:
+            self._draft += data
 
 
 def page_names(body: str) -> tuple[str, str]:
@@ -212,13 +215,12 @@ def challenge_phrase(text: str) -> str | None:
     return next((p for p in CHALLENGE_PHRASES if p in text), None)
 
 
-def _challenge(lowered: str) -> str | None:
+def _challenge(lowered: str, title: str) -> str | None:
     """What marks a small page as a bot check, if anything."""
     if len(lowered) >= _CHALLENGE_MAX:
         return None
     if "_incapsula_resource" in lowered:
         return "_incapsula_resource"
-    title = html.unescape(m[1]) if (m := _TITLE.search(lowered)) else ""
     head = " ".join(visible_text(lowered).split())[:READER_HEAD]
     return challenge_phrase(f"{title}\n{head}")
 
@@ -278,14 +280,15 @@ def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
         return Status.BLOCKED, (note,), None
     if code >= 400:
         return Status.ERROR, (msg("note.http", code=code),), None
-    challenge = _challenge(body)
+    title = page_names(f.body)[0].lower()
+    challenge = _challenge(body, title)
     if challenge:
         return Status.BLOCKED, (msg("note.http_bot", code=code, marker=challenge),), None
     final_host = (urlsplit(f.final_url).hostname or "").lower()
     parked = parked_marker(url, body)
     if parked or any(within(final_host, h) for h in _PARKED_HOSTS):
         return Status.PARKED, (msg("note.parked", marker=parked or final_host),), None
-    if _SOFT404_TITLE.search(f.body):
+    if _SOFT404_TITLE.search(title):
         return Status.SOFT404, (msg("note.soft404_title"),), None
     if not f.history or _same_page(url, f.final_url):
         return Status.OK, (), None
