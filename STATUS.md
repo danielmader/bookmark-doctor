@@ -127,8 +127,9 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
     mit einer echten WAL: SQLite löscht sie beim Schließen der Kopie selbst, der zweite Versuch
     las die neuen Daten. Nichts geändert.
 - Version 1.0.0 (Mad, 2026-12-08): Nummer in `pyproject.toml`, `bookmark-doctor --version` liest
-  sie aus den Paketdaten, `CHANGELOG.md` neu (deutsch wie das README). Im PR #9. Der Tag `v1.0.0`
-  und das Release auf GitHub kommen nach dem Merge auf `main`; beides gibt Mad einzeln frei.
+  sie aus den Paketdaten, `CHANGELOG.md` neu (deutsch wie das README). Mit PR #9 gemergt. Der signierte
+  Tag `v1.0.0` zeigt auf den Merge-Commit von PR #9 auf `main`; das Release auf GitHub ist
+  angelegt (Mad hat beides freigegeben, 2026-12-08).
 
 ## Testprofil
 
@@ -150,7 +151,7 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
   stehen unter „Seite weg?“, nicht unter „tot“.
 - Architektur-Prüfung (2026-12-08, Mad hat sie gewünscht; Subagent mit frischem Kontext). Keine
   Import-Zyklen; `places`, `checker`, `firefox`, `review` und `store` sind sauber geschnitten.
-  Umgebaut (Mad, 2026-12-08), im PR von `testing` nach PR #8; ein Reviewer mit frischem Kontext
+  Umgebaut (Mad, 2026-12-08), mit PR #9 gemergt; ein Reviewer mit frischem Kontext
   hat alle TUI-Aktionen und CLI-Befehle alt gegen neu verglichen und keinen Unterschied im
   Verhalten gefunden, außer dem gewollten: Ein Bearbeiten, das die Planung nicht ändert, ist kein
   Rückgängig-Schritt mehr.
