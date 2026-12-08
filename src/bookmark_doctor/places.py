@@ -75,7 +75,7 @@ def snapshot(profile: Profile, attempts: int = 3) -> Generator[sqlite3.Connectio
                 pass
             conn.close()
             if attempt == attempts - 1:
-                raise RuntimeError("Konnte keine saubere Kopie von places.sqlite lesen.")
+                raise RuntimeError(t("err.snapshot"))
             time.sleep(1)
         try:
             yield conn
@@ -569,7 +569,7 @@ def _clean_tags(tags: tuple[str, ...] | list[str]) -> dict[str, str]:
 def backup_places(profile: Profile, backup_dir: Path, keep: int = 20) -> Path:
     backup_dir.mkdir(parents=True, exist_ok=True)
     dest = backup_dir / f"places-{datetime.now():%Y%m%d-%H%M%S}.sqlite"
-    src = sqlite3.connect(f"file:{profile.places}?mode=ro", uri=True)
+    src = sqlite3.connect(f"{profile.places.as_uri()}?mode=ro", uri=True)
     out = sqlite3.connect(dest)
     try:
         src.backup(out)

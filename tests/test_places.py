@@ -1,7 +1,10 @@
+import sqlite3
+
 import pytest
 
-from bookmark_doctor import placesfn
+from bookmark_doctor import i18n, places, placesfn
 from bookmark_doctor.places import Bookmark, PlacesWriter, load_bookmarks
+from bookmark_doctor.profiles import Profile
 
 OLD, NEW = "https://old.example.com/page", "https://new.example.org/page"
 
@@ -263,3 +266,24 @@ def test_a_bookmark_row_without_a_place_can_still_be_deleted(db) -> None:
     writer = PlacesWriter(db.conn)
     writer.delete_bookmark(guid)
     assert db.row(guid) is None
+
+
+def test_the_snapshot_error_follows_the_language(places_path) -> None:
+    places_path.write_bytes(b"not a database")
+    texts = []
+    for lang in ("en", "de"):
+        i18n.set_language(lang)
+        with pytest.raises(RuntimeError) as failure, places.snapshot(Profile("work", places_path.parent), attempts=1):
+            pass
+        texts.append(str(failure.value))
+    assert texts[0] != texts[1]
+
+
+def test_backup_works_for_a_profile_path_with_uri_characters(places_path, tmp_path) -> None:
+    odd = tmp_path / "fx#1?a%20b"
+    odd.mkdir()
+    (odd / "places.sqlite").write_bytes(places_path.read_bytes())
+    backup = places.backup_places(Profile("work", odd), tmp_path / "backups")
+    conn = sqlite3.connect(backup)
+    assert conn.execute("SELECT count(*) FROM moz_bookmarks").fetchone() == (6,)
+    conn.close()
