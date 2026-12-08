@@ -229,7 +229,7 @@ def test_a_planned_change_stays_visible_in_a_full_detail_panel(busy_profile: Pro
             await pilot.pause()
             await pilot.press("d", "y")
             await pilot.pause()
-            box, text = app.query_one("#detail"), app.query_one("#detail-text")
+            box, text = app.query_one("#detail-info"), app.query_one("#detail-text")
             shown = Region(0, 0, text.size.width, box.scrollable_content_region.height)
             return "\n".join(s.text for s in text.render_lines(shown))
 
@@ -293,7 +293,7 @@ def test_rows_that_leave_the_list_lose_their_marks(profile: Profile) -> None:
         app = BookmarkDoctor(profile, "unchecked")
         async with app.run_test(size=(140, 30)) as pilot:
             await pilot.pause()
-            await pilot.press("m", "i")  # both are ignored now, so they leave "unchecked"
+            await pilot.press("m", "i", "enter")  # both are ignored now (the address, the default), so they leave "unchecked"
             await pilot.pause()
             return set(app.marked)
 
@@ -452,3 +452,170 @@ def test_tags_planned_for_another_bookmark_are_offered_too(tagged_profile: Profi
             return [str(o.prompt) for o in app.screen.query_one("#tag-list", OptionList).options]
 
     assert asyncio.run(go()) == ["recipes"]
+
+
+def press_and_click(app: BookmarkDoctor, keys: list[str], button: str, after: tuple[str, ...] = ()) -> None:
+    async def go():
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            await pilot.press(*keys)
+            await pilot.pause()
+            await pilot.click(button)
+            await pilot.pause()
+            await pilot.press(*after)
+            await pilot.pause()
+
+    asyncio.run(go())
+
+
+def test_ignore_asks_whether_the_address_or_the_whole_domain(profile: Profile) -> None:
+    app = BookmarkDoctor(profile, "all")
+    press_and_click(app, ["i"], "#address")
+    assert sum(r.ignored for r in app.rows) == 1  # the row under the cursor
+    assert settings.load().skip_domains == []
+
+
+def test_ignore_can_take_the_whole_domain(profile: Profile) -> None:
+    app = BookmarkDoctor(profile, "all")
+    press_and_click(app, ["i"], "#domain")
+    assert settings.load().skip_domains == ["example.com"]
+    assert all(r.ignored and r.domain_skipped for r in app.rows)
+
+
+def test_unignore_also_takes_the_domain_off_the_whitelist(profile: Profile) -> None:
+    settings.save(settings.Settings(skip_domains=["example.com"]))
+    app = BookmarkDoctor(profile, "ignored")
+    drive(app, ["m", "i"])
+    assert settings.load().skip_domains == []
+    assert not any(r.ignored for r in app.rows)
+
+
+def test_the_ignore_key_turns_into_unignore_on_ignored_rows(profile: Profile) -> None:
+    async def go(category: str):
+        app = BookmarkDoctor(profile, category)
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            return {a for a in ("ignore", "unignore") if app.check_action(a, ())}
+
+    settings.save(settings.Settings(skip_domains=["example.com"]))
+    assert asyncio.run(go("ignored")) == {"unignore"}
+    settings.save(settings.Settings())
+    assert asyncio.run(go("all")) == {"ignore"}
+
+
+def test_undo_takes_back_the_last_steps_one_by_one(profile: Profile) -> None:
+    app = BookmarkDoctor(profile, "all")
+    press_and_click(app, ["i"], "#domain", after=("z",))
+    assert settings.load().skip_domains == []
+    assert not any(r.ignored for r in app.rows)
+
+    async def go():
+        app = BookmarkDoctor(profile, "all")
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            assert not app.check_action("undo", ())  # nothing to undo yet
+            await pilot.press("d", "y", "x")  # plan a delete, then drop it again
+            await pilot.pause()
+            assert app.check_action("undo", ())
+            await pilot.press("z")  # brings the dropped delete back
+            await pilot.pause()
+            planned = [r.change.action for r in app.rows if r.change]
+            await pilot.press("z")  # takes the delete back
+            await pilot.pause()
+            return planned, [r.change for r in app.rows if r.change], app.check_action("undo", ())
+
+    planned, left, can_undo = asyncio.run(go())
+    assert planned == ["delete"]
+    assert left == []
+    assert not can_undo
+
+
+def test_address_and_suggestion_stand_aligned_at_the_bottom_of_the_detail_panel(profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(profile, "tracker")
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            box, links = app.query_one("#detail"), app.query_one("#detail-links")
+            strips = links.render_lines(Region(0, 0, links.size.width, links.size.height))
+            lines = [s.text.rstrip() for s in strips]
+            url_styles = [seg.style for s in strips for seg in s if "example.com" in seg.text and seg.style]
+            return lines, url_styles, links.region.bottom, box.content_region.bottom
+
+    lines, url_styles, links_bottom, box_bottom = asyncio.run(go())
+    address, suggestion = lines[-2:]
+    assert address.startswith("Address:") and address.endswith("https://example.com/b?utm_source=mail")
+    assert suggestion.startswith("Suggestion:") and suggestion.endswith("https://example.com/b")
+    assert address.index("https") == suggestion.index("https")  # one below the other, to compare
+    assert len(url_styles) == 2 and all(s.underline for s in url_styles)
+    assert links_bottom == box_bottom  # the last lines of the panel
+
+
+def test_long_urls_make_the_detail_panel_taller_instead_of_being_cut(busy_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(busy_profile, "all")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            box, info, links = (app.query_one(f"#{w}") for w in ("detail", "detail-info", "detail-links"))
+            return box.content_region, info.region, links.region, links.virtual_size.height
+
+    box, info, links, needed = asyncio.run(go())
+    assert links.height == needed  # every wrapped line of both URLs
+    assert links.bottom == box.bottom
+    assert info.height >= 2 and info.bottom == links.y
+
+
+@pytest.mark.parametrize("field", ["title", "url", "tags"])
+def test_enter_in_a_field_of_the_edit_dialog_saves(tagged_profile: Profile, field: str) -> None:
+    async def go():
+        app = BookmarkDoctor(tagged_profile, "untagged")
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            await pilot.press("e")
+            await pilot.pause()
+            app.screen.query_one(f"#{field}", Input).focus()
+            await pilot.press("end", "z", "enter")
+            await pilot.pause()
+            return type(app.screen).__name__, [r.change for r in app.rows if r.change]
+
+    screen, changes = asyncio.run(go())
+    assert screen == "Screen"  # the dialog is closed
+    assert len(changes) == 1 and getattr(changes[0], field) is not None
+
+
+@pytest.mark.parametrize(("typed", "offered", "result"), [
+    ("", ["news", "python"], "news, "),  # every tag, alphabetically
+    ("news, ", ["python"], "news, python, "),  # a tag already in the line is left out
+    ("zzz", ["news", "python"], "zzz, news, "),  # a new tag that matches nothing stays
+])
+def test_down_in_the_tag_line_offers_every_tag(tagged_profile: Profile, typed: str, offered: list[str], result: str) -> None:
+    async def go():
+        app = BookmarkDoctor(tagged_profile, "untagged")
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            await pilot.press("e")
+            await pilot.pause()
+            tags = app.screen.query_one("#tags", Input)
+            tags.focus()
+            await pilot.press(*typed, "down")
+            await pilot.pause()
+            shown = [str(o.prompt) for o in app.screen.query_one("#tag-list", OptionList).options]
+            await pilot.press("enter")
+            await pilot.pause()
+            return shown, tags.value
+
+    assert asyncio.run(go()) == (offered, result)
+
+
+def test_the_tag_list_stays_closed_until_the_tag_line_is_edited(tagged_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(tagged_profile, "all")
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            table = app.query_one("#table", DataTable)
+            table.move_cursor(row=table.get_row_index(next(r.bookmark.guid for r in app.rows if r.bookmark.title == "A")))
+            await pilot.press("e")
+            await pilot.pause()
+            offers = app.screen.query_one("#tag-list", OptionList)
+            return offers.has_class("open"), offers.option_count
+
+    assert asyncio.run(go()) == (False, 0)  # the line ends in "news", a known tag: no list of its own on opening

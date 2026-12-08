@@ -90,8 +90,10 @@ TEXTS: dict[str, dict[str, str]] = {
     "help.cat.ok": {"en": "The link works.", "de": "Der Link funktioniert."},
     "help.cat.unchecked": {"en": "Not checked yet. c checks the list, C all.", "de": "Noch nicht geprüft. c prüft die Liste, C alle."},
     "help.cat.ignored": {
-        "en": "Ignored with i, or the domain is on the whitelist (w). Not a problem; C and check leave it out.",
-        "de": "Mit i ignoriert oder Domain auf der Whitelist (w). Kein Problem; C und check lassen es aus.",
+        "en": "Ignored with i (the address or the whole domain), or the domain is on the whitelist (w). "
+        "Not a problem; C and check leave it out. i on an ignored row takes it back.",
+        "de": "Mit i ignoriert (die Adresse oder die ganze Domain) oder Domain auf der Whitelist (w). "
+        "Kein Problem; C und check lassen es aus. i auf einer ignorierten Zeile nimmt das zurück.",
     },
     "help.cat.tracker": {
         "en": "The URL carries tracking parameters (utm_…, fbclid, gclid …). u removes them; w allows them on this domain.",
@@ -290,6 +292,8 @@ TEXTS: dict[str, dict[str, str]] = {
     "key.suggestion": {"en": "Use suggestion", "de": "Vorschlag"},
     "key.delete": {"en": "Delete", "de": "Löschen"},
     "key.ignore": {"en": "Ignore", "de": "Ignorieren"},
+    "key.unignore": {"en": "Unignore", "de": "Wieder beachten"},
+    "key.undo": {"en": "Undo", "de": "Rückgängig"},
     "key.unqueue": {"en": "Drop change", "de": "Änderung verwerfen"},
     "key.apply": {"en": "Apply", "de": "Anwenden"},
     "key.profile": {"en": "Profile", "de": "Profil"},
@@ -318,7 +322,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "ui.not_checked": {"en": "Not checked yet.", "de": "Noch nicht geprüft."},
     "ui.status_line": {"en": "Status: {status}  {detail}", "de": "Status: {status}  {detail}"},
     "ui.suggestion": {"en": "Suggestion: {url}", "de": "Vorschlag: {url}"},
-    "ui.suggestion_key": {"en": "Suggestion: {url}  (u applies it)", "de": "Vorschlag: {url}  (u übernimmt)"},
+    "ui.suggestion_label": {"en": "Suggestion:", "de": "Vorschlag:"},
     "ui.wayback_asking": {"en": "Asking the Wayback archive …", "de": "Frage das Wayback-Archiv …"},
     "ui.wayback_down": {"en": "Wayback archive not reachable: {error}", "de": "Wayback-Archiv nicht erreichbar: {error}"},
     "ui.wayback_used": {"en": "Archived copy inserted: {url}", "de": "Archivkopie eingesetzt: {url}"},
@@ -326,7 +330,8 @@ TEXTS: dict[str, dict[str, str]] = {
     "ui.checking": {"en": "Checking …", "de": "Prüfe …"},
     "ui.search": {"en": "Search title, URL, folder, tags … (/)", "de": "Suchen in Titel, URL, Ordner, Tags … (/)"},
     "ui.keyword": {"en": "Keyword: {keyword}", "de": "Schlüsselwort: {keyword}"},
-    "ui.lands_on": {"en": "Lands on: {url}", "de": "Landet auf: {url}"},
+    "ui.address": {"en": "Address:", "de": "Adresse:"},
+    "ui.lands_on": {"en": "Lands on:", "de": "Landet auf:"},
     "ui.history": {"en": "History: {entries}", "de": "Verlauf: {entries}"},
     "ui.planned": {"en": "Planned: {change}", "de": "Geplant: {change}"},
     "ui.no_profile": {"en": "No Firefox profile found.", "de": "Kein Firefox-Profil gefunden."},
@@ -353,9 +358,19 @@ TEXTS: dict[str, dict[str, str]] = {
     "ui.and_more": {"en": "… and {n} more", "de": "… und {n} weitere"},
     "ui.ignored": {"en": "{n} link(s) ignored.", "de": "{n} Link(s) ignoriert."},
     "ui.unignored": {"en": "{n} link(s) no longer ignored.", "de": "{n} Link(s) nicht mehr ignoriert."},
+    "ui.ignore_title": {"en": "Ignore {n} link(s)", "de": "{n} Link(s) ignorieren"},
+    "ui.ignore_hint": {
+        "en": "The address: only this link, in this profile. The domain: every link of the domain, "
+        "in every profile (it goes on the whitelist). Ignored links are not checked; z takes it back.",
+        "de": "Die Adresse: nur dieser Link, in diesem Profil. Die Domain: jeder Link der Domain, "
+        "in allen Profilen (sie kommt auf die Whitelist). Ignorierte Links werden nicht geprüft; z nimmt es zurück.",
+    },
+    "ui.ignore_address": {"en": "Only the address(es) ({n})", "de": "Nur die Adresse(n) ({n})"},
+    "ui.ignore_domain": {"en": "The whole domain: {hosts}", "de": "Die ganze Domain: {hosts}"},
+    "ui.undone": {"en": "Undone: {step}", "de": "Rückgängig gemacht: {step}"},
     "ui.domain_skipped": {
-        "en": "Domain on the whitelist: not checked (w changes it)",
-        "de": "Domain auf der Whitelist: wird nicht geprüft (w ändert das)",
+        "en": "Domain ignored (on the whitelist): not checked (i or w changes it)",
+        "de": "Domain ignoriert (auf der Whitelist): wird nicht geprüft (i oder w ändert das)",
     },
     "ui.whitelist_title": {"en": "Whitelist – {hosts}", "de": "Whitelist – {hosts}"},
     "ui.whitelist_hint": {
