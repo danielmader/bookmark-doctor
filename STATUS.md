@@ -126,6 +126,9 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   - Zurückgezogen: „`snapshot` behält beim zweiten Versuch eine alte `-wal`-Kopie“. Nachgestellt
     mit einer echten WAL: SQLite löscht sie beim Schließen der Kopie selbst, der zweite Versuch
     las die neuen Daten. Nichts geändert.
+- Version 1.0.0 (Mad, 2026-12-08): Nummer in `pyproject.toml`, `bookmark-doctor --version` liest
+  sie aus den Paketdaten, `CHANGELOG.md` neu (deutsch wie das README). Im PR #9. Der Tag `v1.0.0`
+  und das Release auf GitHub kommen nach dem Merge auf `main`; beides gibt Mad einzeln frei.
 
 ## Testprofil
 
