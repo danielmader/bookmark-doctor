@@ -160,6 +160,9 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
     fragt; die CLI nutzt dieselbe `Session`. Tests ohne Oberfläche: `tests/test_session.py`.
   - `review.urls_to_check` wählt die Prüf-Kandidaten für CLI und TUI.
   - `tests/test_i18n.py` hält die Schlüssel `note.*` fest, die in der Datenbank stehen.
-  Offen, klein: `check_and_record` baut seinen `Checker` selbst (Tests ersetzen ihn per
-  `monkeypatch`); `Store` hat kein `close`; `checker.py` importiert `within` aus `settings.py`.
+  Die drei kleinen Punkte sind umgesetzt (Mad, 2026-12-08), noch nicht in einem PR:
+  `check_and_record` nimmt seinen Checker als Parameter `open_checker`; `Store` hat `close` und
+  geht mit `with` (so in `apply` der TUI); `host_of` und `within` liegen in `urls.py`. `undo.py`
+  ist in `session.py` aufgegangen. Bewusst so gelassen: Bei einem Profilwechsel bleibt der `Store`
+  des alten Profils offen, weil eine noch laufende Prüfung ihre Ergebnisse dort speichert.
   So lassen: Sprache als globaler Zustand mit Neustart beim Wechsel; `checker.py` nicht teilen.
