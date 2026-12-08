@@ -104,6 +104,26 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Vorschlag) und Vorschlag stehen ganz unten, untereinander, mit gemeinsamer Einrückung, blau und
   unterstrichen. Brauchen lange URLs mehr Platz, wird der Bereich höher (höchstens die halbe
   Bildschirmhöhe); der übrige Text scrollt darüber.
+- Code-Review des ganzen Pakets (2026-12-08, Mad hat es gewünscht; Claude, `/code-review`): zehn
+  Befunde, neun behoben, jeder mit einem Test, der vorher fehlschlug.
+  - Eine URL, die httpx nicht lesen kann (z.B. `https://xn--a.com/`), ist jetzt „Fehler“; vorher
+    brach die ganze Prüfung ab und speicherte nichts.
+  - „geparkt“ wegen eines Worts aus `_PARKED_BODY` gilt nur noch für Seiten mit weniger als
+    4096 Zeichen sichtbarem Text. Vorher reichte „Afternic“ irgendwo in einem langen Artikel.
+    Die Grenze ist nicht an echten Seiten gemessen; die nächste volle Prüfung zeigt, ob die
+    Zahl der geparkten Links gleich bleibt.
+  - Der Schutz „Netzwerk gestört“ zählt `DEAD` nicht mehr mit. Vorher verwarf er eine Nachprüfung
+    von 20 oder mehr Links, wenn über die Hälfte tot war.
+  - Bearbeiten-Dialog: Was er zeigt, ist die ganze Planung. Ein Feld, das wieder den Wert des
+    Lesezeichens hat, ist nicht mehr geplant; sind es alle, entfällt die Planung.
+  - Profil-Sperre: Hält der eigene Prozess sie, öffnet `firefox_running` die Datei nicht mehr
+    (das Schließen hob die Sperre auf), und ein zweites Schreiben im selben Prozess wird abgelehnt.
+  - Kleiner: Fehlermeldung von `snapshot` in beiden Sprachen; die CLI meldet ein unbekanntes
+    Profil und eine unlesbare Datenbank mit einer Zeile und Code 2; `backup_places` verträgt
+    `#`, `?` und `%` im Profilpfad; nach dem letzten DNS-Versuch keine Pause mehr.
+  - Zurückgezogen: „`snapshot` behält beim zweiten Versuch eine alte `-wal`-Kopie“. Nachgestellt
+    mit einer echten WAL: SQLite löscht sie beim Schließen der Kopie selbst, der zweite Versuch
+    las die neuen Daten. Nichts geändert.
 
 ## Testprofil
 
@@ -123,3 +143,18 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
   auflösbar ist) erscheinen als „tot“. Abhilfe: Domain mit `w` von der Prüfung ausnehmen.
 - 18 Links eines Netzwerks mit Anmeldepflicht landen auf der Startseite; sie
   stehen unter „Seite weg?“, nicht unter „tot“.
+- Architektur-Prüfung (2026-12-08, Mad hat sie gewünscht; Subagent mit frischem Kontext, die
+  Punkte 1 bis 3 von Claude am Code nachgelesen). Keine Import-Zyklen; `places`, `checker`,
+  `firefox`, `review` und `store` sind sauber geschnitten. Noch nichts umgebaut, Mad entscheidet:
+  1. Die Logik für Planen, Ignorieren, Whitelist und Rückgängig steckt in der Textual-App
+     (`tui.py`, `_queue` bis `_change_settings`). Sie ist nur über die Oberfläche testbar, und ein
+     CLI-Befehl müsste sie kopieren. Vorschlag: eigenes Modul ohne Textual. Mittel.
+  2. CLI und TUI laden die Zeilen und wählen die Prüf-Kandidaten je für sich (`cli.py` im
+     Zweig `check`/`firefox`, `tui.py` in `reload` und `_check`). Vorschlag: je eine Funktion in
+     `review.py`. Klein.
+  3. Die Schlüssel der Prüf-Notizen (`note.*`) stehen in der Datenbank. Wird einer umbenannt,
+     verschwindet der Detailtext alter Prüfungen ohne Fehler (`store._notes`). Vorschlag: ein
+     Test, der die gespeicherten Schlüssel festhält. Klein.
+  4. Klein: `check_and_record` baut seinen `Checker` selbst, Tests ersetzen ihn per
+     `monkeypatch`; `Store` hat kein `close`; `checker.py` importiert `within` aus `settings.py`.
+  5. So lassen: Sprache als globaler Zustand mit Neustart beim Wechsel; `checker.py` nicht teilen.

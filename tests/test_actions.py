@@ -1,11 +1,14 @@
+import asyncio
 import fcntl
 import os
 from pathlib import Path
 
 import pytest
 
+from bookmark_doctor import actions
 from bookmark_doctor.actions import apply_pending
-from bookmark_doctor.profiles import Profile
+from bookmark_doctor.checker import CheckResult, Status
+from bookmark_doctor.profiles import Profile, firefox_running, hold_profile_lock
 from bookmark_doctor.store import Change, Store
 
 
@@ -66,3 +69,67 @@ def test_apply_refuses_while_firefox_holds_the_lock(db, profile) -> None:
         os.kill(pid, 9)
         os.waitpid(pid, 0)
         os.close(fd)
+
+
+def fake_checker(status: Status) -> type:
+    class Fake:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return None
+
+        async def online(self) -> bool:
+            return True
+
+        async def check_many(self, urls, on_result=None):
+            return [CheckResult(u, status, checked_at=1) for u in urls]
+
+    return Fake
+
+
+URLS = [f"https://h{i}.example/" for i in range(40)]
+
+
+def test_a_recheck_of_links_that_are_all_dead_is_recorded(tmp_path: Path, monkeypatch) -> None:
+    store = Store(tmp_path / "state.sqlite")
+    monkeypatch.setattr(actions, "Checker", fake_checker(Status.DEAD))
+    asyncio.run(actions.check_and_record(store, URLS))
+    assert len(store.verdicts()) == 40
+
+
+def test_a_run_where_most_links_fail_to_connect_is_discarded(tmp_path: Path, monkeypatch) -> None:
+    store = Store(tmp_path / "state.sqlite")
+    monkeypatch.setattr(actions, "Checker", fake_checker(Status.ERROR))
+    with pytest.raises(RuntimeError):
+        asyncio.run(actions.check_and_record(store, URLS))
+    assert store.verdicts() == {}
+
+
+def can_lock_from_another_process(profile: Profile) -> bool:
+    read, write = os.pipe()
+    pid = os.fork()
+    if pid == 0:
+        fd = os.open(profile.path / ".parentlock", os.O_RDWR)
+        try:
+            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            os.write(write, b"1")
+        except OSError:
+            os.write(write, b"0")
+        os._exit(0)
+    os.waitpid(pid, 0)
+    return os.read(read, 1) == b"1"
+
+
+def test_asking_for_firefox_during_a_write_keeps_the_profile_locked(profile) -> None:
+    with hold_profile_lock(profile):
+        assert not firefox_running(profile)  # we hold the lock ourselves
+        assert not can_lock_from_another_process(profile)
+
+
+def test_a_second_write_in_the_same_process_is_refused(profile) -> None:
+    with hold_profile_lock(profile):
+        with pytest.raises(RuntimeError), hold_profile_lock(profile):
+            pass
+        assert not can_lock_from_another_process(profile)
+    assert can_lock_from_another_process(profile)

@@ -200,6 +200,14 @@ TEXTS: dict[str, dict[str, str]] = {
         "de": "Kein Firefox-Profil mit places.sqlite gefunden.",
     },
     "err.profile_not_found": {"en": "Profile {name} not found.", "de": "Profil {name} nicht gefunden."},
+    "err.snapshot": {
+        "en": "Could not read a clean copy of places.sqlite.",
+        "de": "Konnte keine saubere Kopie von places.sqlite lesen.",
+    },
+    "err.write_running": {
+        "en": "A write to this profile is already running.",
+        "de": "In dieses Profil wird gerade schon geschrieben.",
+    },
     "err.firefox_running": {
         "en": "Firefox is still running with this profile. Please close Firefox.",
         "de": "Firefox läuft noch mit diesem Profil. Bitte Firefox schließen.",

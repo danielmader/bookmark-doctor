@@ -43,6 +43,11 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _failed(reason: Exception) -> int:
+    print(reason, file=sys.stderr)
+    return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     choose_language(argv)
     args = build_parser().parse_args(argv)
@@ -57,17 +62,25 @@ def main(argv: list[str] | None = None) -> int:
         for p in discover_profiles():
             print(p.label(), t("profile.running") if firefox_running(p) else "")
         return 0
-    if args.command in (None, "tui"):
+    wants_tui = args.command in (None, "tui")
+    try:
+        profile = None if wants_tui and not args.profile else find_profile(args.profile)
+    except LookupError as exc:
+        return _failed(exc)
+    if wants_tui:
         from bookmark_doctor.tui import run
 
-        run(find_profile(args.profile) if args.profile else None, getattr(args, "category", "problems"))
+        run(profile, getattr(args, "category", "problems"))
         return 0
 
-    profile = find_profile(args.profile)
+    assert profile is not None
     store = Store.for_profile(profile)
     if args.command in ("check", "firefox"):
-        with snapshot(profile) as conn:
-            bookmarks = load_bookmarks(conn)
+        try:
+            with snapshot(profile) as conn:
+                bookmarks = load_bookmarks(conn)
+        except RuntimeError as exc:
+            return _failed(exc)
         prefs = settings.load()
         rows = build_rows(bookmarks, store.verdicts(), store.ignored(), store.pending(), prefs)
         candidates = [r for r in rows if not r.ignored]
@@ -85,8 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             asyncio.run(run)
         except RuntimeError as exc:
-            print(exc, file=sys.stderr)
-            return 2
+            return _failed(exc)
         rows = build_rows(bookmarks, store.verdicts(), store.ignored(), store.pending(), prefs)
         print("\n".join(summary_lines(rows)))
         return 0
@@ -94,8 +106,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             report = actions.apply_pending(profile, store)
         except RuntimeError as exc:
-            print(exc, file=sys.stderr)
-            return 2
+            return _failed(exc)
         print(t("cli.applied", applied=len(report.applied), gone=len(report.gone),
                 invalid=len(report.invalid), backup=report.backup_dir))
         return 0 if not report.invalid else 1

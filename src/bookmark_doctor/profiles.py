@@ -3,6 +3,7 @@
 import configparser
 import fcntl
 import os
+import threading
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -93,9 +94,22 @@ def _parentlock(profile: Profile) -> Path:
     return profile.path / ".parentlock"
 
 
+# Locks this process holds. A POSIX lock never conflicts inside one process, and closing any
+# descriptor of the file drops it, so a second look at a held lock must not open the file.
+_held: set[Path] = set()
+_held_guard = threading.Lock()
+
+
 def firefox_running(profile: Profile) -> bool:
     """True while a Firefox (any install, any PID namespace) holds the profile lock."""
     lock = _parentlock(profile)
+    with _held_guard:
+        if lock in _held:
+            return False
+        return _locked_by_another_process(lock)
+
+
+def _locked_by_another_process(lock: Path) -> bool:
     if not lock.exists():
         return False
     fd = os.open(lock, os.O_RDWR)
@@ -113,15 +127,20 @@ def firefox_running(profile: Profile) -> bool:
 @contextmanager
 def hold_profile_lock(profile: Profile) -> Generator[None]:
     """Take Firefox's own profile lock, so Firefox cannot start while we write."""
-    fd = os.open(_parentlock(profile), os.O_RDWR | os.O_CREAT, 0o644)
-    try:
+    lock = _parentlock(profile)
+    with _held_guard:
+        if lock in _held:
+            raise RuntimeError(t("err.write_running"))
+        fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o644)
         try:
             fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
+            os.close(fd)
             raise RuntimeError(t("err.firefox_running")) from None
-        try:
-            yield
-        finally:
-            fcntl.lockf(fd, fcntl.LOCK_UN)
+        _held.add(lock)
+    try:
+        yield
     finally:
-        os.close(fd)
+        with _held_guard:
+            _held.discard(lock)
+            os.close(fd)  # closing releases the lock

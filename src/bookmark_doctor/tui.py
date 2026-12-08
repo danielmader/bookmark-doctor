@@ -6,7 +6,7 @@ Texts are read when this module is imported, so the language must be set before 
 import os
 import sys
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from contextlib import suppress
 from datetime import datetime
 from typing import ClassVar
@@ -70,6 +70,10 @@ def _merge(old: Change | None, new: Change) -> Change:
         new.url if new.url is not None else old.url,
         new.tags if new.tags is not None else old.tags,
     )
+
+
+def _same_tags(a: Iterable[str], b: Iterable[str]) -> bool:
+    return sorted(a, key=str.lower) == sorted(b, key=str.lower)
 
 
 def _hosts(rows: list[Row]) -> str:
@@ -378,14 +382,16 @@ class EditScreen(ModalScreen[Change | None]):
     def action_save(self) -> None:
         title, url, tags = self._value("title"), self._value("url").strip(), _tags(self._value("tags"))
         b = self.row.bookmark
+        # The dialog started from the plan, so what it shows is the whole plan: a field set back to the
+        # bookmark's own value is planned no longer.
         change = Change(
             b.guid, "update",
             title if title != b.title else None,
             url if url != b.url else None,
-            tags if sorted(tags, key=str.lower) != sorted(b.tags, key=str.lower) else None,
+            tags if not _same_tags(tags, b.tags) else None,
         )
-        unchanged = change.title is None and change.url is None and change.tags is None
-        self.dismiss(None if unchanged else change)
+        untouched = (title, url) == (self.start_title, self.start_url) and _same_tags(tags, self.start_tags)
+        self.dismiss(None if untouched else change)
 
     @on(Button.Pressed, "#cancel")
     def action_cancel(self) -> None:
@@ -903,9 +909,16 @@ class BookmarkDoctor(App):
             return
 
         def done(change: Change | None) -> None:
-            if change:
-                self._queue([change], "key.edit")
+            if change is None:
+                return
+            assert self.store is not None
+            self._remember("key.edit")
+            if (change.title, change.url, change.tags) == (None, None, None):
+                self.store.unqueue([guid])
+            else:
+                self.store.queue(change)  # replaces the plan; _merge would keep the fields taken back
                 self.notify(t("ui.queued"))
+            self.rebuild()
 
         known = Counter(tag for r in self.rows for tag in _planned_tags(r))
         self.push_screen(EditScreen(self.by_guid[guid], known), done)

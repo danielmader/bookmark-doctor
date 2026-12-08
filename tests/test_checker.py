@@ -382,3 +382,40 @@ def test_dns_refusal_halves_the_pace() -> None:
 
     before, after = asyncio.run(go())
     assert after <= before / 2
+
+
+def test_a_url_httpx_cannot_parse_is_an_error_not_a_crash() -> None:
+    assert run(lambda req: html("ok"), "https://xn--a.com/").status is Status.ERROR
+
+
+def test_a_long_article_that_mentions_a_parking_service_is_not_parked() -> None:
+    para = "<p>An ordinary paragraph of an article about hosting and web sites in general.</p>"
+    mention = "<p>Services like Afternic and Sedo list a parked domain for you.</p>"
+    page = f"<html><title>How domains are sold</title><body>{para * 300}{mention}{para * 200}</body></html>"
+    assert run(lambda req: html(page), "https://blog.example.com/post").status is Status.OK
+
+
+def test_a_parking_page_made_of_scripts_is_parked() -> None:
+    script = f"<script src='https://img.sedoparking.com/a.js'></script><script>{'var a = 1;' * 3000}</script>"
+    page = f"<html><title>example.com</title><body>{script}<p>Related searches</p></body></html>"
+    assert run(lambda req: html(page), "https://example.com/").status is Status.PARKED
+
+
+def test_the_last_failed_dns_attempt_does_not_pause_the_run() -> None:
+    async def go():
+        async with make_checker(dns_failure(socket.EAI_AGAIN), new_hosts_per_second=8, dns_retries=2) as c:
+            result = await c.check("https://example.com/")
+            return result.status, c._dns_ok.is_set(), c._pacer.rate
+
+    # three attempts, a pause after the first two only
+    assert asyncio.run(go()) == (Status.ERROR, True, 2)
+
+
+def test_a_host_the_resolver_cannot_encode_is_an_error_not_a_crash() -> None:
+    def no_answer(req):
+        raise httpx.ConnectTimeout("slow", request=req)
+
+    def cannot_encode(host: str) -> list[str]:
+        raise UnicodeError("label empty or too long")
+
+    assert run(no_answer, "https://example.com/", cannot_encode).status is Status.ERROR

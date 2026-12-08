@@ -619,3 +619,31 @@ def test_the_tag_list_stays_closed_until_the_tag_line_is_edited(tagged_profile: 
             return offers.has_class("open"), offers.option_count
 
     assert asyncio.run(go()) == (False, 0)  # the line ends in "news", a known tag: no list of its own on opening
+
+
+@pytest.mark.parametrize(("planned", "typed", "left"), [
+    ({"title": "X"}, {"title": "C"}, None),  # back to the bookmark's own title: nothing is planned any more
+    ({"title": "X", "url": "https://example.com/new"}, {"title": "C"}, {"url": "https://example.com/new"}),
+    ({"tags": ("news",)}, {"tags": ""}, None),
+    ({"title": "X"}, {}, {"title": "X"}),  # saved untouched: the plan stays
+    ({"title": "X"}, {"url": "https://example.com/new"}, {"title": "X", "url": "https://example.com/new"}),
+])
+def test_the_edit_dialog_can_take_a_planned_field_back(tagged_profile: Profile, planned, typed, left) -> None:
+    async def go():
+        app = BookmarkDoctor(tagged_profile, "untagged")  # only C
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            guid = app.rows[-1].bookmark.guid
+            assert app.by_guid[guid].bookmark.title == "C" and app.store is not None
+            app.store.queue(Change(guid, "update", **planned))
+            app.rebuild()
+            await pilot.press("e")
+            await pilot.pause()
+            for field, text in typed.items():
+                app.screen.query_one(f"#{field}", Input).value = text
+            await pilot.press("ctrl+s")
+            await pilot.pause()
+            return guid, app.store.pending()
+
+    guid, pending = asyncio.run(go())
+    assert pending == ({guid: Change(guid, "update", **left)} if left else {})

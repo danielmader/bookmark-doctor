@@ -13,7 +13,9 @@ from bookmark_doctor.store import Store
 
 # More failures than this share in one run points at our network, not the links.
 _SUSPICIOUS_SHARE = 0.5
-_NETWORKISH = {Status.ERROR, Status.TIMEOUT, Status.DEAD}
+# A dead link is an answer, not a failure: the server said 404, or the resolver said "no such
+# domain" in a run whose probe sites resolved (Checker.online).
+_NETWORKISH = {Status.ERROR, Status.TIMEOUT}
 # A site can change in a month; then a plain check that is turned away counts again.
 _FIREFOX_VERDICT_LIFE = 30 * 86400
 

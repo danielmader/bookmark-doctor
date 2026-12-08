@@ -44,6 +44,9 @@ _PARKED_BODY = (
     "hugedomains.com", "afternic", "dan.com/buy-domain", "this domain has expired",
     "domain is parked", "parked domain",
 )
+# A parking page shows little text, whatever its scripts weigh; an article that mentions one of the
+# names above shows a lot.
+_PARKED_TEXT_MAX = 4 * 1024
 # What bot checks tell the reader. Challenge pages sent with 200 are small, and real pages can
 # load the same scripts, so only small pages count, by their title or visible text.
 CHALLENGE_PHRASES = (
@@ -182,13 +185,16 @@ def parked_marker(url: str, lowered: str) -> str | None:
     if len(lowered) < _LANDER_MAX and _PARKING_LANDER.search(lowered):
         return "/lander"
     host = (urlsplit(url).hostname or "").removeprefix("www.")
+    text = visible_text(lowered)
     if host and len(lowered) < _SELLS_ITSELF_MAX:
         # the host on its own (www. allowed), not part of a longer name such as notexample.com or
         # example.com.other.example
-        text, own = visible_text(lowered), rf"(?<![\w.-])(?:www\.)?{re.escape(host)}(?![\w-]|\.\w)"
+        own = rf"(?<![\w.-])(?:www\.)?{re.escape(host)}(?![\w-]|\.\w)"
         for pattern in _OWN_DOMAIN:
             if m := re.search(pattern.format(own=own), text):
                 return m[1]
+    if len(text) >= _PARKED_TEXT_MAX:
+        return None
     return next((m for m in _PARKED_BODY if m in lowered), None)
 
 
@@ -307,6 +313,10 @@ _DNS_GONE = {socket.EAI_NONAME, getattr(socket, "EAI_NODATA", socket.EAI_NONAME)
 Outcome = tuple[Status, Notes, int | None, str | None, str | None]
 
 
+def _failed(exc: Exception) -> Outcome:
+    return Status.ERROR, (msg("note.http_error", error=f"{type(exc).__name__}: {exc}"),), None, None, None
+
+
 class Checker:
     def __init__(
         self, *, timeout: float = 15, retry_timeout: float = 40, concurrency: int = 16,
@@ -361,10 +371,16 @@ class Checker:
         async with self._global, self._hosts.setdefault(host, asyncio.Semaphore(self._per_host_limit)):
             for attempt in range(self._dns_retries + 1):
                 await self._dns_ok.wait()
-                outcome = await self._check(url, host)
+                try:
+                    outcome = await self._check(url, host)
+                except (httpx.InvalidURL, UnicodeError) as exc:
+                    # httpx, idna (a UnicodeError) or the resolver cannot read the address; one such
+                    # bookmark must not end the run
+                    outcome = _failed(exc)
                 if outcome is not None:
                     break
-                self._pause_dns()
+                if attempt < self._dns_retries:  # a pause holds every task, so only before another try
+                    self._pause_dns()
             else:
                 outcome = (Status.ERROR, (msg("note.dns_trouble"),), None, None, None)
         status, notes, code, final, suggestion = outcome
@@ -404,7 +420,7 @@ class Checker:
             status = Status.LOCAL if await self._local(host) else Status.ERROR
             return status, (msg("note.connect_failed", error=exc),), None, None, None
         except httpx.HTTPError as exc:
-            return Status.ERROR, (msg("note.http_error", error=f"{type(exc).__name__}: {exc}"),), None, None, None
+            return _failed(exc)
         status, detail, suggestion = classify(url, fetched)
         return status, detail, fetched.status_code, fetched.final_url, suggestion
 
