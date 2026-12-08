@@ -732,7 +732,8 @@ class BookmarkDoctor(App):
         links.update(table)
         self._fit_detail(table)
         lines = [f"[yellow]{escape(t('ui.planned', change=r.change_label))}[/yellow]"] if r.change else []
-        lines.append(f"[b]{escape(b.title)}[/b]  –  {escape(b.folder)}")
+        lines.append(f"[b]{escape(b.title)}[/b]")
+        lines.append(escape(f"{t('ui.folder')}: {b.folder}"))
         c = row_category(r)
         detail_text = r.verdict.result.detail if r.verdict else ""
         lines.append(f"[bold {COLORS[c.key]}]{c.symbol} {escape(r.status_label)}[/]  {escape(detail_text)}".rstrip())

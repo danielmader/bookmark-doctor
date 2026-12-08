@@ -92,7 +92,7 @@ def load_bookmarks(conn: sqlite3.Connection) -> list[Bookmark]:
           SELECT id, CASE guid {names} ELSE IFNULL(title, '') END
           FROM moz_bookmarks WHERE parent = (SELECT id FROM moz_bookmarks WHERE guid = 'root________')
           UNION ALL
-          SELECT b.id, f.path || '/' || IFNULL(b.title, '')
+          SELECT b.id, f.path || ' > ' || IFNULL(b.title, '')
           FROM moz_bookmarks b JOIN folders f ON b.parent = f.id WHERE b.type = {TYPE_FOLDER}
         ),
         tags_root(id) AS (SELECT id FROM moz_bookmarks WHERE guid = 'tags________')

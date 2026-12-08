@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## 1.0.2 – 2026-12-08
+
+- Der Detailbereich zeigt den Ablagepfad in einer eigenen Zeile. Die Ordner eines Pfads trennt
+  jetzt überall ` > ` statt `/`.
+
 ## 1.0.1 – 2026-12-08
 
 - Scheitert beim Schreiben aus der Textoberfläche schon das Öffnen der eigenen Zustandsdatei, kommt
