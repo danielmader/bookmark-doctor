@@ -11,6 +11,7 @@ from contextlib import suppress
 from datetime import datetime
 from typing import ClassVar
 
+from rich.table import Table
 from rich.text import Text
 from textual import events, on, work
 from textual.app import App, ComposeResult
@@ -56,6 +57,7 @@ from bookmark_doctor.store import Change, Store
 
 BATCH = 10
 UNDO_STEPS = 50  # steps z can take back
+DETAIL_HEIGHT = 9  # lines of the detail panel, border included, unless long URLs need more
 SIDEBAR_TEXT = 22  # text cells inside the sidebar: its width minus border, padding and scrollbar
 
 
@@ -167,6 +169,22 @@ def _status_cell(r: Row) -> Text:
         return Text("✎ " + r.change_label, style=f"bold {color}")
     c = row_category(r)
     return Text.assemble(_symbol(c), " ", (r.status_label, COLORS[c.key]))
+
+
+def _link_table(r: Row) -> Table:
+    """The bookmark's URL, where it lands and the suggestion, one below the other for comparing."""
+    final = r.verdict.result.final_url if r.verdict else None
+    urls = [("ui.address", r.bookmark.url)]
+    if final and final not in (r.bookmark.url, r.suggestion):
+        urls.append(("ui.lands_on", final))
+    if r.suggestion:
+        urls.append(("ui.suggestion_label", r.suggestion))
+    table = Table.grid(padding=(0, 1))
+    table.add_column(no_wrap=True)
+    table.add_column(overflow="fold")  # a long URL wraps below itself, not below the label
+    for key, url in urls:
+        table.add_row(t(key), Text(url, style=f"underline {BLUE}"))
+    return table
 
 
 def _care_cell(r: Row) -> Text:
@@ -466,8 +484,10 @@ class BookmarkDoctor(App):
     #categories { width: 28; border-right: solid $primary; }
     #search { margin: 0 0; }
     #table { height: 1fr; }
-    #detail { height: 9; border-top: solid $primary; padding: 0 1; }
+    #detail { border-top: solid $primary; padding: 0 1; }
+    #detail-info { height: 1fr; min-height: 2; }
     #detail-text { height: auto; }
+    #detail-links { height: auto; }
     #progress { display: none; }
     #progress.running { display: block; }
     .dialog { width: 90; max-width: 100%; height: auto; max-height: 90%; padding: 1 2; border: thick $primary;
@@ -534,8 +554,10 @@ class BookmarkDoctor(App):
             with Vertical():
                 yield Input(placeholder=t("ui.search"), id="search")
                 yield DataTable(id="table", cursor_type="row", zebra_stripes=True)
-                with VerticalScroll(id="detail"):  # long titles and URLs must not hide the rest
-                    yield Static("", id="detail-text")
+                with Vertical(id="detail"):
+                    with VerticalScroll(id="detail-info"):  # long titles must not hide the rest
+                        yield Static("", id="detail-text")
+                    yield Static("", id="detail-links")  # the URLs, always in sight at the bottom
         yield ProgressBar(id="progress", show_eta=True)
         yield KeyBar()
 
@@ -637,6 +659,14 @@ class BookmarkDoctor(App):
 
     def on_resize(self) -> None:
         self.call_after_refresh(self.fit_columns)
+        self.call_after_refresh(self.show_detail)  # the panel height depends on the screen height
+
+    def _fit_detail(self, links: Table) -> None:
+        """Grow the detail panel so long URLs show in full, keeping two lines of the rest, up to half the screen."""
+        box = self.query_one("#detail")
+        width = box.content_region.width or self.size.width - 30
+        lines = len(self.console.render_lines(links, self.console.options.update_width(width), pad=False))
+        box.styles.height = max(DETAIL_HEIGHT, min(1 + 2 + lines, self.size.height // 2))  # border, info, URLs
 
     def fit_columns(self) -> None:
         table = self.query_one("#table", DataTable)
@@ -666,15 +696,20 @@ class BookmarkDoctor(App):
         return [self.by_guid[guid]] if guid else []
 
     def show_detail(self) -> None:
-        detail = self.query_one("#detail-text", Static)
+        detail, links = self.query_one("#detail-text", Static), self.query_one("#detail-links", Static)
         guid = self.current_guid()
         if not guid or self.store is None:
             detail.update("")
+            links.update("")
+            self.query_one("#detail").styles.height = DETAIL_HEIGHT
             return
         r = self.by_guid[guid]
         b = r.bookmark
+        table = _link_table(r)
+        links.update(table)
+        self._fit_detail(table)
         lines = [f"[yellow]{escape(t('ui.planned', change=r.change_label))}[/yellow]"] if r.change else []
-        lines += [f"[b]{escape(b.title)}[/b]  –  {escape(b.folder)}", escape(b.url)]
+        lines.append(f"[b]{escape(b.title)}[/b]  –  {escape(b.folder)}")
         c = row_category(r)
         detail_text = r.verdict.result.detail if r.verdict else ""
         lines.append(f"[bold {COLORS[c.key]}]{c.symbol} {escape(r.status_label)}[/]  {escape(detail_text)}".rstrip())
@@ -685,12 +720,6 @@ class BookmarkDoctor(App):
             lines.append(escape(f"{t('ui.tags')}: {', '.join(b.tags)}"))
         if b.keyword:
             lines.append(escape(t("ui.keyword", keyword=b.keyword)))
-        if r.verdict:
-            res = r.verdict.result
-            if res.final_url and res.final_url != b.url:
-                lines.append(escape(t("ui.lands_on", url=res.final_url)))
-        if r.suggestion:
-            lines.append(escape(t("ui.suggestion_key", url=r.suggestion)))
         if r.domain_skipped:
             lines.append(t("ui.domain_skipped"))
         history = self.store.history(b.url, 5)
@@ -699,7 +728,7 @@ class BookmarkDoctor(App):
                 f"{datetime.fromtimestamp(at).strftime(t('fmt.time'))} {status_label(status)}" for at, status in history
             )))
         detail.update("\n".join(lines))
-        self.query_one("#detail", VerticalScroll).scroll_home(animate=False)  # each row starts at its top
+        self.query_one("#detail-info", VerticalScroll).scroll_home(animate=False)  # each row starts at its top
 
     # -- events --
 

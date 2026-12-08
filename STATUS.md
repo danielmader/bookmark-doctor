@@ -98,6 +98,10 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
 - Rückgängig mit `z` (Mad, 2026-12-08): nimmt `i`, `w`, `e`, `u`, `d` und `x` Schritt für Schritt
   zurück, bis zu 50 Schritte, nur in der laufenden Sitzung; nach `a` und einem Profilwechsel ist
   die Liste leer.
+- URLs im Detailbereich (Mad, 2026-12-08): Adresse, „landet auf“ (nur wenn anders als Adresse und
+  Vorschlag) und Vorschlag stehen ganz unten, untereinander, mit gemeinsamer Einrückung, blau und
+  unterstrichen. Brauchen lange URLs mehr Platz, wird der Bereich höher (höchstens die halbe
+  Bildschirmhöhe); der übrige Text scrollt darüber.
 
 ## Testprofil
 

@@ -229,7 +229,7 @@ def test_a_planned_change_stays_visible_in_a_full_detail_panel(busy_profile: Pro
             await pilot.pause()
             await pilot.press("d", "y")
             await pilot.pause()
-            box, text = app.query_one("#detail"), app.query_one("#detail-text")
+            box, text = app.query_one("#detail-info"), app.query_one("#detail-text")
             shown = Region(0, 0, text.size.width, box.scrollable_content_region.height)
             return "\n".join(s.text for s in text.render_lines(shown))
 
@@ -528,3 +528,37 @@ def test_undo_takes_back_the_last_steps_one_by_one(profile: Profile) -> None:
     assert planned == ["delete"]
     assert left == []
     assert not can_undo
+
+
+def test_address_and_suggestion_stand_aligned_at_the_bottom_of_the_detail_panel(profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(profile, "tracker")
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            box, links = app.query_one("#detail"), app.query_one("#detail-links")
+            strips = links.render_lines(Region(0, 0, links.size.width, links.size.height))
+            lines = [s.text.rstrip() for s in strips]
+            url_styles = [seg.style for s in strips for seg in s if "example.com" in seg.text and seg.style]
+            return lines, url_styles, links.region.bottom, box.content_region.bottom
+
+    lines, url_styles, links_bottom, box_bottom = asyncio.run(go())
+    address, suggestion = lines[-2:]
+    assert address.startswith("Address:") and address.endswith("https://example.com/b?utm_source=mail")
+    assert suggestion.startswith("Suggestion:") and suggestion.endswith("https://example.com/b")
+    assert address.index("https") == suggestion.index("https")  # one below the other, to compare
+    assert len(url_styles) == 2 and all(s.underline for s in url_styles)
+    assert links_bottom == box_bottom  # the last lines of the panel
+
+
+def test_long_urls_make_the_detail_panel_taller_instead_of_being_cut(busy_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(busy_profile, "all")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            box, info, links = (app.query_one(f"#{w}") for w in ("detail", "detail-info", "detail-links"))
+            return box.content_region, info.region, links.region, links.virtual_size.height
+
+    box, info, links, needed = asyncio.run(go())
+    assert links.height == needed  # every wrapped line of both URLs
+    assert links.bottom == box.bottom
+    assert info.height >= 2 and info.bottom == links.y
