@@ -123,3 +123,21 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
   auflösbar ist) erscheinen als „tot“. Abhilfe: Domain mit `w` von der Prüfung ausnehmen.
 - 18 Links eines Netzwerks mit Anmeldepflicht landen auf der Startseite; sie
   stehen unter „Seite weg?“, nicht unter „tot“.
+- Code-Review des ganzen Pakets (2026-12-08, Mad hat es gewünscht; Claude, `/code-review`).
+  Zehn Befunde, noch keiner behoben. Die ersten drei und der fünfte sind nachgestellt, der
+  vierte ist aus dem Code gelesen:
+  1. `Checker.check` fängt nur `httpx.HTTPError`. Eine URL wie `https://xn--a.com/` wirft
+     `idna.core.InvalidCodepoint`; die ganze Prüfung bricht ab, nichts wird gespeichert.
+  2. `parked_marker` sucht die Wörter aus `_PARKED_BODY` im ganzen Seitentext. Ein langer
+     Artikel, der „Afternic“ nur erwähnt, gilt als „geparkt“ und damit als Löschkandidat.
+  3. `check_and_record` zählt `DEAD` zu den Netzwerkfehlern. Eine Nachprüfung von 20 oder
+     mehr Links, von denen mehr als die Hälfte tot ist, wird verworfen („Netzwerk gestört“).
+  4. Bearbeiten-Dialog: Ein geplantes Feld lässt sich nicht auf den alten Wert zurücksetzen;
+     `_merge` behält die alte Planung. Abhilfe bisher: `u`.
+  5. `firefox_running` und `hold_profile_lock` nutzen beide `fcntl.lockf`. Ruft derselbe
+     Prozess `firefox_running` während eines `apply` auf (zweites `a` in der TUI), ist die
+     Sperre weg.
+  6. Kleiner: `snapshot` kann beim zweiten Versuch eine alte `-wal`-Kopie behalten; dessen
+     Fehlermeldung ist fest deutsch; die CLI zeigt bei unbekanntem Profil einen Traceback;
+     `backup_places` baut die SQLite-URI ohne Escaping (`#`, `?`, `%` im Pfad); nach dem
+     letzten DNS-Versuch wartet die Prüfung noch einmal 70 s.
