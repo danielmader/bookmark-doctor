@@ -114,3 +114,10 @@ def test_a_plan_replaced_by_itself_is_no_step(session: Session) -> None:
     session.forget_undo()
     session.replace_plan(same, "key.edit")
     assert not session.can_undo
+
+
+def test_unignoring_an_address_leaves_the_settings_file_alone(session: Session) -> None:
+    session.ignore(session.rows[:1])
+    assert not settings.path().exists()
+    session.unignore(session.rows[:1])
+    assert not settings.path().exists()

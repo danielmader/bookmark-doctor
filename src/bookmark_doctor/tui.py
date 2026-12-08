@@ -1024,7 +1024,7 @@ class BookmarkDoctor(App):
         if report.invalid:
             msg += "\n" + t("ui.invalid", items="; ".join(report.invalid))
         self.call_from_thread(self.notify, msg, timeout=15)
-        self.call_from_thread(self.review.forget_undo)
+        self.call_from_thread(lambda: self.review.forget_undo())  # the session of the moment, on the UI thread
         self.call_from_thread(self.reload)
 
 

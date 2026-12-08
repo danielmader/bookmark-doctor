@@ -93,7 +93,9 @@ class Session:
         rows = list(rows)
         self._remember("key.unignore")
         self.store.set_ignored({r.bookmark.url for r in rows}, False)
-        self._change_settings([r for r in rows if r.domain_skipped], "unskip")
+        skipped = [r for r in rows if r.domain_skipped]
+        if skipped:  # an address alone leaves the settings file as it is
+            self._change_settings(skipped, "unskip")
         self.refresh()
 
     def whitelist(self, rows: Iterable[Row], step: str, label_key: str) -> None:
