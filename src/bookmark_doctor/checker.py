@@ -15,6 +15,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
+from html.parser import HTMLParser
 from typing import NamedTuple, Self
 from urllib.parse import urlsplit, urlunsplit
 
@@ -61,10 +62,7 @@ CHALLENGE_PHRASES = (
 _CHALLENGE_MAX = 16 * 1024
 READER_HEAD = 300  # characters of visible text that count; further down, words like "blocked" are content
 _TITLE = re.compile(r"<title[^>]*>([^<]*)</title>")
-_ANY_CASE_TITLE = re.compile(_TITLE.pattern, re.IGNORECASE)  # _TITLE reads lowered pages
-_SITE_NAME = re.compile(
-    r"""<meta\b(?=[^>]*\b(?:property|name)=["']og:site_name["'])[^>]*\bcontent=(["'])(.*?)\1""", re.IGNORECASE,
-)
+_NAME_MAX = 300  # characters of a page title or site name worth keeping
 _HIDDEN = re.compile(r"<(script|style)\b.*?</\1>", re.DOTALL)
 _TAG = re.compile(r"<[^>]*>")
 # GoDaddy parks a domain with a near-empty page whose script jumps to /lander, its sales page.
@@ -172,14 +170,45 @@ def visible_text(lowered: str) -> str:
     return html.unescape(_TAG.sub(" ", _HIDDEN.sub(" ", lowered)))
 
 
+def one_line(text: str) -> str:
+    """Text as one short line, the way a title bar shows it."""
+    return " ".join(text.split())[:_NAME_MAX]
+
+
+class _PageNames(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.title: str | None = None  # None until a <title> opens
+        self.site = ""
+        self._in_title = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "title" and self.title is None:
+            self.title, self._in_title = "", True
+        elif tag == "meta" and not self.site:
+            values = {k: v or "" for k, v in attrs}
+            if "og:site_name" in (values.get("property"), values.get("name")):
+                self.site = values.get("content", "")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "title":
+            self._in_title = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in_title:
+            self.title = (self.title or "") + data
+
+
 def page_names(body: str) -> tuple[str, str]:
-    """The page's title and the name the site gives itself, as a reader sees them."""
-    title = m[1] if (m := _ANY_CASE_TITLE.search(body)) else ""
-    site = m[2] if (m := _SITE_NAME.search(body)) else ""
-    return " ".join(html.unescape(title).split()), " ".join(html.unescape(site).split())
+    """The page's title and the name the site gives itself (og:site_name), as a reader sees them."""
+    parser = _PageNames()
+    parser.feed(body)
+    parser.close()
+    return one_line(parser.title or ""), one_line(parser.site)
 
 
 def challenge_phrase(text: str) -> str | None:
+    text = text.replace("’", "'")  # a typographic apostrophe, as in "you’re"
     return next((p for p in CHALLENGE_PHRASES if p in text), None)
 
 
@@ -323,6 +352,7 @@ def _gaierror(exc: BaseException) -> socket.gaierror | None:
 
 
 _DNS_GONE = {socket.EAI_NONAME, getattr(socket, "EAI_NODATA", socket.EAI_NONAME)}
+
 
 class Outcome(NamedTuple):
     status: Status

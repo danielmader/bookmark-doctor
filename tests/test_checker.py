@@ -5,7 +5,7 @@ import time
 import httpx
 import pytest
 
-from bookmark_doctor.checker import Checker, CheckResult, Status
+from bookmark_doctor.checker import Checker, CheckResult, Status, page_names
 
 
 def make_checker(handler, resolve=None, **kwargs) -> Checker:
@@ -115,6 +115,7 @@ def test_access_refused_is_bot_protection(code: int) -> None:
     "<html><head><title>Shop</title></head><body><h1>Ihr Browser wird überprüft...</h1></body></html>",
     "<html><head><title>Dein Browser wird geprüft!</title></head><body></body></html>",
     "<html><head><title>Making sure you&#39;re not a bot!</title></head><body></body></html>",
+    "<html><head><title>Making sure you’re not a bot!</title></head><body></body></html>",
     "<html><head><title>Verifying your request | Example Guard</title></head><body></body></html>",
     (
         '<html><head><META NAME="robots" CONTENT="noindex,nofollow"><script src="/_Incapsula_Resource?x=1">'
@@ -434,9 +435,34 @@ def test_a_working_page_keeps_its_title_and_site_name() -> None:
     assert (r.page_title, r.site_name) == ("Widgets & More | Shop", "Example Shop")
 
 
-def test_the_site_name_may_come_before_its_property() -> None:
-    page = "<title>Widgets</title><meta content='Example Shop' name='og:site_name'>"
-    assert run(lambda req: html(page), "https://example.com/a").site_name == "Example Shop"
+@pytest.mark.parametrize(("meta", "site"), [
+    ("<meta content='Example Shop' name='og:site_name'>", "Example Shop"),
+    ("<meta property=og:site_name content=Example>", "Example"),
+    ('<meta content="Example > Shop" property="og:site_name">', "Example > Shop"),
+    ('<meta property = "og:site_name" content = "Example Shop">', "Example Shop"),
+    ('<meta property="og:site_name" content="Example\nShop">', "Example Shop"),
+    ('<meta data-content="wrong" property="og:site_name" content="Example Shop">', "Example Shop"),
+    ('<META PROPERTY="og:site_name" CONTENT="Example &amp; Shop">', "Example & Shop"),
+])
+def test_the_site_name_is_read_however_its_tag_is_written(meta: str, site: str) -> None:
+    assert page_names(f"<head><title>Widgets</title>{meta}</head>") == ("Widgets", site)
+
+
+@pytest.mark.parametrize("meta", [
+    '<meta property="og:site_name_x" content="Wrong">', '<meta name="twitter:og:site_name" content="Wrong">',
+])
+def test_other_meta_tags_are_no_site_name(meta: str) -> None:
+    assert page_names(f"<title>Widgets</title>{meta}") == ("Widgets", "")
+
+
+def test_a_title_in_a_script_does_not_count() -> None:
+    page = '<head><script>document.write("<title>Wrong</title>")</script><title>Right one</title></head>'
+    assert page_names(page)[0] == "Right one"
+
+
+def test_a_page_title_is_cut_to_a_readable_length() -> None:
+    title, site = page_names(f"<title>{'word ' * 500}</title><meta property=og:site_name content='{'x' * 900}'>")
+    assert 0 < len(title) <= 300 and 0 < len(site) <= 300
 
 
 def test_a_title_tag_in_capitals_is_read_too() -> None:
