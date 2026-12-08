@@ -15,7 +15,8 @@ import time
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Self
+from html.parser import HTMLParser
+from typing import NamedTuple, Self
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -52,14 +53,15 @@ _PARKED_TEXT_MAX = 4 * 1024
 CHALLENGE_PHRASES = (
     "just a moment", "nur einen moment", "attention required", "client challenge", "challenge validation",
     "security check", "sicherheitsüberprüfung", "are you a robot", "verify you are human",
-    "verifying you are human", "browser wird überprüft", "checking your browser", "press & hold",
+    "verifying you are human", "browser wird überprüft", "browser wird geprüft", "checking your browser",
+    "making sure you're not a bot", "verifying your request", "press & hold",
     "has been denied", "incapsula incident", "ungewöhnlichen datenverkehr", "unusual traffic",
     "anfrage wurde blockiert", "request was blocked", "request blocked", "zugriff verweigert", "access denied",
     "ddos-guard",
 )
 _CHALLENGE_MAX = 16 * 1024
 READER_HEAD = 300  # characters of visible text that count; further down, words like "blocked" are content
-_TITLE = re.compile(r"<title[^>]*>([^<]*)</title>")
+_NAME_MAX = 300  # characters of a page title or site name worth keeping
 _HIDDEN = re.compile(r"<(script|style)\b.*?</\1>", re.DOTALL)
 _TAG = re.compile(r"<[^>]*>")
 # GoDaddy parks a domain with a near-empty page whose script jumps to /lander, its sales page.
@@ -77,10 +79,7 @@ _OWN_DOMAIN = (
     r"{own}\s+wird\s+[^\n]{{0,60}}?\b(geparkt)\b",
 )
 _PARKED_HOSTS = ("sedo.com", "dan.com", "hugedomains.com", "afternic.com", "parkingcrew.net", "bodis.com")
-_SOFT404_TITLE = re.compile(
-    r"<title[^>]*>[^<]*(404|not found|nicht gefunden|page not found|seite nicht gefunden)[^<]*</title>",
-    re.IGNORECASE,
-)
+_SOFT404_TITLE = re.compile(r"404|not found|nicht gefunden")
 ONLINE_PROBES = ("https://www.mozilla.org/", "https://www.wikipedia.org/", "https://www.debian.org/")
 _LOCAL_SUFFIXES = (".local", ".lan", ".home", ".internal", ".fritz.box", ".localdomain")
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")  # Tailscale and carrier NAT
@@ -116,6 +115,8 @@ class CheckResult:
     checked_at: float = 0.0
     elapsed: float = 0.0
     legacy_detail: str = ""  # checks stored before notes existed
+    page_title: str = ""
+    site_name: str = ""  # og:site_name, the name a site gives itself
 
     @property
     def detail(self) -> str:
@@ -165,17 +166,63 @@ def visible_text(lowered: str) -> str:
     return html.unescape(_TAG.sub(" ", _HIDDEN.sub(" ", lowered)))
 
 
+def one_line(text: str, limit: int | None = _NAME_MAX) -> str:
+    """Text as one short line, the way a title bar shows it."""
+    return " ".join(text.split())[:limit]
+
+
+class _PageNames(HTMLParser):
+    """The first <title> outside an <svg> (an icon's title) that closes; a cut-off one would take in the page."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.title: str | None = None
+        self.site = ""
+        self._draft: str | None = None
+        self._svg = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "svg":
+            self._svg += 1
+        elif tag == "body":
+            self._svg = 0  # an icon left open in the head
+        elif tag == "title" and self.title is None and not self._svg:
+            self._draft = ""
+        elif tag == "meta" and not self.site:
+            values = {k: v or "" for k, v in attrs}
+            if "og:site_name" in (values.get("property"), values.get("name")):
+                self.site = values.get("content", "")
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "svg":
+            self._svg = max(0, self._svg - 1)
+        elif tag == "title" and self._draft is not None:
+            self.title, self._draft = self._draft, None
+
+    def handle_data(self, data: str) -> None:
+        if self._draft is not None:
+            self._draft += data
+
+
+def page_names(body: str, limit: int | None = _NAME_MAX) -> tuple[str, str]:
+    """The page's title and the name the site gives itself (og:site_name), as a reader sees them."""
+    parser = _PageNames()
+    parser.feed(body)
+    parser.close()
+    return one_line(parser.title or "", limit), one_line(parser.site, limit)
+
+
 def challenge_phrase(text: str) -> str | None:
+    text = text.replace("’", "'")  # a typographic apostrophe, as in "you’re"
     return next((p for p in CHALLENGE_PHRASES if p in text), None)
 
 
-def _challenge(lowered: str) -> str | None:
+def _challenge(lowered: str, title: str) -> str | None:
     """What marks a small page as a bot check, if anything."""
     if len(lowered) >= _CHALLENGE_MAX:
         return None
     if "_incapsula_resource" in lowered:
         return "_incapsula_resource"
-    title = html.unescape(m[1]) if (m := _TITLE.search(lowered)) else ""
     head = " ".join(visible_text(lowered).split())[:READER_HEAD]
     return challenge_phrase(f"{title}\n{head}")
 
@@ -235,14 +282,15 @@ def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
         return Status.BLOCKED, (note,), None
     if code >= 400:
         return Status.ERROR, (msg("note.http", code=code),), None
-    challenge = _challenge(body)
+    title = page_names(f.body, limit=None)[0].lower()  # "not found" may stand at the end of a long title
+    challenge = _challenge(body, title)
     if challenge:
         return Status.BLOCKED, (msg("note.http_bot", code=code, marker=challenge),), None
     final_host = (urlsplit(f.final_url).hostname or "").lower()
     parked = parked_marker(url, body)
     if parked or any(within(final_host, h) for h in _PARKED_HOSTS):
         return Status.PARKED, (msg("note.parked", marker=parked or final_host),), None
-    if _SOFT404_TITLE.search(f.body):
+    if _SOFT404_TITLE.search(title):
         return Status.SOFT404, (msg("note.soft404_title"),), None
     if not f.history or _same_page(url, f.final_url):
         return Status.OK, (), None
@@ -310,11 +358,19 @@ def _gaierror(exc: BaseException) -> socket.gaierror | None:
 
 _DNS_GONE = {socket.EAI_NONAME, getattr(socket, "EAI_NODATA", socket.EAI_NONAME)}
 
-Outcome = tuple[Status, Notes, int | None, str | None, str | None]
+
+class Outcome(NamedTuple):
+    status: Status
+    notes: Notes
+    code: int | None = None
+    final: str | None = None
+    suggestion: str | None = None
+    page_title: str = ""
+    site_name: str = ""
 
 
 def _failed(exc: Exception) -> Outcome:
-    return Status.ERROR, (msg("note.http_error", error=f"{type(exc).__name__}: {exc}"),), None, None, None
+    return Outcome(Status.ERROR, (msg("note.http_error", error=f"{type(exc).__name__}: {exc}"),))
 
 
 class Checker:
@@ -382,9 +438,11 @@ class Checker:
                 if attempt < self._dns_retries:  # a pause holds every task, so only before another try
                     self._pause_dns()
             else:
-                outcome = (Status.ERROR, (msg("note.dns_trouble"),), None, None, None)
-        status, notes, code, final, suggestion = outcome
-        return CheckResult(url, status, notes, code, final, suggestion, started, time.time() - started)
+                outcome = Outcome(Status.ERROR, (msg("note.dns_trouble"),))
+        return CheckResult(
+            url, outcome.status, outcome.notes, outcome.code, outcome.final, outcome.suggestion,
+            started, time.time() - started, page_title=outcome.page_title, site_name=outcome.site_name,
+        )
 
     def _pause_dns(self) -> None:
         """The resolver said "try later": every task waits, instead of hammering it."""
@@ -400,15 +458,15 @@ class Checker:
             fetched = await self._fetch_with_retry(url)
         except httpx.TimeoutException:
             status = Status.LOCAL if await self._local(host) else Status.TIMEOUT
-            return status, (msg("note.no_answer", seconds=f"{self.retry_timeout:.0f}"),), None, None, None
+            return Outcome(status, (msg("note.no_answer", seconds=f"{self.retry_timeout:.0f}"),))
         except (httpx.ConnectError, httpx.RemoteProtocolError) as exc:
             dns = _gaierror(exc)
             if dns is not None:
                 if dns.errno not in _DNS_GONE:
                     return None
                 if _is_local(host):
-                    return Status.LOCAL, (msg("note.unresolvable", host=host),), None, None, None
-                return Status.DEAD, (msg("note.no_domain", host=host),), None, None, None
+                    return Outcome(Status.LOCAL, (msg("note.unresolvable", host=host),))
+                return Outcome(Status.DEAD, (msg("note.no_domain", host=host),))
             if "CERTIFICATE_VERIFY_FAILED" in str(exc):
                 outcome = await self._behind_cert_error(url, host, str(exc))
                 if outcome:
@@ -418,11 +476,11 @@ class Checker:
                 if fallback:
                     return fallback
             status = Status.LOCAL if await self._local(host) else Status.ERROR
-            return status, (msg("note.connect_failed", error=exc),), None, None, None
+            return Outcome(status, (msg("note.connect_failed", error=exc),))
         except httpx.HTTPError as exc:
             return _failed(exc)
         status, detail, suggestion = classify(url, fetched)
-        return status, detail, fetched.status_code, fetched.final_url, suggestion
+        return Outcome(status, detail, fetched.status_code, fetched.final_url, suggestion, *page_names(fetched.body))
 
     async def _behind_cert_error(self, url: str, host: str, error: str) -> Outcome | None:
         """Judge the page itself; Firefox completes chains the server leaves out."""
@@ -437,11 +495,10 @@ class Checker:
         elif _is_local(host):
             note = msg("note.cert_local", reason=reason)
         elif status is Status.OK:
-            return Status.ERROR, (msg("note.cert_warns", reason=reason),), \
-                fetched.status_code, fetched.final_url, None
+            return Outcome(Status.ERROR, (msg("note.cert_warns", reason=reason),), fetched.status_code, fetched.final_url)
         else:
             note = msg("note.cert", reason=reason)
-        return status, (*notes, note), fetched.status_code, fetched.final_url, suggestion
+        return Outcome(status, (*notes, note), fetched.status_code, fetched.final_url, suggestion)
 
     async def _local(self, host: str) -> bool:
         """Only asked after a failure, to keep DNS traffic low."""
@@ -461,7 +518,7 @@ class Checker:
         status, _, _ = classify(plain, fetched)
         if status is not Status.OK:
             return None
-        return Status.HTTP_ONLY, (msg("note.http_only"),), fetched.status_code, fetched.final_url, plain
+        return Outcome(Status.HTTP_ONLY, (msg("note.http_only"),), fetched.status_code, fetched.final_url, plain)
 
     async def _fetch_with_retry(self, url: str) -> Fetched:
         try:

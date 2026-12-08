@@ -9,6 +9,7 @@ from bookmark_doctor.i18n import t
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.settings import Settings
 from bookmark_doctor.store import Change, Store, Verdict
+from bookmark_doctor.topic import topic_changed
 from bookmark_doctor.tracking import strip_trackers
 
 
@@ -34,6 +35,14 @@ class Row:
     @property
     def tracker(self) -> bool:
         return self.tracked and not self.ignored
+
+    @property
+    def topic_changed(self) -> bool:
+        """The link works, but the page seems to be about something else now."""
+        if self.ignored or self.verdict is None or self.status is not Status.OK:
+            return False
+        page = self.verdict.result
+        return topic_changed(self.bookmark.title, page.page_title, page.site_name)
 
     @property
     def untagged(self) -> bool:
@@ -99,12 +108,15 @@ STATUS_SYMBOLS = {
     Status.OK: "✓",
 }
 CATEGORIES: list[Category] = [
-    Category("problems", "work", "◆", lambda r: r.link_problem or r.untagged or r.duplicate or r.tracker),
+    Category(
+        "problems", "work", "◆", lambda r: r.link_problem or r.topic_changed or r.untagged or r.duplicate or r.tracker,
+    ),
     Category("pending", "work", "✎", lambda r: r.change is not None),
     Category("all", "work", "∑", lambda r: True),
     *(Category(status_key(s), "status", sym, _status_is(s)) for s, sym in STATUS_SYMBOLS.items()),
     Category("unchecked", "status", "○", lambda r: r.verdict is None and not r.ignored),
     Category("ignored", "status", "–", lambda r: r.ignored),
+    Category("topic", "care", "≠", lambda r: r.topic_changed),
     Category("tracker", "care", "◎", lambda r: r.tracker),
     Category("untagged", "care", "#", lambda r: r.untagged),
     Category("duplicate", "care", "≡", lambda r: r.duplicate),

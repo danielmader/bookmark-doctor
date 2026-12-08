@@ -6,16 +6,19 @@ from textual.geometry import Region
 from textual.widgets import DataTable, Input, Markdown, OptionList
 
 from bookmark_doctor import settings
+from bookmark_doctor.checker import CheckResult, Status
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.profiles import Profile
 from bookmark_doctor.review import CATEGORIES, build_rows
-from bookmark_doctor.store import Change
+from bookmark_doctor.store import Change, Store, Verdict
 from bookmark_doctor.tui import (
     COLORS,
     RED,
     YELLOW,
     BookmarkDoctor,
     _care_cell,
+    _columns,
+    _help_markdown,
     _status_cell,
 )
 
@@ -205,6 +208,18 @@ def test_status_cell_marks_a_planned_delete_red_and_a_change_yellow() -> None:
     cells = {r.bookmark.guid: _status_cell(r) for r in build_rows(marks, {}, set(), pending)}
     assert cells["del"].plain.startswith("✎") and RED in str(cells["del"].style)
     assert cells["edit"].plain.startswith("✎") and YELLOW in str(cells["edit"].style)
+
+
+def test_the_care_column_fits_every_tidy_up_symbol_and_the_help_names_them() -> None:
+    url = "https://example.com/?utm_source=x"
+    marks = [Bookmark(g, "Widgetpro | Shop", url, "Menu", (), None, 0) for g in ("a", "b")]
+    verdicts = {url: Verdict(CheckResult(url, Status.OK, checked_at=1, page_title="Online casino bonus"), 1, 1)}
+    row = build_rows(marks, verdicts, set(), {})[0]
+    symbols = _care_cell(row).plain
+    assert symbols == "".join(c.symbol for c in CATEGORIES if c.group == "care")
+    assert {key: width for _, key, width in _columns(80)}["care"] >= len(symbols)
+    help_line = next(line for line in _help_markdown([]).splitlines() if "tidy-up symbols" in line)
+    assert all(f"`{s}`" in help_line for s in symbols), help_line
 
 
 def test_care_cell_shows_the_symbol_of_each_tidy_up_category() -> None:
@@ -660,3 +675,23 @@ def test_the_edit_dialog_can_take_a_planned_field_back(tagged_profile: Profile, 
 
     guid, pending = asyncio.run(go())
     assert pending == ({guid: Change(guid, "update", **left)} if left else {})
+
+
+def test_the_detail_panel_shows_the_title_of_a_page_that_changed_topic(db, places_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(places_path.parent / "data"))
+    db.bookmark("https://example.com/", "Widgetpro | Shop", tags=("x",))
+    db.conn.close()
+    profile = Profile("test", places_path.parent)
+    with Store.for_profile(profile) as store:
+        store.record([CheckResult("https://example.com/", Status.OK, checked_at=1, page_title="Online casino bonus")])
+
+    async def go():
+        app = BookmarkDoctor(profile, "topic")
+        async with app.run_test(size=(120, 30)) as pilot:
+            await pilot.pause()
+            text = app.query_one("#detail-text")
+            return [s.text.rstrip() for s in text.render_lines(Region(0, 0, text.size.width, text.size.height))]
+
+    lines = asyncio.run(go())
+    assert "Page title: Online casino bonus" in lines, lines
+    assert any("≠ topic changed?" in line for line in lines), lines

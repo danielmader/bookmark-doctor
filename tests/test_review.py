@@ -181,3 +181,35 @@ def test_the_links_to_check_leave_out_ignored_ones_and_name_each_once() -> None:
 
 def test_only_links_that_turn_programs_away_go_to_firefox() -> None:
     assert urls_to_check(mixed_rows(), only=Status.BLOCKED) == ["https://blocked.example/"]
+
+
+def page(url: str, title: str, status: Status = Status.OK) -> Verdict:
+    return Verdict(CheckResult(url, status, checked_at=1, page_title=title), 1, 1)
+
+
+def topic_rows(ignored: frozenset[str] = frozenset()) -> dict[str, bool]:
+    marks = [
+        Bookmark("same", "Widgetpro | Shop", "https://same.example/", "Menu", ("t",), None, 0),
+        Bookmark("other", "Widgetpro | Shop", "https://other.example/", "Menu", ("t",), None, 0),
+        Bookmark("down", "Widgetpro | Shop", "https://down.example/", "Menu", ("t",), None, 0),
+        Bookmark("unread", "Widgetpro | Shop", "https://unread.example/", "Menu", ("t",), None, 0),
+    ]
+    verdicts = {
+        "https://same.example/": page("https://same.example/", "Widgetpro shoes and socks"),
+        "https://other.example/": page("https://other.example/", "Online casino bonus offers"),
+        "https://down.example/": page("https://down.example/", "Online casino bonus offers", Status.ERROR),
+        "https://unread.example/": page("https://unread.example/", ""),
+    }
+    topic = next(c for c in CATEGORIES if c.key == "topic")
+    problems = next(c for c in CATEGORIES if c.key == "problems")
+    rows = build_rows(marks, verdicts, set(ignored), {})
+    assert all(problems.pred(r) for r in rows if topic.pred(r))
+    return {r.bookmark.guid: topic.pred(r) for r in rows}
+
+
+def test_a_working_page_about_something_else_is_a_changed_topic() -> None:
+    assert topic_rows() == {"same": False, "other": True, "down": False, "unread": False}
+
+
+def test_an_ignored_link_is_no_changed_topic() -> None:
+    assert not topic_rows(ignored=frozenset({"https://other.example/"}))["other"]

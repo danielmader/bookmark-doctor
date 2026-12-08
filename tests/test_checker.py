@@ -5,7 +5,7 @@ import time
 import httpx
 import pytest
 
-from bookmark_doctor.checker import Checker, CheckResult, Status
+from bookmark_doctor.checker import Checker, CheckResult, Status, page_names
 
 
 def make_checker(handler, resolve=None, **kwargs) -> Checker:
@@ -113,6 +113,10 @@ def test_access_refused_is_bot_protection(code: int) -> None:
     "<html><head><title>Challenge Validation</title></head><body><iframe></iframe></body></html>",
     "<html><head><title>Nur einen Moment…</title></head><body>Sicherheitsüberprüfung wird durchgeführt</body></html>",
     "<html><head><title>Shop</title></head><body><h1>Ihr Browser wird überprüft...</h1></body></html>",
+    "<html><head><title>Dein Browser wird geprüft!</title></head><body></body></html>",
+    "<html><head><title>Making sure you&#39;re not a bot!</title></head><body></body></html>",
+    "<html><head><title>Making sure you’re not a bot!</title></head><body></body></html>",
+    "<html><head><title>Verifying your request | Example Guard</title></head><body></body></html>",
     (
         '<html><head><META NAME="robots" CONTENT="noindex,nofollow"><script src="/_Incapsula_Resource?x=1">'
         "</script><body></body></html>"
@@ -419,3 +423,69 @@ def test_a_host_the_resolver_cannot_encode_is_an_error_not_a_crash() -> None:
         raise UnicodeError("label empty or too long")
 
     assert run(no_answer, "https://example.com/", cannot_encode).status is Status.ERROR
+
+
+def test_a_working_page_keeps_its_title_and_site_name() -> None:
+    page = (
+        '<head><title>Widgets &amp; More\n | Shop</title>'
+        '<meta property="og:site_name" content="Example Shop"></head>'
+    )
+    r = run(lambda req: html(page), "https://example.com/a")
+    assert r.status is Status.OK
+    assert (r.page_title, r.site_name) == ("Widgets & More | Shop", "Example Shop")
+
+
+@pytest.mark.parametrize(("meta", "site"), [
+    ("<meta content='Example Shop' name='og:site_name'>", "Example Shop"),
+    ("<meta property=og:site_name content=Example>", "Example"),
+    ('<meta content="Example > Shop" property="og:site_name">', "Example > Shop"),
+    ('<meta property = "og:site_name" content = "Example Shop">', "Example Shop"),
+    ('<meta property="og:site_name" content="Example\nShop">', "Example Shop"),
+    ('<meta data-content="wrong" property="og:site_name" content="Example Shop">', "Example Shop"),
+    ('<META PROPERTY="og:site_name" CONTENT="Example &amp; Shop">', "Example & Shop"),
+])
+def test_the_site_name_is_read_however_its_tag_is_written(meta: str, site: str) -> None:
+    assert page_names(f"<head><title>Widgets</title>{meta}</head>") == ("Widgets", site)
+
+
+@pytest.mark.parametrize("meta", [
+    '<meta property="og:site_name_x" content="Wrong">', '<meta name="twitter:og:site_name" content="Wrong">',
+])
+def test_other_meta_tags_are_no_site_name(meta: str) -> None:
+    assert page_names(f"<title>Widgets</title>{meta}") == ("Widgets", "")
+
+
+def test_a_title_in_a_script_does_not_count() -> None:
+    page = '<head><script>document.write("<title>Wrong</title>")</script><title>Right one</title></head>'
+    assert page_names(page)[0] == "Right one"
+
+
+def test_a_page_title_is_cut_to_a_readable_length() -> None:
+    title, site = page_names(f"<title>{'word ' * 500}</title><meta property=og:site_name content='{'x' * 900}'>")
+    assert 0 < len(title) <= 300 and 0 < len(site) <= 300
+
+
+def test_a_title_tag_in_capitals_is_read_too() -> None:
+    assert run(lambda req: html("<TITLE>Widgets</TITLE>"), "https://example.com/a").page_title == "Widgets"
+
+
+def test_a_title_that_never_closes_gives_no_page_title() -> None:
+    assert page_names("<html><title>Hello world <body>lots of text") == ("", "")
+
+
+def test_the_title_of_an_icon_is_not_the_page_title() -> None:
+    assert page_names("<svg><title>Icon</title></svg><title>Real page</title>")[0] == "Real page"
+
+
+def test_an_icon_titled_404_does_not_make_the_page_gone() -> None:
+    page = "<html><head><title>Shop</title></head><body><svg><title>Error 404</title></svg></body></html>"
+    assert run(lambda req: html(page), "https://example.com/a").status is Status.OK
+
+
+def test_a_long_title_still_says_not_found_at_its_end() -> None:
+    page = "<html><head><title>" + "word " * 70 + "- 404 not found</title></head></html>"
+    assert run(lambda req: html(page), "https://example.com/a").status is Status.SOFT404
+
+
+def test_an_icon_left_open_in_the_head_does_not_hide_the_title() -> None:
+    assert page_names("<head><svg><title>Icon</title></head><body><title>Real page</title>")[0] == "Real page"
