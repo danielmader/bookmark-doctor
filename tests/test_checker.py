@@ -409,3 +409,13 @@ def test_the_last_failed_dns_attempt_does_not_pause_the_run() -> None:
 
     # three attempts, a pause after the first two only
     assert asyncio.run(go()) == (Status.ERROR, True, 2)
+
+
+def test_a_host_the_resolver_cannot_encode_is_an_error_not_a_crash() -> None:
+    def no_answer(req):
+        raise httpx.ConnectTimeout("slow", request=req)
+
+    def cannot_encode(host: str) -> list[str]:
+        raise UnicodeError("label empty or too long")
+
+    assert run(no_answer, "https://example.com/", cannot_encode).status is Status.ERROR
