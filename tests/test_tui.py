@@ -237,6 +237,19 @@ def test_a_planned_change_stays_visible_in_a_full_detail_panel(busy_profile: Pro
     assert "planned" in visible.lower(), visible
 
 
+def test_the_detail_panel_shows_the_folder_path_on_a_line_of_its_own(busy_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(busy_profile, "all")
+        async with app.run_test(size=(200, 30)) as pilot:
+            await pilot.pause()
+            text = app.query_one("#detail-text")
+            return [s.text.rstrip() for s in text.render_lines(Region(0, 0, text.size.width, text.size.height))]
+
+    lines = asyncio.run(go())
+    assert "Folder: Menu > A folder with a rather long name for the detail panel" in lines, lines
+    assert lines[0].rstrip().endswith("A long title")  # the title stands alone
+
+
 @pytest.mark.parametrize("key", ["c", "C", "r", "o", "b", "space", "m", "e", "u", "d", "i", "w", "x", "a", "slash"])
 def test_bookmark_keys_do_nothing_before_a_profile_is_chosen(key: str, monkeypatch) -> None:
     monkeypatch.setattr("bookmark_doctor.tui.discover_profiles", list)

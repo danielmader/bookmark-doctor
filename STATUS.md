@@ -104,6 +104,10 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Vorschlag) und Vorschlag stehen ganz unten, untereinander, mit gemeinsamer Einrückung, blau und
   unterstrichen. Brauchen lange URLs mehr Platz, wird der Bereich höher (höchstens die halbe
   Bildschirmhöhe); der übrige Text scrollt darüber.
+- Ablagepfad (Mad, 2026-12-08): Der Detailbereich zeigt ihn in einer eigenen Zeile („Ordner: …“)
+  unter dem Titel. Die Ebenen trennt überall ` > ` statt `/` (Tabelle, Suche, Titel des
+  Bearbeiten-Dialogs), weil der Pfad an einer Stelle entsteht (`load_bookmarks` in
+  `src/bookmark_doctor/places.py`). Noch nicht in einem Release.
 - Code-Review des ganzen Pakets (2026-12-08, Mad hat es gewünscht; Claude, `/code-review`): zehn
   Befunde, neun behoben, jeder mit einem Test, der vorher fehlschlug. Mit PR #8 gemergt (Mad,
   2026-12-08); ein Reviewer mit frischem Kontext hat den Diff vorher gelesen, seine Punkte sind
