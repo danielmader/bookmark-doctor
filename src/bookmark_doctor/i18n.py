@@ -157,6 +157,10 @@ TEXTS: dict[str, dict[str, str]] = {
     "note.soft404_title": {"en": "page says 'not found'", "de": "Seite meldet 'nicht gefunden'"},
     "note.to_home": {"en": "redirected to the home page: {url}", "de": "auf Startseite umgeleitet: {url}"},
     "note.moved": {"en": "moved to {url}", "de": "umgezogen nach {url}"},
+    "note.home_forwards": {
+        "en": "home page, forwards to {url}; the bookmark keeps the home page",
+        "de": "Startseite, leitet weiter nach {url}; das Lesezeichen behält die Startseite",
+    },
     "note.temp_redirect": {"en": "temporarily redirected to {url}", "de": "vorübergehend weitergeleitet nach {url}"},
     "note.not_web": {"en": "not an http(s) link", "de": "kein http(s)-Link"},
     "note.search_template": {

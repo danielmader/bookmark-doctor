@@ -489,3 +489,31 @@ def test_a_long_title_still_says_not_found_at_its_end() -> None:
 
 def test_an_icon_left_open_in_the_head_does_not_hide_the_title() -> None:
     assert page_names("<head><svg><title>Icon</title></head><body><title>Real page</title>")[0] == "Real page"
+
+
+def moving_home(target: str):
+    """A site whose home page sends every visitor on to `target` for good."""
+    def handler(req):
+        if str(req.url) != target:
+            return httpx.Response(301, headers={"location": target})
+        return html("<title>Example</title>")
+
+    return handler
+
+
+@pytest.mark.parametrize("target", [
+    "https://example.com/de/", "https://example.com/de/de/home.html", "https://example.com/,Lde/Startseite",
+])
+def test_a_home_page_that_forwards_within_its_site_stays_the_bookmark(target: str) -> None:
+    r = run(moving_home(target), "https://example.com/")
+    assert (r.status, r.suggestion) == (Status.OK, None)
+
+
+def test_a_home_page_that_moved_to_https_and_www_keeps_only_that_move() -> None:
+    r = run(moving_home("https://www.example.com/en/"), "http://example.com/")
+    assert (r.status, r.suggestion) == (Status.REDIRECT, "https://www.example.com/")
+
+
+def test_a_home_page_that_moved_to_another_site_suggests_where_it_landed() -> None:
+    r = run(moving_home("https://example.org/de/"), "https://example.com/")
+    assert (r.status, r.suggestion) == (Status.REDIRECT, "https://example.org/de/")

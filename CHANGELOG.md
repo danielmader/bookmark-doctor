@@ -3,6 +3,13 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## Unveröffentlicht
+
+- Ein Lesezeichen auf eine Startseite bleibt die Startseite. Leitet sie innerhalb ihrer Site
+  weiter (z.B. auf `/de/` oder `/de/home.html`), gilt der Link als ok. Bisher stand er unter
+  „umgezogen“, und `u` hat die lange Adresse übernommen. Wechselt dabei nur https oder `www.`,
+  schlägt das Tool die neue Startseite vor, ohne den Pfad.
+
 ## 1.1.1 – 2026-12-08
 
 - Die Kategorie „Thema gewechselt?“ heißt auf Deutsch jetzt „Themawechsel?“; der alte Name war

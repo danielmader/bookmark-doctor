@@ -254,6 +254,16 @@ _HOME_PATH = re.compile(
 )
 
 
+def _is_home(url: str) -> bool:
+    p = urlsplit(url)
+    return p.path in ("", "/") and not p.query
+
+
+def _home_of(url: str) -> str:
+    p = urlsplit(url)
+    return urlunsplit((p.scheme, p.netloc, "/", "", ""))
+
+
 def sent_home(url: str, final_url: str) -> bool:
     """A link deep into a site that ends on its bare home page: the page itself is gone."""
     link, final = urlsplit(url), urlsplit(final_url)
@@ -296,6 +306,13 @@ def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
         return Status.OK, (), None
     if sent_home(url, f.final_url):
         return Status.SOFT404, (msg("note.to_home", url=f.final_url),), None
+    if _is_home(url) and _canonical(url)[0] == _canonical(f.final_url)[0]:
+        # A home page that sends visitors on to a language or start page of its own site stays the
+        # bookmark; such paths are not wanted in bookmarks (Mad, 2026-12-08). A new scheme or www is.
+        home = _home_of(f.final_url)
+        if _same_page(url, home):
+            return Status.OK, (msg("note.home_forwards", url=f.final_url),), None
+        return Status.REDIRECT, (msg("note.moved", url=home),), home
     permanent = all(hop in (301, 308) for hop, _ in f.history)
     if permanent or _canonical(url) == _canonical(f.final_url):
         return Status.REDIRECT, (msg("note.moved", url=f.final_url),), f.final_url

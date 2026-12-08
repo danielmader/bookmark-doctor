@@ -145,9 +145,15 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   sonst ändert sich kein Urteil. Die Seite mit „Verifying your request“ bleibt ok: Sie ist 72 KB
   groß, und Texte zählen nur auf Seiten unter 16 KB (`_CHALLENGE_MAX`). Die Prüfung mit Firefox
   (`f`) hat diese Grenze nicht. Teil von Version 1.1.0.
-- Version 1.1.1 (Mad, 2026-12-08): nur die Umbenennung in „Themawechsel?“. Nummer und
-  CHANGELOG-Eintrag stehen auf `testing`. Tag `v1.1.1` und Release folgen nach dem Merge des PR
-  nach `main`.
+- Startseiten bleiben Startseiten (Mad, 2026-12-08, für Version 1.2.0). Anlass: 33 Startseiten,
+  die Claude für Mad auf die nackte Adresse gekürzt hatte, standen nach der nächsten Prüfung unter
+  „umgezogen“ (`/` → `/de/`, `/de/de/home.html` …), und `u` hat die langen Adressen wieder
+  übernommen. Jetzt gilt eine Startseite, die innerhalb ihrer Site weiterleitet, als ok; ändern
+  sich dabei https oder `www.`, ist der Vorschlag die neue Startseite ohne Pfad. Nachgerechnet an
+  den 281 gespeicherten „umgezogen“-Urteilen von Mads Profil: 36 werden ok, bei 23 wird der
+  Vorschlag zur Startseite, 222 bleiben gleich.
+- Version 1.1.1 (Mad, 2026-12-08): nur die Umbenennung in „Themawechsel?“. Mit PR #13 gemergt. Der
+  signierte Tag `v1.1.1` zeigt auf den Merge-Commit von PR #13; das Release ist angelegt.
 - Version 1.1.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #12 gemergt. Der
   signierte Tag `v1.1.0` zeigt auf den Merge-Commit von PR #12; das Release ist angelegt.
 - Version 1.0.2 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #11 gemergt. Der
