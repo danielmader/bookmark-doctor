@@ -18,7 +18,7 @@ Was es anders macht als Browser-Erweiterungen:
   Zertifikate landen unter „Fehler“, mit dem Hinweis, dass die Seite erreichbar ist.
 - **Weiterleitungen werden zu Vorschlägen.** Umgezogene Seiten und http→https kann man mit
   einer Taste übernehmen. Geht nur noch http, schlägt das Tool die http-Adresse vor.
-- **Thema gewechselt?** Der Link geht, aber der Seitentitel hat kein Wort mit dem Titel des
+- **Themawechsel?** Der Link geht, aber der Seitentitel hat kein Wort mit dem Titel des
   Lesezeichens gemeinsam. Oft hat die Domain einen neuen Besitzer (z.B. ein Online-Casino) oder
   die Seite heißt anders; manchmal ist der Titel nur vage. Der Detailbereich zeigt den aktuellen
   Seitentitel. Bekommt das Lesezeichen mit `e` einen passenden Titel, verlässt es die Kategorie,
@@ -54,7 +54,7 @@ uv run bookmark-doctor --version       # Versionsnummer anzeigen
 
 `check` druckt am Ende dieselbe Liste wie die Kategorie-Leiste der TUI: gleiche Namen,
 gleiche Zahlen, mit demselben Symbol pro Kategorie. In der TUI hat jede Kategorie dazu eine
-Farbe, und eine eigene Spalte zeigt die Pflege-Symbole einer Zeile (Thema gewechselt?,
+Farbe, und eine eigene Spalte zeigt die Pflege-Symbole einer Zeile (Themawechsel?,
 Tracker, ohne Tag, doppelt). Was jede Kategorie bedeutet, zeigt `?` in der TUI oder `categories`.
 
 Prüfen geht, während Firefox läuft (das Tool liest eine Kopie). **Schreiben geht nur bei

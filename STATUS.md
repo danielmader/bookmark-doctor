@@ -130,13 +130,15 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   - Zurückgezogen: „`snapshot` behält beim zweiten Versuch eine alte `-wal`-Kopie“. Nachgestellt
     mit einer echten WAL: SQLite löscht sie beim Schließen der Kopie selbst, der zweite Versuch
     las die neuen Daten. Nichts geändert.
-- Kategorie „Thema gewechselt?“ (Mad, 2026-12-08, für Version 1.1.0): Ein Link, der geht, dessen
-  Seitentitel aber kein Wort mit dem Titel des Lesezeichens teilt (Regeln in
+- Kategorie „Themawechsel?“ (Mad, 2026-12-08, für Version 1.1.0, dort noch „Thema gewechselt?“;
+  der Name war in der Leiste abgeschnitten): Ein Link, der geht, dessen Seitentitel aber kein
+  Wort mit dem Titel des Lesezeichens teilt (Regeln in
   `src/bookmark_doctor/topic.py`). Gemessen an 1929 funktionierenden Seiten von Mads Profil: 22
   Treffer, davon 11 mit neuem Besitzer, Namen oder Thema (zwei Domains sind jetzt Online-Casinos),
   10 mit vagem Titel und 1 Botschutz-Seite (s.u.). Die Prüfung speichert dafür Seitentitel und
   `og:site_name` (neue Spalten in `checks`). Eine Kategorie „veraltet?“ gibt es nicht: An Mads
   Profil gemessen gab es dafür kein verlässliches Signal (Mad, 2026-12-08). Teil von Version 1.1.0.
+  Mads erster voller Lauf mit 1.1.0 (2026-12-08) ergab ebenfalls 22 Treffer.
 - Drei neue Botschutz-Texte in `CHALLENGE_PHRASES` (Mad, 2026-12-08, gefunden über „Thema
   gewechselt?“): „Dein Browser wird geprüft!“, „Making sure you're not a bot!“, „Verifying your
   request“. Über die gespeicherten Seiten nachgerechnet wechseln genau 6 Links von ok zu Botschutz,
