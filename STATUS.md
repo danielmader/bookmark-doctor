@@ -153,7 +153,8 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   den 281 gespeicherten „umgezogen“-Urteilen von Mads Profil: 36 werden ok, bei 23 wird der
   Vorschlag zur Startseite, 222 bleiben gleich. Die 32 betroffenen Startseiten (ohne
   eine, deren Host sich ändert) hat Claude am 2026-12-08 wieder auf die kurze Adresse
-  vorgemerkt; Mad schreibt sie mit `a`. Teil von Version 1.2.0.
+  vorgemerkt; Mad hat sie am 2026-12-08 geschrieben (nachgeprüft: alle 32 kurz, Tags erhalten).
+  Teil von Version 1.2.0.
 - Botschutz-Text im Titel zählt auf jeder Seite (Mad, 2026-12-08, für Version 1.2.0). Anlass:
   Eine Botschutz-Seite von 72 KB stand unter „ok“ und „Themawechsel?“, weil Texte nur auf Seiten
   unter 16 KB zählten. Über die 2152 gespeicherten Seiten nachgerechnet ändert sich genau dieses Urteil; von
