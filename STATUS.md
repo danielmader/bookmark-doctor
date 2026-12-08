@@ -105,8 +105,9 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   unterstrichen. Brauchen lange URLs mehr Platz, wird der Bereich höher (höchstens die halbe
   Bildschirmhöhe); der übrige Text scrollt darüber.
 - Code-Review des ganzen Pakets (2026-12-08, Mad hat es gewünscht; Claude, `/code-review`): zehn
-  Befunde, neun behoben, jeder mit einem Test, der vorher fehlschlug. PR #8 (Entwurf); ein
-  Reviewer mit frischem Kontext hat den Diff gelesen, seine Punkte sind im PR behoben.
+  Befunde, neun behoben, jeder mit einem Test, der vorher fehlschlug. Mit PR #8 gemergt (Mad,
+  2026-12-08); ein Reviewer mit frischem Kontext hat den Diff vorher gelesen, seine Punkte sind
+  im PR behoben.
   - Eine URL, die httpx nicht lesen kann (z.B. `https://xn--a.com/`), ist jetzt „Fehler“; vorher
     brach die ganze Prüfung ab und speicherte nichts.
   - „geparkt“ wegen eines Worts aus `_PARKED_BODY` gilt nur noch für Seiten mit weniger als
@@ -146,7 +147,10 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
   stehen unter „Seite weg?“, nicht unter „tot“.
 - Architektur-Prüfung (2026-12-08, Mad hat sie gewünscht; Subagent mit frischem Kontext). Keine
   Import-Zyklen; `places`, `checker`, `firefox`, `review` und `store` sind sauber geschnitten.
-  Umgebaut (Mad, 2026-12-08), noch nicht in einem PR:
+  Umgebaut (Mad, 2026-12-08), im PR von `testing` nach PR #8; ein Reviewer mit frischem Kontext
+  hat alle TUI-Aktionen und CLI-Befehle alt gegen neu verglichen und keinen Unterschied im
+  Verhalten gefunden, außer dem gewollten: Ein Bearbeiten, das die Planung nicht ändert, ist kein
+  Rückgängig-Schritt mehr.
   - `session.py`: `Session` hält die Zeilen eines Profils und macht jeden Schritt, der Planung,
     ignorierte Links oder die Whitelist ändert, samt Rückgängig. Die TUI zeigt nur noch an und
     fragt; die CLI nutzt dieselbe `Session`. Tests ohne Oberfläche: `tests/test_session.py`.
