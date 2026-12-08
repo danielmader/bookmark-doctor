@@ -162,8 +162,8 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Texte, die allein Bot-Prüfungen verwenden (`BOT_CHECK_PHRASES`); „Access denied“ oder „security
   check“ stehen auch in normalen Artikeltiteln (Review, 2026-12-08). Der sichtbare Text zählt
   weiter nur auf kleinen Seiten. Teil von Version 1.2.0.
-- Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag stehen auf `testing`. Tag `v1.2.0`
-  und Release folgen nach dem Merge des PR nach `main`.
+- Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der
+  signierte Tag `v1.2.0` zeigt auf den Merge-Commit von PR #14; das Release ist angelegt.
 - Version 1.1.1 (Mad, 2026-12-08): nur die Umbenennung in „Themawechsel?“. Mit PR #13 gemergt. Der
   signierte Tag `v1.1.1` zeigt auf den Merge-Commit von PR #13; das Release ist angelegt.
 - Version 1.1.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #12 gemergt. Der
