@@ -135,8 +135,10 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   `src/bookmark_doctor/topic.py`). Gemessen an 1935 funktionierenden Seiten von Mads Profil: 27
   Treffer, davon 11 mit neuem Besitzer, Namen oder Thema (zwei Domains sind jetzt Online-Casinos),
   6 Botschutz-Seiten mit HTTP 200, die die Prüfung nicht erkennt, und 10 mit vagem Titel. Die
-  Prüfung speichert dafür Seitentitel und `og:site_name` (neue Spalten in `checks`). Noch nicht
-  in einem Release.
+  Prüfung speichert dafür Seitentitel und `og:site_name` (neue Spalten in `checks`). Teil von
+  Version 1.1.0.
+- Version 1.1.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag stehen auf `testing`. Tag `v1.1.0`
+  und Release folgen nach dem Merge des PR nach `main`.
 - Version 1.0.2 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #11 gemergt. Der
   signierte Tag `v1.0.2` zeigt auf den Merge-Commit von PR #11; das Release ist angelegt.
 - Version 1.0.1 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #10 gemergt. Der

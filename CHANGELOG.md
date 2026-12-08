@@ -3,7 +3,7 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
-## Unveröffentlicht
+## 1.1.0 – 2026-12-08
 
 - Neue Kategorie „Thema gewechselt?“ (≠): Der Link geht, aber der Seitentitel hat kein Wort mit
   dem Titel des Lesezeichens gemeinsam. So fallen Domains auf, die jetzt jemand anderem gehören.
