@@ -52,8 +52,8 @@ from bookmark_doctor.review import (
     urls_to_check,
 )
 from bookmark_doctor.session import Session
-from bookmark_doctor.settings import host_of
 from bookmark_doctor.store import Change, Store
+from bookmark_doctor.urls import host_of
 
 BATCH = 10
 DETAIL_HEIGHT = 9  # lines of the detail panel, border included, unless long URLs need more
@@ -615,6 +615,7 @@ class BookmarkDoctor(App):
         if profile is None:
             return
         self._profile = profile
+        # The session before stays open: a check still running for it stores its results there.
         self.session = Session(profile)
         self.marked.clear()
         self.batch_offset.clear()
@@ -1012,9 +1013,9 @@ class BookmarkDoctor(App):
     @work(exclusive=True, group="apply", thread=True)
     def _apply(self) -> None:
         assert self.store is not None
-        store = Store.for_profile(self.profile)  # sqlite objects stay in their thread
         try:
-            report = actions.apply_pending(self.profile, store)
+            with Store.for_profile(self.profile) as store:  # sqlite objects stay in their thread
+                report = actions.apply_pending(self.profile, store)
         except Exception as exc:  # noqa: BLE001 - whatever stopped the write, the user must read why
             self.call_from_thread(self.notify, t("ui.nothing_written", error=exc), severity="error", timeout=15)
             return

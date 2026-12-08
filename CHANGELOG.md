@@ -3,6 +3,13 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## 1.0.1 – 2026-12-08
+
+- Scheitert beim Schreiben aus der Textoberfläche schon das Öffnen der eigenen Zustandsdatei, kommt
+  jetzt die Meldung „nichts geschrieben“ statt eines unbehandelten Fehlers.
+- Interner Umbau ohne Änderung für den Benutzer: Die Zustandsdatei wird nach dem Schreiben
+  geschlossen, und kleine Abhängigkeiten zwischen den Modulen sind aufgeräumt.
+
 ## 1.0.0 – 2026-12-08
 
 Erste veröffentlichte Version. Was sie kann, steht im [README](README.md); kurz:

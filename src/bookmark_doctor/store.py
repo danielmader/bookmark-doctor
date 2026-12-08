@@ -6,7 +6,7 @@ import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
 from bookmark_doctor.checker import GONE, CheckResult, Status
 from bookmark_doctor.i18n import Msg, notes_from_json, notes_to_json
@@ -75,6 +75,15 @@ class Store:
         columns = {r[1] for r in self.conn.execute("PRAGMA table_info(checks)")}
         if "notes" not in columns:  # state files from before translated details
             self.conn.execute("ALTER TABLE checks ADD COLUMN notes TEXT")
+
+    def close(self) -> None:
+        self.conn.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
 
     @classmethod
     def for_profile(cls, profile: Profile) -> "Store":
