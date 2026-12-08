@@ -6,8 +6,9 @@ The TUI and the CLI show a session; neither changes the review state on its own.
 """
 
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 
-from bookmark_doctor import settings, undo
+from bookmark_doctor import settings
 from bookmark_doctor.i18n import t
 from bookmark_doctor.places import Bookmark, load_bookmarks, snapshot
 from bookmark_doctor.profiles import Profile
@@ -22,6 +23,17 @@ UNDO_STEPS = 50  # steps undo can take back
 WHITELIST_STEPS: dict[str, Callable[[Settings, str], None]] = {
     "skip": Settings.skip, "unskip": Settings.unskip, "allow_params": Settings.allow_params,
 }
+
+
+@dataclass(frozen=True)
+class _Step:
+    """The review state as it was before a step changed it. Writes to Firefox are not part of it."""
+
+    label: str  # what the step did, as the key that did it is called
+    ignored: set[str]
+    pending: dict[str, Change]
+    skip_domains: list[str]
+    allowed_params: dict[str, list[str]]
 
 
 def _merged(old: Change | None, new: Change) -> Change:
@@ -43,7 +55,7 @@ class Session:
         self.rows: list[Row] = []
         self.by_guid: dict[str, Row] = {}
         self._bookmarks: list[Bookmark] = []
-        self._undo: list[undo.Step] = []
+        self._undo: list[_Step] = []
 
     def reload(self) -> None:
         """Read the bookmarks again from a copy of places.sqlite."""
@@ -113,7 +125,10 @@ class Session:
     # -- undo --
 
     def _remember(self, label_key: str) -> None:
-        self._undo = [*self._undo[-(UNDO_STEPS - 1):], undo.take(self.store, t(label_key))]
+        prefs = settings.load()
+        params = {domain: list(names) for domain, names in prefs.allowed_params.items()}  # Settings changes them in place
+        step = _Step(t(label_key), self.store.ignored(), self.store.pending(), list(prefs.skip_domains), params)
+        self._undo = [*self._undo[-(UNDO_STEPS - 1):], step]
 
     @property
     def can_undo(self) -> bool:
@@ -124,7 +139,10 @@ class Session:
         if not self._undo:
             return None
         step = self._undo.pop()
-        undo.restore(self.store, step)
+        self.store.restore(step.ignored, step.pending)
+        prefs = settings.load()  # keeps the language, which undo does not touch
+        prefs.skip_domains, prefs.allowed_params = step.skip_domains, step.allowed_params
+        settings.save(prefs)
         self.refresh()
         return step.label
 
