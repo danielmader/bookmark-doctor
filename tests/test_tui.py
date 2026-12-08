@@ -562,3 +562,21 @@ def test_long_urls_make_the_detail_panel_taller_instead_of_being_cut(busy_profil
     assert links.height == needed  # every wrapped line of both URLs
     assert links.bottom == box.bottom
     assert info.height >= 2 and info.bottom == links.y
+
+
+@pytest.mark.parametrize("field", ["title", "url", "tags"])
+def test_enter_in_a_field_of_the_edit_dialog_saves(tagged_profile: Profile, field: str) -> None:
+    async def go():
+        app = BookmarkDoctor(tagged_profile, "untagged")
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            await pilot.press("e")
+            await pilot.pause()
+            app.screen.query_one(f"#{field}", Input).focus()
+            await pilot.press("end", "z", "enter")
+            await pilot.pause()
+            return type(app.screen).__name__, [r.change for r in app.rows if r.change]
+
+    screen, changes = asyncio.run(go())
+    assert screen == "Screen"  # the dialog is closed
+    assert len(changes) == 1 and getattr(changes[0], field) is not None

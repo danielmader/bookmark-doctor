@@ -358,6 +358,7 @@ class EditScreen(ModalScreen[Change | None]):
         return self.query_one(f"#{widget_id}", Input).value
 
     @on(Button.Pressed, "#save")
+    @on(Input.Submitted)  # Enter in any field saves; in the tag list it picks a tag instead
     def action_save(self) -> None:
         title, url, tags = self._value("title"), self._value("url").strip(), _tags(self._value("tags"))
         b = self.row.bookmark
