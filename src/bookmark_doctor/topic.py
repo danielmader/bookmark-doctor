@@ -1,7 +1,8 @@
 """Whether a page that loads fine still is what the bookmark was saved for.
 
-The rules were measured on 1935 working pages of one real profile (2026-12-08). They flagged 27:
-11 had a new owner, name or topic, 6 were bot checks sent with HTTP 200, and 10 had a vague title.
+The rules were measured on 1929 working pages of one real profile (2026-12-08). They flagged 22:
+11 had a new owner, name or topic, 10 had a vague title, and 1 was a bot check too large for the
+checker to read as one.
 Login pages, titles of fewer than two words and bookmark titles without Latin words give no
 verdict, because they produced most false alarms.
 """

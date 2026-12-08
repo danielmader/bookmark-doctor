@@ -132,11 +132,17 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
     las die neuen Daten. Nichts geändert.
 - Kategorie „Thema gewechselt?“ (Mad, 2026-12-08, für Version 1.1.0): Ein Link, der geht, dessen
   Seitentitel aber kein Wort mit dem Titel des Lesezeichens teilt (Regeln in
-  `src/bookmark_doctor/topic.py`). Gemessen an 1935 funktionierenden Seiten von Mads Profil: 27
+  `src/bookmark_doctor/topic.py`). Gemessen an 1929 funktionierenden Seiten von Mads Profil: 22
   Treffer, davon 11 mit neuem Besitzer, Namen oder Thema (zwei Domains sind jetzt Online-Casinos),
-  6 Botschutz-Seiten mit HTTP 200, die die Prüfung nicht erkennt, und 10 mit vagem Titel. Die
-  Prüfung speichert dafür Seitentitel und `og:site_name` (neue Spalten in `checks`). Teil von
-  Version 1.1.0.
+  10 mit vagem Titel und 1 Botschutz-Seite (s.u.). Die Prüfung speichert dafür Seitentitel und
+  `og:site_name` (neue Spalten in `checks`). Eine Kategorie „veraltet?“ gibt es nicht: An Mads
+  Profil gemessen gab es dafür kein verlässliches Signal (Mad, 2026-12-08). Teil von Version 1.1.0.
+- Drei neue Botschutz-Texte in `CHALLENGE_PHRASES` (Mad, 2026-12-08, gefunden über „Thema
+  gewechselt?“): „Dein Browser wird geprüft!“, „Making sure you're not a bot!“, „Verifying your
+  request“. Über die gespeicherten Seiten nachgerechnet wechseln genau 6 Links von ok zu Botschutz,
+  sonst ändert sich kein Urteil. Die Seite mit „Verifying your request“ bleibt ok: Sie ist 72 KB
+  groß, und Texte zählen nur auf Seiten unter 16 KB (`_CHALLENGE_MAX`). Die Prüfung mit Firefox
+  (`f`) hat diese Grenze nicht. Teil von Version 1.1.0.
 - Version 1.1.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag stehen auf `testing`. Tag `v1.1.0`
   und Release folgen nach dem Merge des PR nach `main`.
 - Version 1.0.2 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #11 gemergt. Der
@@ -159,13 +165,6 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
 
 ## Offen
 
-- Botschutz-Seiten mit HTTP 200, die `CHALLENGE_PHRASES` in `src/bookmark_doctor/checker.py`
-  nicht kennt (gefunden 2026-12-08 bei „Thema gewechselt?“): „Dein Browser wird geprüft!“ (3),
-  „Making sure you're not a bot!“ (2), „Verifying your request“ (1). Sie stehen unter ok und
-  damit unter „Thema gewechselt?“. Vorschlag an Mad, noch nicht entschieden.
-- Veraltete Seiten erkennen: an Mads Profil gemessen kein verlässliches Signal (2026-12-08).
-  Vorschlag: keine Kategorie, höchstens das Seitendatum als Information. Mad hat noch nicht
-  entschieden.
 
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`
   liefert wie Firefox. Wenn nicht, legt ein URL-Wechsel eine zweite `moz_places`-Zeile für

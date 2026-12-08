@@ -113,6 +113,9 @@ def test_access_refused_is_bot_protection(code: int) -> None:
     "<html><head><title>Challenge Validation</title></head><body><iframe></iframe></body></html>",
     "<html><head><title>Nur einen Moment…</title></head><body>Sicherheitsüberprüfung wird durchgeführt</body></html>",
     "<html><head><title>Shop</title></head><body><h1>Ihr Browser wird überprüft...</h1></body></html>",
+    "<html><head><title>Dein Browser wird geprüft!</title></head><body></body></html>",
+    "<html><head><title>Making sure you&#39;re not a bot!</title></head><body></body></html>",
+    "<html><head><title>Verifying your request | Example Guard</title></head><body></body></html>",
     (
         '<html><head><META NAME="robots" CONTENT="noindex,nofollow"><script src="/_Incapsula_Resource?x=1">'
         "</script><body></body></html>"

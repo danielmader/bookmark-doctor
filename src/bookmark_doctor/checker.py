@@ -52,7 +52,8 @@ _PARKED_TEXT_MAX = 4 * 1024
 CHALLENGE_PHRASES = (
     "just a moment", "nur einen moment", "attention required", "client challenge", "challenge validation",
     "security check", "sicherheitsüberprüfung", "are you a robot", "verify you are human",
-    "verifying you are human", "browser wird überprüft", "checking your browser", "press & hold",
+    "verifying you are human", "browser wird überprüft", "browser wird geprüft", "checking your browser",
+    "making sure you're not a bot", "verifying your request", "press & hold",
     "has been denied", "incapsula incident", "ungewöhnlichen datenverkehr", "unusual traffic",
     "anfrage wurde blockiert", "request was blocked", "request blocked", "zugriff verweigert", "access denied",
     "ddos-guard",

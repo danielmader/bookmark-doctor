@@ -10,6 +10,8 @@ Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
   Der Detailbereich zeigt den Seitentitel. Die Prüfung merkt sich dafür Seitentitel und
   `og:site_name`; Links, die vor dieser Version geprüft wurden, kommen erst nach einer neuen
   Prüfung in die Kategorie.
+- Drei weitere Texte von Botschutz-Seiten werden erkannt: „Dein Browser wird geprüft!“, „Making
+  sure you're not a bot!“ und „Verifying your request“. Solche Seiten standen bisher unter „ok“.
 
 ## 1.0.2 – 2026-12-08
 
