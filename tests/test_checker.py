@@ -517,3 +517,13 @@ def test_a_home_page_that_moved_to_https_and_www_keeps_only_that_move() -> None:
 def test_a_home_page_that_moved_to_another_site_suggests_where_it_landed() -> None:
     r = run(moving_home("https://example.org/de/"), "https://example.com/")
     assert (r.status, r.suggestion) == (Status.REDIRECT, "https://example.org/de/")
+
+
+def test_a_large_page_titled_as_a_bot_check_is_bot_protection() -> None:
+    page = "<html><head><title>Verifying your request | Example Guard</title></head><body>" + "x" * 70_000
+    assert run(lambda req: html(page), "https://example.com/").status is Status.BLOCKED
+
+
+def test_a_large_page_that_starts_with_a_bot_check_phrase_in_its_text_is_ok() -> None:
+    page = "<html><head><title>Shop</title></head><body><p>Just a moment, our sale starts soon.</p>" + "x" * 70_000
+    assert run(lambda req: html(page), "https://example.com/").status is Status.OK

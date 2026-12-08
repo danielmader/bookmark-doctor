@@ -152,6 +152,11 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   sich dabei https oder `www.`, ist der Vorschlag die neue Startseite ohne Pfad. Nachgerechnet an
   den 281 gespeicherten „umgezogen“-Urteilen von Mads Profil: 36 werden ok, bei 23 wird der
   Vorschlag zur Startseite, 222 bleiben gleich.
+- Botschutz-Text im Titel zählt auf jeder Seite (Mad, 2026-12-08, für Version 1.2.0). Anlass:
+  Eine Botschutz-Seite von 72 KB stand unter „ok“ und „Themawechsel?“, weil Texte nur auf Seiten
+  unter 16 KB zählten. Über die 2152 gespeicherten Seiten nachgerechnet ändert sich genau dieses Urteil; von
+  1718 Seiten mit 16 KB oder mehr hat nur diese einen solchen Titel. Der sichtbare Text zählt
+  weiter nur auf kleinen Seiten.
 - Version 1.1.1 (Mad, 2026-12-08): nur die Umbenennung in „Themawechsel?“. Mit PR #13 gemergt. Der
   signierte Tag `v1.1.1` zeigt auf den Merge-Commit von PR #13; das Release ist angelegt.
 - Version 1.1.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #12 gemergt. Der

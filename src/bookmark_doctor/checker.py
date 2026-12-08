@@ -49,7 +49,9 @@ _PARKED_BODY = (
 # names above shows a lot.
 _PARKED_TEXT_MAX = 4 * 1024
 # What bot checks tell the reader. Challenge pages sent with 200 are small, and real pages can
-# load the same scripts, so only small pages count, by their title or visible text.
+# load the same scripts, so their visible text counts only on small pages. The title counts on
+# every page: of 1718 pages of 16 KB or more in one real profile, only a bot check had such a
+# title (2026-12-08).
 CHALLENGE_PHRASES = (
     "just a moment", "nur einen moment", "attention required", "client challenge", "challenge validation",
     "security check", "sicherheitsüberprüfung", "are you a robot", "verify you are human",
@@ -218,13 +220,14 @@ def challenge_phrase(text: str) -> str | None:
 
 
 def _challenge(lowered: str, title: str) -> str | None:
-    """What marks a small page as a bot check, if anything."""
+    """What marks a page as a bot check, if anything: its title, or on a small page its first words."""
+    if phrase := challenge_phrase(title):
+        return phrase
     if len(lowered) >= _CHALLENGE_MAX:
         return None
     if "_incapsula_resource" in lowered:
         return "_incapsula_resource"
-    head = " ".join(visible_text(lowered).split())[:READER_HEAD]
-    return challenge_phrase(f"{title}\n{head}")
+    return challenge_phrase(" ".join(visible_text(lowered).split())[:READER_HEAD])
 
 
 def parked_marker(url: str, lowered: str) -> str | None:
