@@ -143,3 +143,18 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
   auflösbar ist) erscheinen als „tot“. Abhilfe: Domain mit `w` von der Prüfung ausnehmen.
 - 18 Links eines Netzwerks mit Anmeldepflicht landen auf der Startseite; sie
   stehen unter „Seite weg?“, nicht unter „tot“.
+- Architektur-Prüfung (2026-12-08, Mad hat sie gewünscht; Subagent mit frischem Kontext, die
+  Punkte 1 bis 3 von Claude am Code nachgelesen). Keine Import-Zyklen; `places`, `checker`,
+  `firefox`, `review` und `store` sind sauber geschnitten. Noch nichts umgebaut, Mad entscheidet:
+  1. Die Logik für Planen, Ignorieren, Whitelist und Rückgängig steckt in der Textual-App
+     (`tui.py`, `_queue` bis `_change_settings`). Sie ist nur über die Oberfläche testbar, und ein
+     CLI-Befehl müsste sie kopieren. Vorschlag: eigenes Modul ohne Textual. Mittel.
+  2. CLI und TUI laden die Zeilen und wählen die Prüf-Kandidaten je für sich (`cli.py` im
+     Zweig `check`/`firefox`, `tui.py` in `reload` und `_check`). Vorschlag: je eine Funktion in
+     `review.py`. Klein.
+  3. Die Schlüssel der Prüf-Notizen (`note.*`) stehen in der Datenbank. Wird einer umbenannt,
+     verschwindet der Detailtext alter Prüfungen ohne Fehler (`store._notes`). Vorschlag: ein
+     Test, der die gespeicherten Schlüssel festhält. Klein.
+  4. Klein: `check_and_record` baut seinen `Checker` selbst, Tests ersetzen ihn per
+     `monkeypatch`; `Store` hat kein `close`; `checker.py` importiert `within` aus `settings.py`.
+  5. So lassen: Sprache als globaler Zustand mit Neustart beim Wechsel; `checker.py` nicht teilen.
