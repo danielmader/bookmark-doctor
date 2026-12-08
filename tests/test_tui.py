@@ -293,7 +293,7 @@ def test_rows_that_leave_the_list_lose_their_marks(profile: Profile) -> None:
         app = BookmarkDoctor(profile, "unchecked")
         async with app.run_test(size=(140, 30)) as pilot:
             await pilot.pause()
-            await pilot.press("m", "i")  # both are ignored now, so they leave "unchecked"
+            await pilot.press("m", "i", "enter")  # both are ignored now (the address, the default), so they leave "unchecked"
             await pilot.pause()
             return set(app.marked)
 
@@ -452,3 +452,79 @@ def test_tags_planned_for_another_bookmark_are_offered_too(tagged_profile: Profi
             return [str(o.prompt) for o in app.screen.query_one("#tag-list", OptionList).options]
 
     assert asyncio.run(go()) == ["recipes"]
+
+
+def press_and_click(app: BookmarkDoctor, keys: list[str], button: str, after: tuple[str, ...] = ()) -> None:
+    async def go():
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            await pilot.press(*keys)
+            await pilot.pause()
+            await pilot.click(button)
+            await pilot.pause()
+            await pilot.press(*after)
+            await pilot.pause()
+
+    asyncio.run(go())
+
+
+def test_ignore_asks_whether_the_address_or_the_whole_domain(profile: Profile) -> None:
+    app = BookmarkDoctor(profile, "all")
+    press_and_click(app, ["i"], "#address")
+    assert sum(r.ignored for r in app.rows) == 1  # the row under the cursor
+    assert settings.load().skip_domains == []
+
+
+def test_ignore_can_take_the_whole_domain(profile: Profile) -> None:
+    app = BookmarkDoctor(profile, "all")
+    press_and_click(app, ["i"], "#domain")
+    assert settings.load().skip_domains == ["example.com"]
+    assert all(r.ignored and r.domain_skipped for r in app.rows)
+
+
+def test_unignore_also_takes_the_domain_off_the_whitelist(profile: Profile) -> None:
+    settings.save(settings.Settings(skip_domains=["example.com"]))
+    app = BookmarkDoctor(profile, "ignored")
+    drive(app, ["m", "i"])
+    assert settings.load().skip_domains == []
+    assert not any(r.ignored for r in app.rows)
+
+
+def test_the_ignore_key_turns_into_unignore_on_ignored_rows(profile: Profile) -> None:
+    async def go(category: str):
+        app = BookmarkDoctor(profile, category)
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            return {a for a in ("ignore", "unignore") if app.check_action(a, ())}
+
+    settings.save(settings.Settings(skip_domains=["example.com"]))
+    assert asyncio.run(go("ignored")) == {"unignore"}
+    settings.save(settings.Settings())
+    assert asyncio.run(go("all")) == {"ignore"}
+
+
+def test_undo_takes_back_the_last_steps_one_by_one(profile: Profile) -> None:
+    app = BookmarkDoctor(profile, "all")
+    press_and_click(app, ["i"], "#domain", after=("z",))
+    assert settings.load().skip_domains == []
+    assert not any(r.ignored for r in app.rows)
+
+    async def go():
+        app = BookmarkDoctor(profile, "all")
+        async with app.run_test(size=(140, 30)) as pilot:
+            await pilot.pause()
+            assert not app.check_action("undo", ())  # nothing to undo yet
+            await pilot.press("d", "y", "x")  # plan a delete, then drop it again
+            await pilot.pause()
+            assert app.check_action("undo", ())
+            await pilot.press("z")  # brings the dropped delete back
+            await pilot.pause()
+            planned = [r.change.action for r in app.rows if r.change]
+            await pilot.press("z")  # takes the delete back
+            await pilot.pause()
+            return planned, [r.change for r in app.rows if r.change], app.check_action("undo", ())
+
+    planned, left, can_undo = asyncio.run(go())
+    assert planned == ["delete"]
+    assert left == []
+    assert not can_undo

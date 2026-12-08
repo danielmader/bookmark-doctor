@@ -67,21 +67,22 @@ geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
 | `e` | bearbeiten: Titel, URL, Tags (beim Tippen schlägt es vorhandene Tags vor, `↓` wählt); mit Wayback-Archiv, Vorschlag, Live-Prüfung |
 | `u` | vorgeschlagene URL übernehmen (neue Adresse, ohne Tracker) |
 | `d` | zum Löschen vormerken |
-| `i` | Link ignorieren (wird nicht mehr geprüft und zählt nicht als Problem) |
+| `i` | ignorieren: nur die Adresse (dieses Profil) oder die ganze Domain (alle Profile, kommt auf die Whitelist). Ignorierte Links werden nicht geprüft und zählen nicht als Problem. Auf einer ignorierten Zeile heißt `i` „Wieder beachten“ und nimmt Adresse und Domain zurück |
 | `w` | Whitelist: Tracker-Parameter der Domain erlauben oder Domain nicht mehr prüfen |
 | `x` | vorgemerkte Änderung verwerfen |
+| `z` | letzten Schritt rückgängig machen (`i`, `w`, `e`, `u`, `d`, `x`; nur in dieser Sitzung, nicht nach `a`) |
 | `a` | Änderungen in Firefox schreiben |
 | `p` | Profil wechseln |
 | `/` | suchen |
 | `L` | Sprache wechseln (startet die Oberfläche neu; Markierungen und Suche gehen verloren) |
 
 Die Fußzeile zeigt die häufigen Tasten, bei Bedarf auf mehreren Zeilen. `f`, `u` und `x`
-erscheinen nur, wenn ein Link der angezeigten Liste sie brauchen kann. Alle Tasten stehen in der Hilfe (`?`).
+erscheinen nur, wenn ein Link der angezeigten Liste sie brauchen kann, `z` nur, wenn es etwas zurückzunehmen gibt. Alle Tasten stehen in der Hilfe (`?`).
 
 ## Einstellungen
 
 Sprache und Whitelist stehen in `~/.config/bookmark-doctor/settings.json` und gelten für
-alle Profile. Die TUI schreibt sie mit `L` und `w`; die Datei lässt sich auch von Hand ändern:
+alle Profile. Die TUI schreibt sie mit `L`, `i` und `w`; die Datei lässt sich auch von Hand ändern:
 
 ```json
 {

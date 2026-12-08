@@ -1,6 +1,6 @@
 # Status
 
-Stand 2026-12-06.
+Stand 2026-12-08.
 
 Arbeit läuft auf `testing`; `main` bekommt Änderungen nur per Pull Request (auf GitHub
 erzwungen).
@@ -89,6 +89,24 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
 - Tag-Vorschläge beim Bearbeiten (Mad, 2026-12-07): Beim Tippen in der Tag-Zeile erscheint eine
   Liste vorhandener Tags (zuerst die, die mit dem Getippten beginnen, dann die meistbenutzten);
   `↓` wählt, `Esc` geht zurück in die Zeile. Der Dialog scrollt auf kleinen Terminals.
+- Ignorieren überarbeitet (Mad, 2026-12-08): `i` fragt, ob nur die Adresse (dieses Profil) oder
+  die ganze Domain (Whitelist, alle Profile) ignoriert wird. Auf ignorierten Zeilen heißt `i`
+  „Wieder beachten“ und nimmt beides zurück. Vorher blieb ein Lesezeichen einer Whitelist-Domain
+  nach `i` ignoriert, obwohl die Meldung „nicht mehr ignoriert“ sagte: `i` löschte nur den
+  Eintrag der Adresse. In Mads Profilen war das jeder ignorierte Link (keine Adresse ignoriert,
+  4 Domains auf der Whitelist).
+- Rückgängig mit `z` (Mad, 2026-12-08): nimmt `i`, `w`, `e`, `u`, `d` und `x` Schritt für Schritt
+  zurück, bis zu 50 Schritte, nur in der laufenden Sitzung; nach `a` und einem Profilwechsel ist
+  die Liste leer.
+
+## Testprofil
+
+Firefox-Profil `claude` (Flatpak), angelegt von Mad am 2026-12-08 zum schnellen
+Testen. Claude hat es am 2026-12-08 befüllt: 43 Lesezeichen aus Mads Backup vom 2026-12-06, je
+Kategorie drei (ok fünf, dazu ein doppeltes Paar), in Ordnern mit dem Namen der Kategorie.
+Firefox selbst hat sie importiert (`browser.places.importBookmarksHTML`, Firefox ohne Fenster).
+Die Prüf-Historie dieser Links ist aus Mads Zustand kopiert, die Kategorien stimmen also ohne
+neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins Repo.
 
 ## Offen
 

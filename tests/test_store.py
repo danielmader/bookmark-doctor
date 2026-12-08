@@ -139,3 +139,17 @@ def test_new_checks_keep_a_readable_detail_for_older_versions(tmp_path: Path) ->
     store = Store(tmp_path / "s.sqlite")
     store.record([CheckResult(URL, Status.DEAD, (msg("note.http", code=404),), checked_at=1)])
     assert store.conn.execute("SELECT detail FROM checks").fetchone()[0] == "HTTP 404"
+
+
+def test_restore_puts_back_ignored_links_and_planned_changes(tmp_path: Path) -> None:
+    store = Store(tmp_path / "s.sqlite")
+    store.set_ignored([URL], True)
+    store.queue(Change("g1", "update", tags=("a",)))
+    ignored, pending = store.ignored(), store.pending()
+    store.set_ignored([URL], False)
+    store.set_ignored(["https://example.com/b"], True)
+    store.unqueue(["g1"])
+    store.queue(Change("g2", "delete"))
+    store.restore(ignored, pending)
+    assert store.ignored() == {URL}
+    assert store.pending() == {"g1": Change("g1", "update", tags=("a",))}

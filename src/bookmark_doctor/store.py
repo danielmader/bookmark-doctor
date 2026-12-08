@@ -61,6 +61,11 @@ def _notes(text: str | None) -> tuple[Msg, ...]:
         return ()
 
 
+def _pending_row(change: Change) -> tuple[str, str, str | None, str | None, str | None]:
+    tags = json.dumps(list(change.tags)) if change.tags is not None else None
+    return change.guid, change.action, change.title, change.url, tags
+
+
 class Store:
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -130,16 +135,20 @@ class Store:
         return {r[0] for r in self.conn.execute("SELECT url FROM ignored")}
 
     def queue(self, change: Change) -> None:
-        tags = json.dumps(list(change.tags)) if change.tags is not None else None
         with self.conn:
-            self.conn.execute(
-                "INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?, ?)",
-                (change.guid, change.action, change.title, change.url, tags),
-            )
+            self.conn.execute("INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?, ?)", _pending_row(change))
 
     def unqueue(self, guids: Iterable[str]) -> None:
         with self.conn:
             self.conn.executemany("DELETE FROM pending WHERE guid = ?", [(g,) for g in guids])
+
+    def restore(self, ignored: set[str], pending: dict[str, Change]) -> None:
+        """Set the ignored links and planned changes back to an earlier state, in one transaction."""
+        with self.conn:
+            self.conn.execute("DELETE FROM ignored")
+            self.conn.execute("DELETE FROM pending")
+            self.conn.executemany("INSERT INTO ignored VALUES (?)", [(u,) for u in ignored])
+            self.conn.executemany("INSERT INTO pending VALUES (?, ?, ?, ?, ?)", map(_pending_row, pending.values()))
 
     def pending(self) -> dict[str, Change]:
         return {
