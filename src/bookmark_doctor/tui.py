@@ -327,7 +327,9 @@ class EditScreen(ModalScreen[Change | None]):
 
     @on(Input.Changed, "#tags")
     def offer_tags(self, event: Input.Changed) -> None:
-        self._offer(tag_suggestions(event.value, self.known_tags), full=False)
+        # The line also reports its first value when the dialog opens; offer only while the user types in it.
+        typing = self.focused is event.input
+        self._offer(tag_suggestions(event.value, self.known_tags) if typing else [], full=False)
 
     def _offer(self, tags: list[str], full: bool) -> None:
         offers = self.query_one("#tag-list", OptionList)

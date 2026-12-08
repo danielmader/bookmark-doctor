@@ -604,3 +604,18 @@ def test_down_in_the_tag_line_offers_every_tag(tagged_profile: Profile, typed: s
             return shown, tags.value
 
     assert asyncio.run(go()) == (offered, result)
+
+
+def test_the_tag_list_stays_closed_until_the_tag_line_is_edited(tagged_profile: Profile) -> None:
+    async def go():
+        app = BookmarkDoctor(tagged_profile, "all")
+        async with app.run_test(size=(140, 40)) as pilot:
+            await pilot.pause()
+            table = app.query_one("#table", DataTable)
+            table.move_cursor(row=table.get_row_index(next(r.bookmark.guid for r in app.rows if r.bookmark.title == "A")))
+            await pilot.press("e")
+            await pilot.pause()
+            offers = app.screen.query_one("#tag-list", OptionList)
+            return offers.has_class("open"), offers.option_count
+
+    assert asyncio.run(go()) == (False, 0)  # the line ends in "news", a known tag: no list of its own on opening
