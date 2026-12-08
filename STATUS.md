@@ -126,8 +126,8 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   - Zurückgezogen: „`snapshot` behält beim zweiten Versuch eine alte `-wal`-Kopie“. Nachgestellt
     mit einer echten WAL: SQLite löscht sie beim Schließen der Kopie selbst, der zweite Versuch
     las die neuen Daten. Nichts geändert.
-- Version 1.0.1 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag im PR #10. Tag `v1.0.1` und
-  Release kommen nach dem Merge auf `main`.
+- Version 1.0.1 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #10 gemergt. Der
+  signierte Tag `v1.0.1` zeigt auf den Merge-Commit von PR #10; das Release ist angelegt.
 - Version 1.0.0 (Mad, 2026-12-08): Nummer in `pyproject.toml`, `bookmark-doctor --version` liest
   sie aus den Paketdaten, `CHANGELOG.md` neu (deutsch wie das README). Mit PR #9 gemergt. Der signierte
   Tag `v1.0.0` zeigt auf den Merge-Commit von PR #9 auf `main`; das Release auf GitHub ist
@@ -162,7 +162,7 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
     fragt; die CLI nutzt dieselbe `Session`. Tests ohne Oberfläche: `tests/test_session.py`.
   - `review.urls_to_check` wählt die Prüf-Kandidaten für CLI und TUI.
   - `tests/test_i18n.py` hält die Schlüssel `note.*` fest, die in der Datenbank stehen.
-  Die drei kleinen Punkte sind umgesetzt (Mad, 2026-12-08), im PR #10:
+  Die drei kleinen Punkte sind umgesetzt (Mad, 2026-12-08), mit PR #10 gemergt:
   `check_and_record` nimmt seinen Checker als Parameter `open_checker`; `Store` hat `close` und
   geht mit `with` (so in `apply` der TUI); `host_of` und `within` liegen in `urls.py`. `undo.py`
   ist in `session.py` aufgegangen. Einziger Unterschied im Verhalten: Scheitert in `apply` der TUI
