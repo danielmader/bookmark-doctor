@@ -44,6 +44,9 @@ _PARKED_BODY = (
     "hugedomains.com", "afternic", "dan.com/buy-domain", "this domain has expired",
     "domain is parked", "parked domain",
 )
+# A parking page shows little text, whatever its scripts weigh; an article that mentions one of the
+# names above shows a lot.
+_PARKED_TEXT_MAX = 4 * 1024
 # What bot checks tell the reader. Challenge pages sent with 200 are small, and real pages can
 # load the same scripts, so only small pages count, by their title or visible text.
 CHALLENGE_PHRASES = (
@@ -189,6 +192,8 @@ def parked_marker(url: str, lowered: str) -> str | None:
         for pattern in _OWN_DOMAIN:
             if m := re.search(pattern.format(own=own), text):
                 return m[1]
+    if len(visible_text(lowered)) >= _PARKED_TEXT_MAX:
+        return None
     return next((m for m in _PARKED_BODY if m in lowered), None)
 
 
@@ -364,7 +369,8 @@ class Checker:
                 outcome = await self._check(url, host)
                 if outcome is not None:
                     break
-                self._pause_dns()
+                if attempt < self._dns_retries:  # a pause holds every task, so only before another try
+                    self._pause_dns()
             else:
                 outcome = (Status.ERROR, (msg("note.dns_trouble"),), None, None, None)
         status, notes, code, final, suggestion = outcome
@@ -403,7 +409,7 @@ class Checker:
                     return fallback
             status = Status.LOCAL if await self._local(host) else Status.ERROR
             return status, (msg("note.connect_failed", error=exc),), None, None, None
-        except httpx.HTTPError as exc:
+        except (httpx.HTTPError, httpx.InvalidURL, UnicodeError) as exc:  # idna's errors are UnicodeErrors
             return Status.ERROR, (msg("note.http_error", error=f"{type(exc).__name__}: {exc}"),), None, None, None
         status, detail, suggestion = classify(url, fetched)
         return status, detail, fetched.status_code, fetched.final_url, suggestion
