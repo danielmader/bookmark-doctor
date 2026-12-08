@@ -130,8 +130,8 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   - Zurückgezogen: „`snapshot` behält beim zweiten Versuch eine alte `-wal`-Kopie“. Nachgestellt
     mit einer echten WAL: SQLite löscht sie beim Schließen der Kopie selbst, der zweite Versuch
     las die neuen Daten. Nichts geändert.
-- Version 1.0.2 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag stehen auf `testing`. Tag `v1.0.2`
-  und Release folgen nach dem Merge des PR nach `main`.
+- Version 1.0.2 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #11 gemergt. Der
+  signierte Tag `v1.0.2` zeigt auf den Merge-Commit von PR #11; das Release ist angelegt.
 - Version 1.0.1 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #10 gemergt. Der
   signierte Tag `v1.0.1` zeigt auf den Merge-Commit von PR #10; das Release ist angelegt.
 - Version 1.0.0 (Mad, 2026-12-08): Nummer in `pyproject.toml`, `bookmark-doctor --version` liest
