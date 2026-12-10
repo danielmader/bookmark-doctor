@@ -1,6 +1,6 @@
 # Status
 
-Stand 2026-12-08.
+Stand 2026-12-10.
 
 Arbeit läuft auf `testing`; `main` bekommt Änderungen nur per Pull Request (auf GitHub
 erzwungen).
@@ -162,6 +162,14 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Texte, die allein Bot-Prüfungen verwenden (`BOT_CHECK_PHRASES`); „Access denied“ oder „security
   check“ stehen auch in normalen Artikeltiteln (Review, 2026-12-08). Der sichtbare Text zählt
   weiter nur auf kleinen Seiten. Teil von Version 1.2.0.
+- Firefox 162 (2026-12-10, Mad fand den Fehler: `apply` verweigerte das Schreiben). Firefox 162
+  hebt `places.sqlite` auf Schema 89; laut Firefox-Quellcode (`MigrateV89Up` in
+  `toolkit/components/places/Database.cpp`) legt das nur einen Index in `favicons.sqlite` an.
+  `scripts/firefox_oracle.py` lief auf einer Kopie von Mads Profil gegen Firefox 162: alle
+  Prüfungen ok. `VERIFIED_SCHEMA` ist jetzt 89. Das Orakel brauchte dafür eine Änderung: Es
+  suchte ein Lesezeichen ohne Tag, und Mads Profil hat keines mehr. Auf `testing`, noch nicht
+  gemergt. Die Profile `claude` und `asdf` haben noch Schema 88 und müssen vor dem Schreiben
+  einmal mit Firefox 162 geöffnet werden.
 - Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der
   signierte Tag `v1.2.0` zeigt auf den Merge-Commit von PR #14; das Release ist angelegt.
 - Version 1.1.1 (Mad, 2026-12-08): nur die Umbenennung in „Themawechsel?“. Mit PR #13 gemergt. Der
@@ -188,6 +196,13 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
 
 ## Offen
 
+- Server, die Nicht-Browser schlecht bedienen (2026-12-10, gefunden an einem Link einer Behörde,
+  der in Firefox geht und unter „Fehler“ steht). Am selben Abend bekamen httpx und curl
+  abwechselnd Verbindungsabbruch, 504, Timeout und selten 200; ein Firefox ohne Fenster lud die
+  Seite mit richtigem Titel. `f` nimmt nur Botschutz-Links, und `judge` gibt bei dieser Seite kein
+  Urteil, weil ihr sichtbarer Text leer ist (Titel allein reicht `judge` nicht). Außerdem zeigt die
+  Meldung „Verbindung fehlgeschlagen: “ keinen Grund, wenn die Ausnahme keinen Text hat. Mad
+  entscheidet, ob `f` auch „Fehler“-Links nehmen soll.
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`
   liefert wie Firefox. Wenn nicht, legt ein URL-Wechsel eine zweite `moz_places`-Zeile für
   dieselbe Seite an (harmlos, aber unschön). Prüfbar mit einem Fall im Orakel-Skript.
