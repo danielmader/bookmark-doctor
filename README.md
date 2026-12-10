@@ -38,9 +38,9 @@ Was es anders macht als Browser-Erweiterungen:
   HTTP-Fehler, gilt der Link als ok. Eine Seite ohne sichtbaren Text beurteilt das Tool nach
   ihrem Titel, wenn er ein Wort mit dem Titel des Lesezeichens teilt. Bekommt auch Firefox einen
   HTTP-Fehler (z.B. 403, 404 oder 503), zeigt einen Botschutz, „nicht gefunden“, die Startseite,
-  eine Anmeldeseite oder eine geparkte Domain, steht das beim Link. Das dauert etwa 8–10 Sekunden pro Link. Wird eine
-  normale Prüfung danach wieder abgewiesen oder scheitert sie, bleibt das Urteil von Firefox
-  30 Tage lang stehen.
+  eine Anmeldeseite oder eine geparkte Domain, steht das beim Link. Das dauert etwa 8–10
+  Sekunden pro Link. Wird eine normale Prüfung danach wieder abgewiesen oder scheitert sie,
+  bleibt das Urteil von Firefox 30 Tage lang stehen.
 - **Firefox Sync:** Das Tool führt die Sync-Zähler (`syncChangeCounter`) und die
   Löschmarken (Tombstones) so nach, wie Firefox' Quellcode es tut. Sync hat die
   geschriebenen Änderungen auf andere Geräte übertragen (siehe `STATUS.md`).
