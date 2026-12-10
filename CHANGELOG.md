@@ -3,6 +3,14 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## Unveröffentlicht
+
+- Schreibt in das Datenbank-Schema 89 von Firefox 162. Firefox 162 hebt `places.sqlite` beim
+  ersten Start auf Schema 89, und `apply` verweigerte deshalb das Schreiben. Schema 89 legt nur
+  einen Index in `favicons.sqlite` an; `scripts/firefox_oracle.py` hat das Schreiben gegen
+  Firefox 162 geprüft. Ein Profil, das noch Schema 88 hat, muss einmal mit Firefox 162 geöffnet
+  werden, bevor das Tool hineinschreibt.
+
 ## 1.2.0 – 2026-12-08
 
 - Ein Lesezeichen auf eine Startseite bleibt die Startseite. Leitet sie innerhalb ihrer Site

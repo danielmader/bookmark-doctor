@@ -142,7 +142,7 @@ def test_bookmark_is_frozen_dataclass() -> None:
 
 
 def test_writer_refuses_unverified_schema(db) -> None:
-    db.conn.execute("PRAGMA user_version = 89")
+    db.conn.execute("PRAGMA user_version = 90")
     with pytest.raises(RuntimeError, match="firefox_oracle"):
         PlacesWriter(db.conn)
 

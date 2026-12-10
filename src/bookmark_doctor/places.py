@@ -29,7 +29,7 @@ from bookmark_doctor.i18n import t
 from bookmark_doctor.profiles import Profile, hold_profile_lock
 
 # Places schema (PRAGMA user_version) that scripts/firefox_oracle.py has passed on.
-VERIFIED_SCHEMA = 88
+VERIFIED_SCHEMA = 89
 TYPE_BOOKMARK, TYPE_FOLDER, TYPE_SEPARATOR = 1, 2, 3
 MAX_TAG_LENGTH = 100  # Bookmarks.sys.mjs
 DB_TITLE_LENGTH_MAX = 4096  # PlacesUtils.sys.mjs
