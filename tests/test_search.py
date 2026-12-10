@@ -63,6 +63,7 @@ def test_the_template_comes_back_with_its_own_placeholder(url: str, template: st
     (f"https://new.example.com/?q={PROBE}&oq={PROBE}", TEMPLATE),  # which one carries the search words?
     (f"https://new.example.com/?a={PROBE}", "https://example.com/?a=%s&b=%s"),
     (f"https://{PROBE}.example.com/results", TEMPLATE),  # would put %s in the host name
+    (f"https://new.example.com/find?q={PROBE}&lang=%s", TEMPLATE),  # the answer has a placeholder of its own
 ])
 def test_no_template_when_the_test_word_does_not_stand_in_place_of_the_placeholder(url: str, template: str) -> None:
     assert search.template_of(url, template) is None

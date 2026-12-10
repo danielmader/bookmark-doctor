@@ -6,19 +6,20 @@ Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 ## 1.4.0 – 2026-12-10
 
 - Such-Lesezeichen (mit `%s`) werden wieder geprüft. Das Tool fragt die Suche mit dem Testwort
-  `bookmarkdoctorprobe` ab. Leitet sie dauerhaft weiter und steht das Testwort in der neuen Adresse
-  so oft wie `%s` im Lesezeichen, nicht im Rechnernamen oder Port, schlägt das Tool die neue Adresse
-  vor, mit `%s` an den Stellen des Testworts, und `u` übernimmt sie mit Schlüsselwort und Tags
-  (`scripts/firefox_oracle.py` prüft das gegen Firefox). Geht das Testwort bei einer dauerhaften
-  Weiterleitung verloren, steht die Suche unter „Seite weg?“. HTTP 404 oder 410 heißt bei einer
-  Suche nie „tot“, und „nicht gefunden“ im Seitentitel zählt nicht: Manche Seiten antworten so, wenn
-  sie nichts finden. Bei 404 oder 410 fragt das Tool noch mit „wasser“ und „water“, nur um zu sehen,
-  ob die Suche antwortet; daraus entsteht nie ein Vorschlag. Die Firefox-Nachprüfung (`f`) fragt
-  genauso. Such-Lesezeichen erscheinen nicht unter „Themawechsel?“. Ungeprüft bleibt eine Suche mit
-  `%s` im Rechnernamen oder Port oder mit `%s` und `%S` zugleich. Ältere Ergebnisse einer Suche
-  (übersprungen, oder mit wörtlichem `%s` geprüft) zählen nicht mehr: Die Suche steht unter „Noch
-  nicht geprüft“, bis `c` oder `C` sie prüft. Eine Adresse, die Python nicht zerlegen kann (z.B.
-  `http://[bad`), beendet die Prüfung aller Links nicht mehr.
+  `bookmarkdoctorprobe` ab. Erkennt es sie wie jeden Link als umgezogen (dauerhafte Weiterleitung,
+  Wechsel zu https, nur noch http) und steht das Testwort in der neuen Adresse so oft wie `%s` im
+  Lesezeichen, nicht vor dem Pfad, schlägt das Tool die neue Adresse vor, mit `%s` an den Stellen
+  des Testworts, und `u` übernimmt sie mit Schlüsselwort und Tags (`scripts/firefox_oracle.py` prüft
+  das gegen Firefox). Geht das Testwort bei einer dauerhaften Weiterleitung verloren, steht die
+  Suche unter „Seite weg?“. HTTP 404 oder 410 heißt bei einer Suche nie „tot“, und „nicht gefunden“
+  im Seitentitel zählt nicht: Manche Seiten antworten so, wenn sie nichts finden. Bei 404 oder 410
+  fragt das Tool noch mit „wasser“ und „water“, nur um zu sehen, ob die Suche antwortet; daraus
+  entsteht nie ein Vorschlag. Die Firefox-Nachprüfung (`f`) fragt genauso; Vorschläge macht sie
+  nicht. Such-Lesezeichen erscheinen nicht unter „Themawechsel?“. Ungeprüft bleibt eine Suche mit
+  `%s` vor dem Pfad (Rechnername, Port, Anmeldung) oder mit `%s` und `%S` zugleich. Ältere
+  Ergebnisse einer Suche (übersprungen, oder mit wörtlichem `%s` geprüft) zählen nicht mehr: Die
+  Suche steht unter „Noch nicht geprüft“, bis `c` oder `C` sie prüft. Eine Adresse, die Python nicht
+  zerlegen kann (z.B. `http://[bad`), beendet die Prüfung aller Links nicht mehr.
 
 ## 1.3.0 – 2026-12-10
 

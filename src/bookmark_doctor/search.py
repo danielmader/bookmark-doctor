@@ -1,9 +1,9 @@
 """Search bookmarks: Firefox keyword searches, where %s (or %S) stands for the search words.
 
 Such a bookmark is checked by asking the site for the test word. Only the test word, which no
-site uses for anything else, ever turns back into the placeholder: a new address is suggested
-only when it stands there exactly where %s stood. The fallback words only tell whether the
-search answers at all.
+site uses for anything else, ever turns back into the placeholder: when the check sees the
+search as moved, the new address is suggested with %s where the test word stands
+(`template_of`). The fallback words only tell whether the search answers at all.
 """
 
 import re
@@ -47,11 +47,11 @@ def address(url: str, word: str = PROBE) -> str:
 def template_of(url: str, template: str) -> str | None:
     """`url` with the test word turned back into the placeholder of `template`.
 
-    None unless the test word stands in `url` exactly as often as the placeholder in `template`
-    and the result is `checkable`.
+    None unless `url` has no placeholder of its own, the test word stands in it exactly as often
+    as the placeholder in `template`, and the result is `checkable`.
     """
     marks = set(_PLACEHOLDER.findall(template))
-    if len(marks) != 1 or len(_PROBE.findall(url)) != len(_PLACEHOLDER.findall(template)):
+    if is_template(url) or len(marks) != 1 or len(_PROBE.findall(url)) != len(_PLACEHOLDER.findall(template)):
         return None
     told = back(url, template)
     return told if checkable(told) else None

@@ -421,7 +421,7 @@ def test_a_search_that_answers_a_real_word_but_not_the_test_word_works() -> None
     handler, asked = thesaurus()
     r = run(handler, SEARCH)
     assert asked == [PROBE, FALLBACK_WORDS[0]]
-    assert (r.status, r.suggestion) == (Status.OK, None)  # a fallback word never makes a suggestion
+    assert (r.status, r.suggestion, r.http_status) == (Status.OK, None, 404)  # the code its note names
     assert msg("note.search_answers", code=404, word=FALLBACK_WORDS[0]) in r.notes
 
 

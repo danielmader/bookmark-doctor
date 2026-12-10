@@ -548,7 +548,7 @@ class Checker:
                     return None
                 if _answers(other):
                     note = msg("note.search_answers", code=probe.code, word=word)
-                    return Outcome(Status.OK, (note, ASKED), other.code)
+                    return Outcome(Status.OK, (note, ASKED), probe.code)
         return _from_probe(url, probe)
 
     async def _check(self, url: str, host: str, searching: bool = False) -> Outcome | None:

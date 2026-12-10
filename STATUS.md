@@ -215,7 +215,8 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
 - Such-Lesezeichen ziehen mit um (Mad, 2026-12-10: gewünscht, wenn die neue Adresse das `%s`
   behält; auf `testing`, PR mit Version 1.4.0). Regel in `search.py`: Das Tool fragt mit dem
   Testwort `bookmarkdoctorprobe`; nur dieses Wort wird je in `%s` zurückübersetzt
-  (`search.template_of`: so oft wie `%s`, Ergebnis selbst prüfbar). Bei 404/410 fragt es noch mit
+  (`search.template_of`: so oft wie `%s`, Antwort ohne eigenes `%s`, Ergebnis selbst
+  prüfbar). Bei 404/410 fragt es noch mit
   „wasser“ und „water“, nur um zu sehen, ob die Suche antwortet (ein Thesaurus antwortet 404 auf
   ein unbekanntes Wort); daraus entsteht nie ein Vorschlag. `f` fragt genauso. Ältere Ergebnisse
   einer Suche zählen nicht (`searched_with_a_word`). `scripts/firefox_oracle.py` zieht ein

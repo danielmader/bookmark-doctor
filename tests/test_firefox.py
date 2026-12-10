@@ -196,7 +196,7 @@ def test_firefox_asks_a_real_word_when_the_test_word_is_not_found(tmp_path: Path
     class Viewer:
         async def look(self, url: str) -> PageView | None:
             looked.append(url)
-            return view("Words", final=url, code=404 if PROBE in url else 200)
+            return view(f"Words: {url}", final=url, code=404 if PROBE in url else 200)
 
     @asynccontextmanager
     async def open_firefox():
@@ -208,6 +208,7 @@ def test_firefox_asks_a_real_word_when_the_test_word_is_not_found(tmp_path: Path
     result = store.verdicts()[template].result
     assert (result.status, result.suggestion) == (Status.OK, None)
     assert "note.search_answers" in [n.key for n in result.notes]
+    assert FALLBACK_WORDS[0] not in render(result.notes[:1])  # the page of the fallback word is not shown
 
 
 def test_a_firefox_verdict_on_a_search_tells_the_word_and_where_it_landed(tmp_path: Path) -> None:

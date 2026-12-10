@@ -103,8 +103,9 @@ async def _judge(viewer: firefox.Viewer, url: str, titles: Collection[str]) -> C
         for word in search.FALLBACK_WORDS:
             other = firefox.judge(url, await viewer.look(search.address(url, word)), titles=titles)
             if other is not None and other.status is Status.OK:
-                note = msg("note.search_answers", code=view.http_status, word=word)
-                return replace(other, notes=(*other.notes, note, ASKED), final_url=None, page_title="")
+                answers = msg("note.search_answers", code=view.http_status, word=word)
+                shown = msg("note.firefox_ok", title=url)  # not the fallback word's page
+                return replace(other, notes=(shown, answers, ASKED), final_url=None, page_title="")
     result = firefox.judge(url, view, titles=titles)
     if result is None:
         return None
