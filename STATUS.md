@@ -169,10 +169,11 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Prüfungen ok. Das Orakel brauchte dafür eine Änderung: Es suchte ein Lesezeichen ohne Tag, und
   Mads Profil hat keines mehr. Das Tool schreibt in jedes geprüfte Schema (`VERIFIED_SCHEMAS`:
   88 und 89; Mad, 2026-12-10), also auch in die Profile, die Firefox 162 noch nicht geöffnet hat.
-  Auf `testing`, noch nicht gemergt.
+  Mit PR #15 gemergt.
 - Tags neu geordnet (Mad, 2026-12-10): Claude hat in Mads Profil 148 Tag-Änderungen vorgemerkt
-  (ein Thema-Tag aufgeteilt, ein Art-Tag umbenannt). Noch nicht geschrieben; das macht Mad mit `a`.
-- Firefox prüft auch „Fehler“-Links (Mad, 2026-12-10, PR #15 mit Version 1.3.0, noch nicht gemergt). Anlass: ein Link einer Behörde,
+  (ein Thema-Tag aufgeteilt, ein Art-Tag umbenannt). Mad hat sie am selben Abend mit `a`
+  geschrieben (danach keine Vormerkung mehr, Sicherung angelegt).
+- Firefox prüft auch „Fehler“-Links (Mad, 2026-12-10, mit PR #15 gemergt). Anlass: ein Link einer Behörde,
   der in Firefox geht und unter „Fehler“ stand. httpx und curl bekamen am selben Abend abwechselnd
   Verbindungsabbruch, 504, Timeout und selten 200; ein Firefox ohne Fenster lud die Seite. `f` und
   `firefox` nehmen jetzt Botschutz und Fehler (`SECOND_OPINION`). Eine Seite ohne sichtbaren Text
@@ -188,7 +189,7 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Behörden-Link wird ok, beim anderen bekommt auch Firefox einen HTTP-Fehler. Botschutz-Links, die
   Firefox früher als ok sah, können bei der nächsten Nachprüfung zu „Botschutz“ wechseln, wenn
   Firefox eine 401/403/429/999-Seite bekommt; gemessen ist das nicht.
-- Zustand bleibt nach Neustart (2026-12-10, PR #15). Mad fand: `u` meldete „Kein Vorschlag“ für
+- Zustand bleibt nach Neustart (2026-12-10, mit PR #15 gemergt). Mad fand: `u` meldete „Kein Vorschlag“ für
   Such-Lesezeichen, die noch unter „umgezogen“ standen. Ursache: Der Zustandsordner hieß
   `<name>-<st_dev>-<st_ino>`, und btrfs vergibt `st_dev` bei jedem Neustart neu (Mads Rechner:
   48 vom 6. bis 9.12., sonst 49). So gab es zwei Ordner pro Profil; seit dem Neustart am 10.12.
@@ -211,6 +212,8 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   (Firefox-Profile ziehen selten um; vorher überlebte der Zustand einen Umzug, aber keinen
   Neustart). Mit dem Endstand an einer Kopie von Mads Ordnern nachgeprüft: 9998 Prüfungen,
   16 ignorierte Links, keine Vormerkung; die alten Dateien blieben Byte für Byte gleich.
+- Version 1.3.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #15 gemergt. Der
+  signierte Tag `v1.3.0` zeigt auf den Merge-Commit von PR #15; das Release ist angelegt.
 - Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der
   signierte Tag `v1.2.0` zeigt auf den Merge-Commit von PR #14; das Release ist angelegt.
 - Version 1.1.1 (Mad, 2026-12-08): nur die Umbenennung in „Themawechsel?“. Mit PR #13 gemergt. Der
