@@ -73,6 +73,7 @@ def test_no_template_when_the_test_word_does_not_stand_in_place_of_the_placehold
     (f"Results for {PROBE} – {PROBE} in the dictionary", "Results for %s – %s in the dictionary"),
     (f"// [{PROBE}] results", "// [%s] results"),
     ("Results for wasser", "Results for wasser"),
+    (f"https://new.example.com/find?q={PROBE}&lang=%s", f"https://new.example.com/find?q={PROBE}&lang=%s"),
 ])
 def test_a_text_shows_the_placeholder_wherever_the_test_word_stands(text: str, expected: str) -> None:
     assert search.back(text, TEMPLATE) == expected

@@ -452,6 +452,17 @@ def test_a_dns_hiccup_on_a_fallback_word_asks_again() -> None:
     assert asked.count(FALLBACK_WORDS[0]) == 2
 
 
+def test_an_answer_with_a_placeholder_of_its_own_is_shown_as_it_is() -> None:
+    def handler(req):
+        if req.url.host == "example.com":  # a server that leaves a format string unfilled
+            return httpx.Response(301, headers={"location": f"https://new.example.com/find?q={PROBE}&lang=%s"})
+        return html("<title>Results</title>")
+
+    r = run(handler, SEARCH)
+    assert (r.status, r.suggestion) == (Status.SOFT404, None)
+    assert r.final_url == f"https://new.example.com/find?q={PROBE}&lang=%s"  # not a template with two %s
+
+
 def test_the_test_word_in_the_new_host_name_is_no_move() -> None:
     r = run(searched(f"https://{PROBE}.example/results"), SEARCH)
     assert (r.status, r.suggestion) == (Status.SOFT404, None)  # not https://%s.example/results

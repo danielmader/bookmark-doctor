@@ -58,6 +58,9 @@ def template_of(url: str, template: str) -> str | None:
 
 
 def back(text: str, template: str) -> str:
-    """`text` with the placeholder of `template` wherever the test word stands, to show it."""
+    """`text` with the placeholder of `template` wherever the test word stands, to show it.
+
+    Text that has a placeholder of its own stays as it is: it would read like another template.
+    """
     mark = _PLACEHOLDER.search(template)
-    return _PROBE.sub(lambda _: mark[0], text) if mark else text
+    return _PROBE.sub(lambda _: mark[0], text) if mark and not is_template(text) else text

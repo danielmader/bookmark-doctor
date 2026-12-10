@@ -181,8 +181,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "de": "die Seite findet zum Testwort nichts (HTTP {code}), beantwortet aber eine Suche nach {word}",
     },
     "note.search_lost": {
-        "en": "the search leads to {url}; the test word does not stand there in place of %s",
-        "de": "die Suche führt nach {url}; dort steht das Testwort nicht an der Stelle von %s",
+        "en": "the search leads to {url}; the tool cannot carry %s over to that address",
+        "de": "die Suche führt nach {url}; das Tool kann %s nicht in diese Adresse übertragen",
     },
     "note.dns_trouble": {"en": "DNS trouble (temporary)", "de": "DNS gestört (vorübergehend)"},
     "note.no_answer": {"en": "no answer within {seconds} s", "de": "keine Antwort in {seconds} s"},
