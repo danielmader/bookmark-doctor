@@ -263,6 +263,11 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
   noch nachzulesen); `firefox_running` liest `.parentlock`; `firefox.py`
   und `browser.py` starten Firefox als `firefox` oder über `flatpak`. Zu prüfen auch:
   `scripts/firefox_oracle.py` (Flatpak-Pfade).
+- Tracker-Vorschlag kann eine Suche zerstören (gefunden im Review 2026-12-10, älter als 1.4.0; Mad:
+  unter Offen). Steht `%s` in einem Tracker-Parameter, z.B. `https://example.com/s?utm_term=%s&x=1`,
+  schlägt `review._suggestion` über `strip_trackers` `https://example.com/s?x=1` vor (nachgeprüft
+  mit `build_rows`); `u` würde die Suche ohne `%s` vormerken. Abhilfe: bei einem Such-Lesezeichen
+  keinen Vorschlag ohne `%s`, oder Parameter mit `%s` nie als Tracker entfernen.
 - Die Meldung „Verbindung fehlgeschlagen: “ zeigt keinen Grund, wenn die Ausnahme keinen Text hat
   (gesehen 2026-12-10).
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`
