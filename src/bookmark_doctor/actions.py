@@ -5,13 +5,12 @@ from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from bookmark_doctor import firefox
+from bookmark_doctor import firefox, search
 from bookmark_doctor.checker import (
     SECOND_OPINION,
     Checker,
     CheckResult,
     Status,
-    search_template,
 )
 from bookmark_doctor.i18n import t
 from bookmark_doctor.places import open_for_write
@@ -77,19 +76,32 @@ async def verify_in_firefox(
 
     `titles` gives the bookmark titles of a link, for pages that show a title but no text.
     """
-    unique = [u for u in dict.fromkeys(urls) if not search_template(u)]
+    unique = [u for u in dict.fromkeys(urls) if search.checkable(u)]
     if not unique:
         return []
     results = []
     async with open_firefox() as viewer:
         for url in unique:
-            result = firefox.judge(url, await viewer.look(url), titles=(titles or {}).get(url, ()))
+            view = await _look(viewer, url)
+            result = firefox.judge(url, view, titles=(titles or {}).get(url, ()))
             if result is not None:
                 store.record([result])  # one by one, so stopping early keeps what was seen
                 results.append(result)
             if on_result:
                 on_result(result)
     return results
+
+
+async def _look(viewer: firefox.Viewer, url: str) -> firefox.PageView | None:
+    """What Firefox shows for the link; a search bookmark asks as the plain check does."""
+    if not search.is_template(url):
+        return await viewer.look(url)
+    view = None
+    for word in search.WORDS:
+        view = await viewer.look(search.address(url, word))
+        if view is None or view.http_status not in search.NOT_FOUND:
+            break
+    return view
 
 
 @dataclass

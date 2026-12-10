@@ -21,6 +21,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
+from bookmark_doctor import search
 from bookmark_doctor.i18n import Msg, msg, render
 from bookmark_doctor.urls import host_of, within
 
@@ -282,17 +283,16 @@ def sent_home(url: str, final_url: str) -> bool:
     return deep and final.path in ("", "/") and not final.query
 
 
-def search_template(url: str) -> bool:
-    """A Firefox keyword search: %s stands for the search words (it is never a valid %-escape)."""
-    return "%s" in url.lower()
+def classify(url: str, f: Fetched, searching: bool = False) -> tuple[Status, Notes, str | None]:
+    """Decide status, detail and suggested URL from one completed GET.
 
-
-def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
-    """Decide status, detail and suggested URL from one completed GET."""
+    `searching`: `url` asks a search bookmark's site for a word (`search.address`). Then a 404 or a
+    "not found" title may only mean that nothing matched the word.
+    """
     code = f.status_code
     body = f.body.lower()
     if code in (404, 410):
-        return Status.DEAD, (msg("note.http", code=code),), None
+        return Status.SOFT404 if searching else Status.DEAD, (msg("note.http", code=code),), None
     bot_header = next((h for h in _BOT_HEADERS if h in f.headers), None)
     bot_body = next((m for m in _BOT_BODY if m in body), None) if code >= 400 else None
     if code == 401:
@@ -311,7 +311,7 @@ def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
     parked = parked_marker(url, body)
     if parked or any(within(final_host, h) for h in _PARKED_HOSTS):
         return Status.PARKED, (msg("note.parked", marker=parked or final_host),), None
-    if _SOFT404_TITLE.search(title):
+    if not searching and _SOFT404_TITLE.search(title):
         return Status.SOFT404, (msg("note.soft404_title"),), None
     if not f.history or _same_page(url, f.final_url):
         return Status.OK, (), None
@@ -397,6 +397,24 @@ class Outcome(NamedTuple):
     site_name: str = ""
 
 
+def _from_probe(template: str, o: Outcome, word: str) -> Outcome:
+    """The outcome of asking a search bookmark's site for `word`, told for the bookmark itself."""
+    asked = msg("note.search_probe", word=word)
+
+    def back(text: str) -> str:
+        return search.template_of(text, template, word) or text
+
+    notes = (*(Msg(n.key, tuple((k, back(v)) for k, v in n.args)) for n in o.notes), asked)
+    if o.suggestion is None:
+        return o._replace(notes=notes)
+    moved = search.template_of(o.suggestion, template, word)
+    if moved is None:
+        return o._replace(status=Status.SOFT404, notes=(msg("note.search_lost", url=o.suggestion), asked), suggestion=None)
+    if moved == template:  # only the spelling of the search words changed
+        return o._replace(status=Status.OK, notes=(asked,), suggestion=None)
+    return o._replace(notes=notes, suggestion=moved)
+
+
 def _failed(exc: Exception) -> Outcome:
     return Outcome(Status.ERROR, (msg("note.http_error", error=f"{type(exc).__name__}: {exc}"),))
 
@@ -449,14 +467,14 @@ class Checker:
         host = urlsplit(url).hostname or ""
         if urlsplit(url).scheme not in ("http", "https") or not host:
             return CheckResult(url, Status.SKIPPED, (msg("note.not_web"),), checked_at=started)
-        if search_template(url):
+        if not search.checkable(url):
             return CheckResult(url, Status.SKIPPED, (msg("note.search_template"),), checked_at=started)
         await self._pacer.admit(host)
         async with self._global, self._hosts.setdefault(host, asyncio.Semaphore(self._per_host_limit)):
             for attempt in range(self._dns_retries + 1):
                 await self._dns_ok.wait()
                 try:
-                    outcome = await self._check(url, host)
+                    outcome = await self._attempt(url, host)
                 except (httpx.InvalidURL, UnicodeError) as exc:
                     # httpx, idna (a UnicodeError) or the resolver cannot read the address; one such
                     # bookmark must not end the run
@@ -480,7 +498,24 @@ class Checker:
         self._dns_ok.clear()
         asyncio.get_running_loop().call_later(self._dns_backoff, self._dns_ok.set)
 
-    async def _check(self, url: str, host: str) -> Outcome | None:
+    async def _attempt(self, url: str, host: str) -> Outcome | None:
+        """One attempt; None means a temporary DNS failure worth retrying.
+
+        A search bookmark asks for the test word, and for a real word when the test word is not found.
+        """
+        if not search.is_template(url):
+            return await self._check(url, host)
+        outcome = None
+        for word in search.WORDS:
+            found = await self._check(search.address(url, word), host, searching=True)
+            if found is None:
+                return None
+            outcome = _from_probe(url, found, word)
+            if outcome.code not in search.NOT_FOUND:
+                break
+        return outcome
+
+    async def _check(self, url: str, host: str, searching: bool = False) -> Outcome | None:
         """One attempt; None means a temporary DNS failure worth retrying."""
         try:
             fetched = await self._fetch_with_retry(url)
@@ -496,27 +531,27 @@ class Checker:
                     return Outcome(Status.LOCAL, (msg("note.unresolvable", host=host),))
                 return Outcome(Status.DEAD, (msg("note.no_domain", host=host),))
             if "CERTIFICATE_VERIFY_FAILED" in str(exc):
-                outcome = await self._behind_cert_error(url, host, str(exc))
+                outcome = await self._behind_cert_error(url, host, str(exc), searching)
                 if outcome:
                     return outcome
             if url.startswith("https://"):
-                fallback = await self._http_fallback(url)
+                fallback = await self._http_fallback(url, searching)
                 if fallback:
                     return fallback
             status = Status.LOCAL if await self._local(host) else Status.ERROR
             return Outcome(status, (msg("note.connect_failed", error=exc),))
         except httpx.HTTPError as exc:
             return _failed(exc)
-        status, detail, suggestion = classify(url, fetched)
+        status, detail, suggestion = classify(url, fetched, searching)
         return Outcome(status, detail, fetched.status_code, fetched.final_url, suggestion, *page_names(fetched.body))
 
-    async def _behind_cert_error(self, url: str, host: str, error: str) -> Outcome | None:
+    async def _behind_cert_error(self, url: str, host: str, error: str, searching: bool) -> Outcome | None:
         """Judge the page itself; Firefox completes chains the server leaves out."""
         try:
             fetched = await self._fetch(url, self.timeout, client=self._unverified)
         except httpx.HTTPError:
             return None
-        status, notes, suggestion = classify(url, fetched)
+        status, notes, suggestion = classify(url, fetched, searching)
         reason = error.split("certificate verify failed:")[-1].split("(_ssl")[0].strip()
         if "unable to get local issuer" in reason:
             note = msg("note.cert_chain")
@@ -537,13 +572,13 @@ class Checker:
         except OSError:
             return False
 
-    async def _http_fallback(self, url: str) -> Outcome | None:
+    async def _http_fallback(self, url: str, searching: bool) -> Outcome | None:
         plain = urlunsplit(urlsplit(url)._replace(scheme="http"))
         try:
             fetched = await self._fetch(plain, self.timeout)
         except httpx.HTTPError:
             return None
-        status, _, _ = classify(plain, fetched)
+        status, _, _ = classify(plain, fetched, searching)
         if status is not Status.OK:
             return None
         return Outcome(Status.HTTP_ONLY, (msg("note.http_only"),), fetched.status_code, fetched.final_url, plain)

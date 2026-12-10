@@ -86,8 +86,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "de": "Ein Gerät oder Server im Heimnetz oder Intranet. Von hier nicht erreichbar heißt nicht tot.",
     },
     "help.cat.skipped": {
-        "en": "Not a web link (for example place: or javascript:), or a search bookmark with %s. Not checked.",
-        "de": "Kein Weblink (z.B. place: oder javascript:) oder ein Such-Lesezeichen mit %s. Wird nicht geprüft.",
+        "en": "Not a web link (for example place: or javascript:), or a search bookmark with %s in the host name. Not checked.",
+        "de": "Kein Weblink (z.B. place: oder javascript:) oder ein Such-Lesezeichen mit %s im Rechnernamen. Wird nicht geprüft.",
     },
     "help.cat.ok": {"en": "The link works.", "de": "Der Link funktioniert."},
     "help.cat.unchecked": {"en": "Not checked yet. c checks the list, C all.", "de": "Noch nicht geprüft. c prüft die Liste, C alle."},
@@ -170,6 +170,14 @@ TEXTS: dict[str, dict[str, str]] = {
     "note.not_web": {"en": "not an http(s) link", "de": "kein http(s)-Link"},
     "note.search_template": {
         "en": "search bookmark: %s stands for the search words", "de": "Such-Lesezeichen: %s steht für die Suchwörter",
+    },
+    "note.search_probe": {
+        "en": "search bookmark: checked with the search word {word}",
+        "de": "Such-Lesezeichen: mit dem Suchwort {word} geprüft",
+    },
+    "note.search_lost": {
+        "en": "the search leads to {url}; the search words cannot be found there in one place",
+        "de": "die Suche führt nach {url}; die Suchwörter stehen dort nicht an einer Stelle",
     },
     "note.dns_trouble": {"en": "DNS trouble (temporary)", "de": "DNS gestört (vorübergehend)"},
     "note.no_answer": {"en": "no answer within {seconds} s", "de": "keine Antwort in {seconds} s"},

@@ -3,6 +3,18 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## Unveröffentlicht
+
+- Such-Lesezeichen (mit `%s`) werden wieder geprüft. Das Tool fragt die Suche mit dem Testwort
+  `bookmarkdoctorprobe` ab. Ist sie umgezogen und steht das Testwort in der neuen Adresse,
+  schlägt das Tool die neue Adresse mit `%s` vor, und `u` übernimmt sie mit Schlüsselwort und
+  Tags (`scripts/firefox_oracle.py` prüft das gegen Firefox). Geht das Testwort verloren, steht
+  die Suche unter „Seite weg?“ statt unter „umgezogen“. HTTP 404 oder 410 heißt bei einer Suche
+  „Seite weg?“, nie „tot“, und „nicht gefunden“ im Seitentitel zählt nicht: Manche Seiten
+  antworten so, wenn sie nichts finden. Bei 404 oder 410 fragt das Tool vorher noch mit „wasser“
+  und „water“. Die Firefox-Nachprüfung (`f`) fragt genauso. Such-Lesezeichen erscheinen nicht unter
+  „Themawechsel?“. Nur eine Suche mit `%s` im Rechnernamen bleibt ungeprüft.
+
 ## 1.3.0 – 2026-12-10
 
 - Schreibt in das Datenbank-Schema 89 von Firefox 162. Firefox 162 hebt `places.sqlite` beim

@@ -212,6 +212,15 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   (Firefox-Profile ziehen selten um; vorher überlebte der Zustand einen Umzug, aber keinen
   Neustart). Mit dem Endstand an einer Kopie von Mads Ordnern nachgeprüft: 9998 Prüfungen,
   16 ignorierte Links, keine Vormerkung; die alten Dateien blieben Byte für Byte gleich.
+- Such-Lesezeichen ziehen mit um (Mad, 2026-12-10: gewünscht, wenn die neue Adresse das `%s`
+  behält; auf `testing`, PR mit Version 1.4.0). `search.py`: Das Tool fragt mit dem Testwort
+  `bookmarkdoctorprobe` und übersetzt das Ziel zurück, nur wenn das Wort dort so oft steht wie
+  `%s` im Lesezeichen. Bei 404/410 fragt es noch mit „wasser“ und „water“ (ein Thesaurus antwortet
+  404 auf ein unbekanntes Wort). 404/410 und „nicht gefunden“ im Titel machen eine Suche nie „tot“.
+  `f` fragt genauso. An Mads 23 Such-Lesezeichen (Wegwerf-Datenbank): 13 ok, 3 umgezogen mit
+  `%s`-Vorschlag, 7 Botschutz; davon zeigte Firefox 5 als ok, 2 sperren auch Firefox.
+  `scripts/firefox_oracle.py` zieht ein Such-Lesezeichen um: Firefox 162 behält `%s` und
+  Schlüsselwort.
 - Version 1.3.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #15 gemergt. Der
   signierte Tag `v1.3.0` zeigt auf den Merge-Commit von PR #15; das Release ist angelegt.
 - Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der
@@ -240,11 +249,6 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
 
 ## Offen
 
-- Umzug für Such-Lesezeichen (Mad, 2026-12-10: gewünscht, wenn die neue Adresse das `%s` behält,
-  z.B. ein Preisvergleich, der auf eine eigene Subdomain umzog). Geht nur mit einer neuen Prüfung:
-  Such-Lesezeichen werden seit 2026-12-07 nicht mehr abgerufen. Idee: mit einem Testwort statt
-  `%s` abrufen und das Ziel zurückübersetzen. Kommt nicht in PR #15 (nach der zweiten
-  Review-Runde keine neue Funktion).
 - Die Meldung „Verbindung fehlgeschlagen: “ zeigt keinen Grund, wenn die Ausnahme keinen Text hat
   (gesehen 2026-12-10).
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`

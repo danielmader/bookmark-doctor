@@ -6,6 +6,8 @@ import httpx
 import pytest
 
 from bookmark_doctor.checker import Checker, CheckResult, Status, page_names
+from bookmark_doctor.i18n import msg
+from bookmark_doctor.search import FALLBACK_WORDS, PROBE
 
 
 def make_checker(handler, resolve=None, **kwargs) -> Checker:
@@ -302,12 +304,121 @@ def test_trailing_slash_redirect_is_ok() -> None:
     assert run(handler, "https://example.com/docs").status is Status.OK
 
 
-@pytest.mark.parametrize("url", ["https://example.com/search?q=%s", "https://example.com/wiki/%S"])
-def test_a_search_bookmark_with_a_placeholder_is_skipped(url: str) -> None:
-    def handler(req):
-        raise AssertionError("a search template was fetched")
+SEARCH = "https://example.com/search?q=%s"
 
-    r = run(handler, url)
+
+def searched(target: str | None = None, page: httpx.Response | None = None, code: int = 301):
+    """A search that answers with `page`, after a redirect to `target` with the asked word in place of %s."""
+
+    def handler(req):
+        if target is not None and str(req.url).startswith("https://example.com/search?"):
+            return httpx.Response(code, headers={"location": target.replace("%s", req.url.params["q"])})
+        return page or html("<title>Results</title><p>No results.</p>")
+
+    return handler
+
+
+def test_a_search_bookmark_is_checked_with_a_test_word() -> None:
+    asked: list[str] = []
+
+    def handler(req):
+        asked.append(str(req.url))
+        return html("<title>Results</title>")
+
+    r = run(handler, SEARCH)
+    assert asked == [f"https://example.com/search?q={PROBE}"]
+    assert (r.url, r.status) == (SEARCH, Status.OK)
+    assert "note.search_probe" in [n.key for n in r.notes]
+
+
+def test_a_moved_search_keeps_its_placeholder() -> None:
+    r = run(searched("https://search.example.com/find?q=%s"), SEARCH)
+    assert r.status is Status.REDIRECT
+    assert r.suggestion == "https://search.example.com/find?q=%s"
+    moved = next(n for n in r.notes if n.key == "note.moved")
+    assert dict(moved.args)["url"] == "https://search.example.com/find?q=%s"
+
+
+def test_a_moved_search_keeps_an_unescaped_placeholder() -> None:
+    def handler(req):
+        if req.url.host == "example.com":
+            return httpx.Response(301, headers={"location": f"https://wiki.example.com/w/{PROBE}"})
+        return html("<title>Wiki</title>")
+
+    r = run(handler, "https://example.com/wiki/%S")
+    assert r.suggestion == "https://wiki.example.com/w/%S"
+
+
+def test_a_search_that_moved_to_https_keeps_its_placeholder() -> None:
+    def handler(req):
+        if req.url.scheme == "https":
+            raise httpx.ConnectError("SSL: CERTIFICATE_VERIFY_FAILED", request=req)
+        return html("ok")
+
+    r = run(handler, SEARCH)
+    assert (r.status, r.suggestion) == (Status.HTTP_ONLY, "http://example.com/search?q=%s")
+
+
+def test_a_search_that_loses_the_search_words_is_no_move() -> None:
+    r = run(searched("https://search.example.com/find"), SEARCH)
+    assert (r.status, r.suggestion) == (Status.SOFT404, None)
+    assert r.notes[0].key == "note.search_lost"
+
+
+def test_a_search_that_lands_on_the_home_page_is_gone() -> None:
+    r = run(searched("https://example.com/"), SEARCH)
+    assert (r.status, r.suggestion) == (Status.SOFT404, None)
+
+
+def test_a_search_that_only_changes_the_case_of_the_words_is_ok() -> None:
+    def handler(req):
+        if req.url.params["q"] == PROBE:
+            return httpx.Response(301, headers={"location": f"https://example.com/search?q={PROBE.upper()}"})
+        return html("<title>Results</title>")
+
+    r = run(handler, SEARCH)
+    assert (r.status, r.suggestion) == (Status.OK, None)  # no "moved" without a suggestion
+
+
+def test_a_search_moved_only_for_a_while_stays() -> None:
+    r = run(searched("https://example.com/new-search?q=%s", code=302), SEARCH)
+    assert (r.status, r.suggestion) == (Status.OK, None)
+
+
+@pytest.mark.parametrize("code", [404, 410])
+def test_a_search_that_finds_nothing_with_404_is_not_dead(code: int) -> None:
+    # some sites answer an empty result with 404; the search itself may still work
+    assert run(lambda req: html("<title>No results</title>", code), SEARCH).status is Status.SOFT404
+
+
+def test_a_search_that_answers_404_for_the_test_word_is_asked_for_a_real_word() -> None:
+    asked: list[str] = []
+
+    def handler(req):
+        word = req.url.params.get("q") or req.url.path.rsplit("/", 1)[-1]
+        asked.append(word)
+        if req.url.path == "/search":
+            return httpx.Response(301, headers={"location": f"https://example.com/words/{word}"})
+        return html("<title>Words</title>", 404 if word == PROBE else 200)
+
+    r = run(handler, SEARCH)
+    assert asked[:2] == [PROBE, PROBE]
+    word = asked[2]
+    assert word in FALLBACK_WORDS
+    assert (r.status, r.suggestion) == (Status.REDIRECT, "https://example.com/words/%s")
+    assert msg("note.search_probe", word=word) in r.notes
+
+
+@pytest.mark.parametrize("title", ["Nichts gefunden – Seite nicht gefunden", "Search: not found"])
+def test_a_search_page_that_found_nothing_is_ok(title: str) -> None:
+    assert run(lambda req: html(f"<title>{title}</title>"), SEARCH).status is Status.OK
+
+
+def test_a_search_bookmark_with_the_placeholder_in_the_host_is_skipped() -> None:
+    def handler(req):
+        raise AssertionError("fetched")
+
+    r = run(handler, "https://%s.example.com/")
     assert r.status is Status.SKIPPED
     assert r.notes[0].key == "note.search_template"
 

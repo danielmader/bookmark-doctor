@@ -21,6 +21,13 @@ Was es anders macht als Browser-Erweiterungen:
   Lesezeichen auf eine Startseite bleibt die Startseite, auch wenn sie auf eine andere Seite
   desselben Hosts (mit oder ohne `www.`) weiterleitet, z.B. auf `/de/` oder `/home.html`; nur ein
   Wechsel zu https oder `www.` wird vorgeschlagen.
+- **Such-Lesezeichen ziehen mit um.** Ein Lesezeichen mit `%s` (eine Suche, meist mit
+  Schlüsselwort) fragt das Tool mit dem Testwort `bookmarkdoctorprobe` ab. Steht das Testwort
+  nach einer Weiterleitung in der neuen Adresse, schlägt das Tool die neue Adresse mit `%s` vor.
+  Geht das Testwort verloren, steht die Suche unter „Seite weg?“, ebenso bei HTTP 404 oder 410
+  (nie unter „tot“: Manche Seiten antworten so, wenn sie nichts finden). Bei 404 oder 410 fragt
+  das Tool vorher noch mit „wasser“ und „water“. Steht `%s` im Rechnernamen, prüft es die Suche
+  nicht.
 - **Themawechsel?** Der Link geht, aber der Seitentitel hat kein Wort mit dem Titel des
   Lesezeichens gemeinsam. Oft hat die Domain einen neuen Besitzer (z.B. ein Online-Casino) oder
   die Seite heißt anders; manchmal ist der Titel nur vage. Der Detailbereich zeigt den aktuellen
@@ -40,7 +47,8 @@ Was es anders macht als Browser-Erweiterungen:
   HTTP-Fehler (z.B. 403, 404 oder 503), zeigt einen Botschutz, „nicht gefunden“, die Startseite,
   eine Anmeldeseite oder eine geparkte Domain, steht das beim Link. Das dauert etwa 8–10
   Sekunden pro Link. Wird eine normale Prüfung danach wieder abgewiesen oder scheitert sie,
-  bleibt das Urteil von Firefox 30 Tage lang stehen.
+  bleibt das Urteil von Firefox 30 Tage lang stehen. Ein Such-Lesezeichen öffnet Firefox mit
+  denselben Suchwörtern wie die normale Prüfung; „nicht gefunden“ im Titel zählt dort nicht.
 - **Firefox Sync:** Das Tool führt die Sync-Zähler (`syncChangeCounter`) und die
   Löschmarken (Tombstones) so nach, wie Firefox' Quellcode es tut. Sync hat die
   geschriebenen Änderungen auf andere Geräte übertragen (siehe `STATUS.md`).

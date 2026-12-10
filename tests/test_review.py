@@ -167,11 +167,25 @@ def test_parameters_allowed_on_the_old_host_survive_a_move_suggestion() -> None:
     assert row.suggestion == "https://new.example/?utm_source=1"
 
 
-def test_a_search_bookmark_gets_no_move_suggestion_from_an_old_check() -> None:
+def test_a_search_bookmark_gets_no_move_suggestion_without_placeholder() -> None:
     url = "https://old.example/search?q=%s"
     v = Verdict(CheckResult(url, Status.REDIRECT, suggestion="https://new.example/search?q=x", checked_at=1), 1, 1)
     (row,) = build_rows([bm("g", url)], {url: v}, set(), {})
     assert row.suggestion is None  # taking it would break the keyword search
+
+
+def test_a_moved_search_bookmark_is_offered_its_new_template() -> None:
+    url = "https://old.example/search?q=%s"
+    v = Verdict(CheckResult(url, Status.REDIRECT, suggestion="https://new.example/find?q=%s", checked_at=1), 1, 1)
+    (row,) = build_rows([bm("g", url)], {url: v}, set(), {})
+    assert row.suggestion == "https://new.example/find?q=%s"
+
+
+def test_a_search_results_page_is_no_changed_topic() -> None:
+    url = "https://example.com/search?q=%s"
+    mark = Bookmark("s", "Widgetpro search", url, "Menu", ("t",), None, 0)
+    (row,) = build_rows([mark], {url: page(url, "Results for bookmarkdoctorprobe")}, set(), {})
+    assert not row.topic_changed  # the page shows the test word, not what the bookmark is about
 
 
 def test_the_links_to_check_leave_out_ignored_ones_and_name_each_once() -> None:

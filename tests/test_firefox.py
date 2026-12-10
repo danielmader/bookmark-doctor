@@ -10,9 +10,10 @@ from pathlib import Path
 import fake_firefox as marionette_fake
 import pytest
 
-from bookmark_doctor import actions, firefox
+from bookmark_doctor import actions, firefox, search
 from bookmark_doctor.checker import CheckResult, Status
 from bookmark_doctor.firefox import Marionette, PageView, judge
+from bookmark_doctor.search import FALLBACK_WORDS, PROBE
 from bookmark_doctor.store import Store
 
 
@@ -168,21 +169,48 @@ def test_firefox_going_away_stops_the_run_with_a_message(tmp_path: Path) -> None
         asyncio.run(go())
 
 
-def test_firefox_does_not_open_search_bookmarks(tmp_path: Path) -> None:
-    template, page = "https://example.com/search?q=%s", "https://example.com/"
+def test_firefox_opens_a_search_bookmark_with_the_test_word(tmp_path: Path) -> None:
+    template, in_host, page = "https://example.com/search?q=%s", "https://%s.example.com/", "https://example.com/"
     looked: list[str] = []
 
     class Viewer:
         async def look(self, url: str) -> PageView | None:
             looked.append(url)
-            return view("Example")
+            return view("Example", final=url)
 
     @asynccontextmanager
     async def open_firefox():
         yield Viewer()
 
-    asyncio.run(actions.verify_in_firefox(Store(tmp_path / "s.sqlite"), [template, page], None, open_firefox))
-    assert looked == [page]
+    store = Store(tmp_path / "s.sqlite")
+    asyncio.run(actions.verify_in_firefox(store, [template, in_host, page], None, open_firefox))
+    assert looked == [f"https://example.com/search?q={PROBE}", page]
+    assert store.verdicts()[template].result.status is Status.OK
+
+
+def test_firefox_asks_a_real_word_when_the_test_word_is_not_found(tmp_path: Path) -> None:
+    template = "https://example.com/search?q=%s"
+    looked: list[str] = []
+
+    class Viewer:
+        async def look(self, url: str) -> PageView | None:
+            looked.append(url)
+            return view("Words", final=url, code=404 if PROBE in url else 200)
+
+    @asynccontextmanager
+    async def open_firefox():
+        yield Viewer()
+
+    store = Store(tmp_path / "s.sqlite")
+    asyncio.run(actions.verify_in_firefox(store, [template], None, open_firefox))
+    assert looked == [search.address(template), search.address(template, FALLBACK_WORDS[0])]
+    assert store.verdicts()[template].result.status is Status.OK
+
+
+@pytest.mark.parametrize("title", ["Nichts gefunden", "Suche: nicht gefunden", "Search – not found"])
+def test_a_search_page_that_found_nothing_is_ok_in_firefox(title: str) -> None:
+    result = judge("https://example.com/search?q=%s", view(title, final=f"https://example.com/search?q={PROBE}"))
+    assert result is not None and result.status is Status.OK
 
 
 def test_no_links_start_no_firefox(tmp_path: Path) -> None:
