@@ -59,8 +59,9 @@ def prepare(profile_name: str, dest: Path) -> dict:
     marks = load_bookmarks(conn)
     unique = [b for b in marks if sum(m.url == b.url for m in marks) == 1 and b.url.startswith("http")]
     moved = next((b for b in unique if b.keyword and b.tags), None) or next(b for b in unique if b.tags)
-    untagged = next(b for b in unique if not b.tags)
-    victim = next(b for b in unique if b.tags and b is not moved)
+    # a profile where every bookmark carries tags gets one whose tags are replaced
+    untagged = next((b for b in unique if not b.tags), None) or next(b for b in unique if b is not moved)
+    victim = next(b for b in unique if b.tags and b is not moved and b is not untagged)
     writer = PlacesWriter(conn)
     writer.update_bookmark(moved.guid, url=NEW_URL, title="Oracle moved")
     writer.update_bookmark(untagged.guid, tags=("oracle-tag",))
