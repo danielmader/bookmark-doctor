@@ -188,6 +188,16 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Behörden-Link wird ok, beim anderen bekommt auch Firefox einen HTTP-Fehler. Botschutz-Links, die
   Firefox früher als ok sah, können bei der nächsten Nachprüfung zu „Botschutz“ wechseln, wenn
   Firefox eine 401/403/429/999-Seite bekommt; gemessen ist das nicht.
+- Zustand bleibt nach Neustart (2026-12-10, PR #15). Mad fand: `u` meldete „Kein Vorschlag“ für
+  Such-Lesezeichen, die noch unter „umgezogen“ standen. Ursache: Der Zustandsordner hieß
+  `<name>-<st_dev>-<st_ino>`, und btrfs vergibt `st_dev` bei jedem Neustart neu (Mads Rechner:
+  48 vom 6. bis 9.12., sonst 49). So gab es zwei Ordner pro Profil; seit dem Neustart am 10.12.
+  zeigte das Tool den Stand vom 5.12., ohne die 16 ignorierten Links und die Firefox-Urteile.
+  Jetzt heißt der Ordner nach einem Hash des aufgelösten Profilpfads; `_merge_old_folders` in
+  `store.py` vereinigt beim ersten Start alle alten Ordner des Profils (Verlauf, ignorierte Links,
+  Vormerkungen, bei gleichem Lesezeichen gewinnt der zuletzt benutzte Ordner; Sicherungen kopiert)
+  und benennt sie in `….old` um. An einer Kopie von Mads Ordnern nachgeprüft: 9998 Prüfungen,
+  16 ignorierte Links, 28 Sicherungen.
 - Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der
   signierte Tag `v1.2.0` zeigt auf den Merge-Commit von PR #14; das Release ist angelegt.
 - Version 1.1.1 (Mad, 2026-12-08): nur die Umbenennung in „Themawechsel?“. Mit PR #13 gemergt. Der
@@ -214,6 +224,11 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
 
 ## Offen
 
+- Umzug für Such-Lesezeichen (Mad, 2026-12-10: gewünscht, wenn die neue Adresse das `%s` behält,
+  z.B. ein Preisvergleich, der auf eine eigene Subdomain umzog). Geht nur mit einer neuen Prüfung:
+  Such-Lesezeichen werden seit 2026-12-07 nicht mehr abgerufen. Idee: mit einem Testwort statt
+  `%s` abrufen und das Ziel zurückübersetzen. Kommt nicht in PR #15 (nach der zweiten
+  Review-Runde keine neue Funktion).
 - Die Meldung „Verbindung fehlgeschlagen: “ zeigt keinen Grund, wenn die Ausnahme keinen Text hat
   (gesehen 2026-12-10).
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`

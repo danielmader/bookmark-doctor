@@ -1,3 +1,4 @@
+import os
 import sqlite3
 from pathlib import Path
 
@@ -7,6 +8,7 @@ from bookmark_doctor import i18n
 from bookmark_doctor.checker import CheckResult, Status
 from bookmark_doctor.i18n import msg
 from bookmark_doctor.places import Bookmark
+from bookmark_doctor.profiles import Profile
 from bookmark_doctor.review import CATEGORIES, build_rows, count
 from bookmark_doctor.store import Change, Store
 
@@ -184,3 +186,96 @@ def test_a_store_left_by_its_with_block_is_closed(tmp_path: Path) -> None:
     with pytest.raises(sqlite3.ProgrammingError):
         store.pending()
     assert set(Store(tmp_path / "s.sqlite").pending()) == {"g1"}
+
+
+def profile_at(tmp_path: Path, name: str = "work") -> Profile:
+    path = tmp_path / "firefox" / f"abc123.{name}"
+    path.mkdir(parents=True)
+    (path / "places.sqlite").write_bytes(b"")
+    return Profile(name, path)
+
+
+def test_the_state_folder_does_not_follow_the_device_number(tmp_path: Path, monkeypatch) -> None:
+    """btrfs gives a file a new device number after a reboot; the state must stay where it was."""
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    monkeypatch.setattr(Profile, "key", property(lambda self: "48-1"))
+    before = Store.profile_dir(profile)
+    monkeypatch.setattr(Profile, "key", property(lambda self: "49-1"))
+    assert Store.profile_dir(profile) == before
+
+
+def test_a_profile_reached_through_a_link_shares_its_state_folder(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    real = profile_at(tmp_path)
+    (tmp_path / "link").symlink_to(real.path.parent)
+    assert Store.profile_dir(Profile("work", tmp_path / "link" / real.path.name)) == Store.profile_dir(real)
+
+
+def old_state(data: Path, folder: str, *, checked: float, ignored: str, planned: str, mtime: float) -> Path:
+    """A state folder of the old naming (name-device-inode)."""
+    with Store(data / folder / "state.sqlite") as store:
+        store.record([result(Status.OK, checked, url=f"https://{folder}.example/")])
+        store.set_ignored([ignored], True)
+        store.queue(Change(planned, "delete"))
+    (data / folder / "backups").mkdir()
+    (data / folder / "backups" / f"places-{folder}.sqlite").write_bytes(b"backup")
+    os.utime(data / folder / "state.sqlite", (mtime, mtime))
+    return data / folder
+
+
+def test_the_old_state_folders_of_a_profile_are_merged_once(tmp_path: Path, monkeypatch) -> None:
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    ino = profile.places.stat().st_ino
+    older = old_state(data, f"work-49-{ino}", checked=10, ignored="https://a.example/", planned="g1", mtime=100)
+    newer = old_state(data, f"work-48-{ino}", checked=20, ignored="https://b.example/", planned="g2", mtime=200)
+    other_profile = old_state(data, f"home-48-{ino}", checked=30, ignored="x", planned="x", mtime=300)
+    other_file = old_state(data, f"work-48-{ino + 1}", checked=40, ignored="y", planned="y", mtime=400)
+
+    with Store.for_profile(profile) as store:
+        assert set(store.verdicts()) == {f"https://work-49-{ino}.example/", f"https://work-48-{ino}.example/"}
+        # each folder saw only its own days, so every choice made in one of them still holds
+        assert store.ignored() == {"https://a.example/", "https://b.example/"}
+        assert set(store.pending()) == {"g1", "g2"}
+    backups = Store.profile_dir(profile) / "backups"
+    assert sorted(p.name for p in backups.iterdir()) == [f"places-work-48-{ino}.sqlite", f"places-work-49-{ino}.sqlite"]
+    assert not older.exists() and not newer.exists()
+    assert older.with_name(older.name + ".old").is_dir()  # kept, so nothing is lost
+    assert other_profile.exists() and other_file.exists()
+
+    with Store.for_profile(profile) as store:  # a second start finds nothing more to merge
+        assert len(store.verdicts()) == 2
+
+
+def test_the_plan_of_the_folder_used_last_wins_for_the_same_bookmark(tmp_path: Path, monkeypatch) -> None:
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    ino = profile.places.stat().st_ino
+    for folder, title, mtime in ((f"work-48-{ino}", "newer", 200), (f"work-49-{ino}", "older", 100)):
+        with Store(data / folder / "state.sqlite") as store:
+            store.queue(Change("g", "update", title=title))
+        os.utime(data / folder / "state.sqlite", (mtime, mtime))
+    with Store.for_profile(profile) as store:
+        assert store.pending()["g"].title == "newer"
+
+
+def test_an_old_folder_of_an_early_version_is_merged_too(tmp_path: Path, monkeypatch) -> None:
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    folder = data / f"work-49-{profile.places.stat().st_ino}"
+    folder.mkdir(parents=True)
+    old = sqlite3.connect(folder / "state.sqlite")  # before notes (1.0) and page names (1.1)
+    old.executescript(
+        "CREATE TABLE checks (url TEXT NOT NULL, checked_at REAL NOT NULL, status TEXT NOT NULL,"
+        " detail TEXT, http_status INTEGER, final_url TEXT, suggestion TEXT, elapsed REAL);"
+    )
+    old.execute("INSERT INTO checks VALUES (?, 1, 'umgezogen', 'x', 301, ?, ?, 0)", (URL, OTHER, OTHER))
+    old.commit()
+    old.close()
+    with Store.for_profile(profile) as store:
+        moved = store.verdicts()[URL].result
+    assert (moved.status, moved.suggestion) == (Status.REDIRECT, OTHER)

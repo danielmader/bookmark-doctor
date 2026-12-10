@@ -1,7 +1,10 @@
 """The tool's own state per profile: check history, ignored links, queued changes."""
 
+import hashlib
 import json
 import os
+import re
+import shutil
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -13,6 +16,9 @@ from bookmark_doctor.i18n import Msg, notes_from_json, notes_to_json
 from bookmark_doctor.profiles import Profile
 
 CONFIRM_AFTER = 20 * 3600  # a dead link must stay dead this long across checks
+_CHECK_COLUMNS = (
+    "url, checked_at, status, detail, http_status, final_url, suggestion, elapsed, notes, page_title, site_name"
+)
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS checks (
   url TEXT NOT NULL, checked_at REAL NOT NULL, status TEXT NOT NULL, detail TEXT,
@@ -52,6 +58,48 @@ class Verdict:
             self.result.status in GONE and self.streak >= 2
             and self.result.checked_at - self.since >= CONFIRM_AFTER
         )
+
+
+def _old_folders(profile: Profile) -> list[Path]:
+    """State folders of the old naming (name-device-inode), the one used last at the end."""
+    if not data_dir().is_dir() or not profile.places.exists():
+        return []
+    pattern = re.compile(rf"{re.escape(profile.name)}-\d+-{profile.places.stat().st_ino}")
+    found = [p for p in data_dir().iterdir() if pattern.fullmatch(p.name) and (p / "state.sqlite").is_file()]
+    return sorted(found, key=lambda p: (p / "state.sqlite").stat().st_mtime)
+
+
+def _merge_old_folders(profile: Profile, folder: Path) -> None:
+    """Everything of every old folder: each one saw only the days between two reboots.
+
+    The old folders stay beside the new one as `<name>.old`.
+    """
+    old = _old_folders(profile)
+    if not old:
+        return
+    work = folder.with_name(folder.name + ".merging")
+    shutil.rmtree(work, ignore_errors=True)  # what a merge cut short left behind
+    with Store(work / "state.sqlite") as merged:
+        for source in old:
+            Store(source / "state.sqlite").close()  # brings an old file to the current columns
+            merged.conn.execute("ATTACH DATABASE ? AS old", (str(source / "state.sqlite"),))
+            with merged.conn:
+                merged.conn.execute(
+                    f"INSERT INTO checks ({_CHECK_COLUMNS}) SELECT {_CHECK_COLUMNS} FROM old.checks o"
+                    " WHERE NOT EXISTS (SELECT 1 FROM checks c WHERE c.url = o.url AND c.checked_at = o.checked_at)"
+                )
+                merged.conn.execute("INSERT OR IGNORE INTO ignored (url) SELECT url FROM old.ignored")
+                merged.conn.execute(  # the folders come oldest first, so the latest plan of a bookmark wins
+                    "INSERT OR REPLACE INTO pending (guid, action, title, url, tags)"
+                    " SELECT guid, action, title, url, tags FROM old.pending"
+                )
+            merged.conn.execute("DETACH DATABASE old")
+            for backup in (source / "backups").glob("places-*.sqlite"):
+                (work / "backups").mkdir(exist_ok=True)
+                shutil.copy2(backup, work / "backups" / backup.name)
+    work.rename(folder)
+    for source in old:
+        source.rename(source.with_name(source.name + ".old"))
 
 
 def _notes(text: str | None) -> tuple[Msg, ...]:
@@ -94,7 +142,16 @@ class Store:
 
     @staticmethod
     def profile_dir(profile: Profile) -> Path:
-        return data_dir() / f"{profile.name}-{profile.key}"
+        """The profile's own folder, named after the real path of the profile.
+
+        Until 1.3.0 the name held the device number of places.sqlite, which btrfs changes from
+        one boot to the next; the first call merges those folders into this one.
+        """
+        digest = hashlib.sha256(str(profile.path.resolve()).encode()).hexdigest()[:12]
+        folder = data_dir() / f"{profile.name}-{digest}"
+        if not folder.exists():
+            _merge_old_folders(profile, folder)
+        return folder
 
     def record(self, results: Iterable[CheckResult]) -> None:
         with self.conn:
