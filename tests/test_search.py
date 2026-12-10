@@ -55,3 +55,16 @@ def test_the_template_comes_back_with_its_own_placeholder(url: str, template: st
 ])
 def test_no_template_when_the_test_word_does_not_map_back(url: str, template: str) -> None:
     assert search.template_of(url, template) is None
+
+
+def test_a_word_that_already_stands_in_the_template_is_not_asked() -> None:
+    assert search.words_for("https://abwasser.example.de/suche?q=%s") == (PROBE, "water")
+    assert search.words_for(TEMPLATE) == search.WORDS
+
+
+def test_a_template_that_mixes_both_placeholders_cannot_be_checked() -> None:
+    assert not search.checkable("https://example.com/%S?q=%s")  # nobody can tell where each goes back
+
+
+def test_a_placeholder_outside_the_host_name_can_be_checked() -> None:
+    assert search.checkable("https://example.com:443/search?q=%s#%s")

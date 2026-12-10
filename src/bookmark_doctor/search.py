@@ -6,6 +6,7 @@ where the placeholder goes.
 """
 
 import re
+from collections.abc import Awaitable, Callable
 from urllib.parse import urlsplit
 
 # Lower-case letters only: no escaping and no case folding of a site changes how it is found again.
@@ -23,8 +24,38 @@ def is_template(url: str) -> bool:
 
 
 def checkable(url: str) -> bool:
-    """Links, and search bookmarks whose placeholder is not part of the host."""
-    return not is_template(url) or not is_template(urlsplit(url).netloc)
+    """Links, and search bookmarks that can be asked with a word and told back.
+
+    Not when the placeholder is part of the host name (the word would name a host that does not
+    exist), nor when %s and %S are mixed (no one can tell which goes back where).
+    """
+    if not is_template(url):
+        return True
+    return not is_template(urlsplit(url).hostname or "") and len(set(_PLACEHOLDER.findall(url))) == 1
+
+
+def words_for(template: str) -> tuple[str, ...]:
+    """The words to ask with, in order; a word that already stands in the template could not be found again."""
+    lowered = template.lower()
+    return tuple(w for w in WORDS if w not in lowered)
+
+
+async def first_found[R](
+    template: str, ask: Callable[[str], Awaitable[R | None]], code: Callable[[R], int | None],
+) -> tuple[str, R] | None:
+    """Ask with each word of `words_for` until the answer is not 404 or 410; the word with its answer.
+
+    None as soon as `ask` gives None, so that the caller can retry or give up.
+    """
+    found = None
+    for word in words_for(template):
+        answer = await ask(word)
+        if answer is None:
+            return None
+        found = word, answer
+        if code(answer) not in NOT_FOUND:
+            break
+    return found
 
 
 def address(url: str, word: str = PROBE) -> str:

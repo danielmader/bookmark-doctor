@@ -86,8 +86,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "de": "Ein Gerät oder Server im Heimnetz oder Intranet. Von hier nicht erreichbar heißt nicht tot.",
     },
     "help.cat.skipped": {
-        "en": "Not a web link (for example place: or javascript:), or a search bookmark with %s in the host name. Not checked.",
-        "de": "Kein Weblink (z.B. place: oder javascript:) oder ein Such-Lesezeichen mit %s im Rechnernamen. Wird nicht geprüft.",
+        "en": "Not a web link (for example place: or javascript:), or a search bookmark with %s in the host name or with both %s and %S. Not checked.",
+        "de": "Kein Weblink (z.B. place: oder javascript:) oder ein Such-Lesezeichen mit %s im Rechnernamen oder mit %s und %S. Wird nicht geprüft.",
     },
     "help.cat.ok": {"en": "The link works.", "de": "Der Link funktioniert."},
     "help.cat.unchecked": {"en": "Not checked yet. c checks the list, C all.", "de": "Noch nicht geprüft. c prüft die Liste, C alle."},

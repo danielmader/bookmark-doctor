@@ -207,6 +207,32 @@ def test_firefox_asks_a_real_word_when_the_test_word_is_not_found(tmp_path: Path
     assert store.verdicts()[template].result.status is Status.OK
 
 
+def test_a_firefox_verdict_on_a_search_tells_the_word_and_where_it_landed(tmp_path: Path) -> None:
+    template = "https://example.com/search?q=%s"
+
+    class Viewer:
+        async def look(self, url: str) -> PageView | None:
+            return view("Results", final=url.replace("example.com", "search.example.com"))
+
+    @asynccontextmanager
+    async def open_firefox():
+        yield Viewer()
+
+    (result,) = asyncio.run(actions.verify_in_firefox(Store(tmp_path / "s.sqlite"), [template], None, open_firefox))
+    assert result.final_url == "https://search.example.com/search?q=%s"
+    assert "note.search_probe" in [n.key for n in result.notes]
+
+
+def test_a_firefox_verdict_on_a_search_from_before_searches_were_asked_is_not_kept(tmp_path: Path) -> None:
+    store = Store(tmp_path / "state.sqlite")
+    template = "https://example.com/search?q=%s"
+    old = firefox.judge(template, view("Blocked", "Ihre Anfrage wurde blockiert."), checked_at=1)
+    assert old is not None
+    store.record([old])
+    asyncio.run(actions.check_and_record(store, [template], open_checker=plain_check_ends(2, Status.ERROR)))
+    assert store.verdicts()[template].result.status is Status.ERROR
+
+
 @pytest.mark.parametrize("title", ["Nichts gefunden", "Suche: nicht gefunden", "Search – not found"])
 def test_a_search_page_that_found_nothing_is_ok_in_firefox(title: str) -> None:
     result = judge("https://example.com/search?q=%s", view(title, final=f"https://example.com/search?q={PROBE}"))

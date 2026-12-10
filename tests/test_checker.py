@@ -7,7 +7,7 @@ import pytest
 
 from bookmark_doctor.checker import Checker, CheckResult, Status, page_names
 from bookmark_doctor.i18n import msg
-from bookmark_doctor.search import FALLBACK_WORDS, PROBE
+from bookmark_doctor.search import FALLBACK_WORDS, PROBE, WORDS
 
 
 def make_checker(handler, resolve=None, **kwargs) -> Checker:
@@ -412,6 +412,76 @@ def test_a_search_that_answers_404_for_the_test_word_is_asked_for_a_real_word() 
 @pytest.mark.parametrize("title", ["Nichts gefunden – Seite nicht gefunden", "Search: not found"])
 def test_a_search_page_that_found_nothing_is_ok(title: str) -> None:
     assert run(lambda req: html(f"<title>{title}</title>"), SEARCH).status is Status.OK
+
+
+def test_a_fallback_word_inside_the_template_is_not_asked() -> None:
+    asked: list[str] = []
+
+    def handler(req):
+        word = req.url.params.get("q")
+        if word:
+            asked.append(word)
+        if word == PROBE:
+            return html("<title>Nothing</title>", 404)
+        if req.url.path == "/suche":
+            return httpx.Response(301, headers={"location": "https://abwasser.example.de/lexikon/h2o"})
+        return html("<title>Lexikon</title>")
+
+    r = run(handler, "https://abwasser.example.de/suche?q=%s")
+    assert "wasser" not in asked
+    assert (r.status, r.suggestion) == (Status.SOFT404, None)  # not https://ab%s.example.de/…
+
+
+def test_a_search_that_finds_no_word_asks_every_word() -> None:
+    asked: list[str] = []
+
+    def handler(req):
+        asked.append(req.url.params["q"])
+        return html("<title>Nothing</title>", 404)
+
+    r = run(handler, SEARCH)
+    assert asked == list(WORDS)
+    assert r.status is Status.SOFT404
+
+
+def test_a_dns_hiccup_on_a_later_word_asks_again() -> None:
+    asked: list[str] = []
+
+    def handler(req):
+        word = req.url.params["q"]
+        asked.append(word)
+        if word == FALLBACK_WORDS[0] and asked.count(word) == 1:
+            return dns_failure(socket.EAI_AGAIN)(req)
+        return html("<title>Words</title>", 404 if word == PROBE else 200)
+
+    r = run(handler, SEARCH)
+    assert r.status is Status.OK
+    assert msg("note.search_probe", word=FALLBACK_WORDS[0]) in r.notes
+    assert asked.count(FALLBACK_WORDS[0]) == 2
+
+
+def test_a_search_behind_a_certificate_error_that_answers_404_is_not_dead() -> None:
+    calls: list[str] = []
+
+    def handler(req):
+        calls.append(str(req.url))
+        if len(calls) == 1:
+            raise httpx.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: expired", request=req)
+        return html("<title>Nothing</title>", 404)
+
+    assert run(handler, SEARCH).status is Status.SOFT404
+
+
+def test_a_search_result_shows_where_it_lands_as_a_template() -> None:
+    r = run(searched("https://search.example.com/find?q=%s"), SEARCH)
+    assert r.final_url == "https://search.example.com/find?q=%s"
+
+
+def test_a_search_bookmark_that_mixes_both_placeholders_is_skipped() -> None:
+    def handler(req):
+        raise AssertionError("fetched")
+
+    assert run(handler, "https://example.com/%S?q=%s").status is Status.SKIPPED
 
 
 def test_a_search_bookmark_with_the_placeholder_in_the_host_is_skipped() -> None:

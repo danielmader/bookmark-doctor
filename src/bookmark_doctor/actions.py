@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Collection, Iterable, Mapping
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Protocol
 
 from bookmark_doctor import firefox, search
@@ -11,8 +11,9 @@ from bookmark_doctor.checker import (
     Checker,
     CheckResult,
     Status,
+    searched_with_a_word,
 )
-from bookmark_doctor.i18n import t
+from bookmark_doctor.i18n import msg, t
 from bookmark_doctor.places import open_for_write
 from bookmark_doctor.profiles import Profile
 from bookmark_doctor.store import Store
@@ -61,7 +62,7 @@ def _keep_firefox_verdicts(store: Store, results: list[CheckResult]) -> list[Che
         v = verdicts.get(r.url)
         return (
             r.status in SECOND_OPINION and v is not None and firefox.seen_in_firefox(v.result)
-            and r.checked_at - v.result.checked_at < _FIREFOX_VERDICT_LIFE
+            and searched_with_a_word(r.url, v.result) and r.checked_at - v.result.checked_at < _FIREFOX_VERDICT_LIFE
         )
 
     return [r for r in results if not kept(r)]
@@ -82,8 +83,10 @@ async def verify_in_firefox(
     results = []
     async with open_firefox() as viewer:
         for url in unique:
-            view = await _look(viewer, url)
+            view, word = await _look(viewer, url)
             result = firefox.judge(url, view, titles=(titles or {}).get(url, ()))
+            if result is not None and word is not None:
+                result = _told_for_the_search(result, word)
             if result is not None:
                 store.record([result])  # one by one, so stopping early keeps what was seen
                 results.append(result)
@@ -92,16 +95,23 @@ async def verify_in_firefox(
     return results
 
 
-async def _look(viewer: firefox.Viewer, url: str) -> firefox.PageView | None:
-    """What Firefox shows for the link; a search bookmark asks as the plain check does."""
+async def _look(viewer: firefox.Viewer, url: str) -> tuple[firefox.PageView | None, str | None]:
+    """What Firefox shows for the link; a search bookmark asks as the plain check does, with which word."""
     if not search.is_template(url):
-        return await viewer.look(url)
-    view = None
-    for word in search.WORDS:
-        view = await viewer.look(search.address(url, word))
-        if view is None or view.http_status not in search.NOT_FOUND:
-            break
-    return view
+        return await viewer.look(url), None
+
+    async def ask(word: str) -> firefox.PageView | None:
+        return await viewer.look(search.address(url, word))
+
+    found = await search.first_found(url, ask, lambda view: view.http_status)
+    return (None, None) if found is None else (found[1], found[0])
+
+
+def _told_for_the_search(result: CheckResult, word: str) -> CheckResult:
+    final = result.final_url and search.template_of(result.final_url, result.url, word)
+    return replace(
+        result, notes=(*result.notes, msg("note.search_probe", word=word)), final_url=final or result.final_url,
+    )
 
 
 @dataclass

@@ -2,12 +2,16 @@ import re
 import unicodedata
 from pathlib import Path
 
+import pytest
+
 from bookmark_doctor import actions, cli, i18n, settings
 from bookmark_doctor.checker import CheckResult, Status
+from bookmark_doctor.i18n import msg
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.review import (
     CATEGORIES,
     build_rows,
+    category,
     count,
     firefox_candidates,
     summary_lines,
@@ -174,17 +178,38 @@ def test_a_search_bookmark_gets_no_move_suggestion_without_placeholder() -> None
     assert row.suggestion is None  # taking it would break the keyword search
 
 
+ASKED = (msg("note.search_probe", word="bookmarkdoctorprobe"),)
+
+
 def test_a_moved_search_bookmark_is_offered_its_new_template() -> None:
     url = "https://old.example/search?q=%s"
-    v = Verdict(CheckResult(url, Status.REDIRECT, suggestion="https://new.example/find?q=%s", checked_at=1), 1, 1)
-    (row,) = build_rows([bm("g", url)], {url: v}, set(), {})
+    result = CheckResult(url, Status.REDIRECT, ASKED, suggestion="https://new.example/find?q=%s", checked_at=1)
+    (row,) = build_rows([bm("g", url)], {url: Verdict(result, 1, 1)}, set(), {})
     assert row.suggestion == "https://new.example/find?q=%s"
+
+
+@pytest.mark.parametrize("result", [
+    CheckResult("https://old.example/search?q=%s", Status.SKIPPED, (msg("note.search_template"),), checked_at=1),
+    CheckResult("https://old.example/search?q=%s", Status.REDIRECT, suggestion="https://new.example/?q=%s", checked_at=1),
+])
+def test_a_search_bookmark_checked_before_searches_were_asked_counts_as_unchecked(result: CheckResult) -> None:
+    (row,) = build_rows([bm("g", result.url)], {result.url: Verdict(result, 1, 1)}, set(), {})
+    assert (row.verdict, row.suggestion) == (None, None)
+    assert category("unchecked").pred(row)
+
+
+def test_a_search_bookmark_that_cannot_be_asked_keeps_its_skipped_verdict() -> None:
+    url = "https://%s.example/"
+    v = Verdict(CheckResult(url, Status.SKIPPED, (msg("note.search_template"),), checked_at=1), 1, 1)
+    (row,) = build_rows([bm("g", url)], {url: v}, set(), {})
+    assert row.status is Status.SKIPPED
 
 
 def test_a_search_results_page_is_no_changed_topic() -> None:
     url = "https://example.com/search?q=%s"
     mark = Bookmark("s", "Widgetpro search", url, "Menu", ("t",), None, 0)
-    (row,) = build_rows([mark], {url: page(url, "Results for bookmarkdoctorprobe")}, set(), {})
+    v = Verdict(CheckResult(url, Status.OK, ASKED, checked_at=1, page_title="Results for bookmarkdoctorprobe"), 1, 1)
+    (row,) = build_rows([mark], {url: v}, set(), {})
     assert not row.topic_changed  # the page shows the test word, not what the bookmark is about
 
 

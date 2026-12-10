@@ -397,6 +397,16 @@ class Outcome(NamedTuple):
     site_name: str = ""
 
 
+def searched_with_a_word(url: str, result: CheckResult) -> bool:
+    """False for a search bookmark's result from before such bookmarks were asked with a word.
+
+    Those were skipped, or opened with a literal %s; they say nothing about the search now.
+    """
+    return not (search.is_template(url) and search.checkable(url)) or any(
+        n.key == "note.search_probe" for n in result.notes
+    )
+
+
 def _from_probe(template: str, o: Outcome, word: str) -> Outcome:
     """The outcome of asking a search bookmark's site for `word`, told for the bookmark itself."""
     asked = msg("note.search_probe", word=word)
@@ -405,6 +415,7 @@ def _from_probe(template: str, o: Outcome, word: str) -> Outcome:
         return search.template_of(text, template, word) or text
 
     notes = (*(Msg(n.key, tuple((k, back(v)) for k, v in n.args)) for n in o.notes), asked)
+    o = o._replace(final=back(o.final) if o.final else o.final)
     if o.suggestion is None:
         return o._replace(notes=notes)
     moved = search.template_of(o.suggestion, template, word)
@@ -505,15 +516,12 @@ class Checker:
         """
         if not search.is_template(url):
             return await self._check(url, host)
-        outcome = None
-        for word in search.WORDS:
-            found = await self._check(search.address(url, word), host, searching=True)
-            if found is None:
-                return None
-            outcome = _from_probe(url, found, word)
-            if outcome.code not in search.NOT_FOUND:
-                break
-        return outcome
+
+        async def ask(word: str) -> Outcome | None:
+            return await self._check(search.address(url, word), host, searching=True)
+
+        found = await search.first_found(url, ask, lambda o: o.code)
+        return None if found is None else _from_probe(url, found[1], found[0])
 
     async def _check(self, url: str, host: str, searching: bool = False) -> Outcome | None:
         """One attempt; None means a temporary DNS failure worth retrying."""

@@ -22,12 +22,13 @@ Was es anders macht als Browser-Erweiterungen:
   desselben Hosts (mit oder ohne `www.`) weiterleitet, z.B. auf `/de/` oder `/home.html`; nur ein
   Wechsel zu https oder `www.` wird vorgeschlagen.
 - **Such-Lesezeichen ziehen mit um.** Ein Lesezeichen mit `%s` (eine Suche, meist mit
-  Schlüsselwort) fragt das Tool mit dem Testwort `bookmarkdoctorprobe` ab. Steht das Testwort
-  nach einer Weiterleitung in der neuen Adresse, schlägt das Tool die neue Adresse mit `%s` vor.
-  Geht das Testwort verloren, steht die Suche unter „Seite weg?“, ebenso bei HTTP 404 oder 410
-  (nie unter „tot“: Manche Seiten antworten so, wenn sie nichts finden). Bei 404 oder 410 fragt
-  das Tool vorher noch mit „wasser“ und „water“. Steht `%s` im Rechnernamen, prüft es die Suche
-  nicht.
+  Schlüsselwort) fragt das Tool mit dem Testwort `bookmarkdoctorprobe` ab. Leitet die Suche
+  dauerhaft weiter und steht das Testwort in der neuen Adresse so oft wie `%s` im Lesezeichen,
+  schlägt das Tool die neue Adresse mit `%s` vor. Geht das Testwort dabei verloren, steht die
+  Suche unter „Seite weg?“, ebenso bei HTTP 404 oder 410 (nie unter „tot“: Manche Seiten
+  antworten so, wenn sie nichts finden). Bei 404 oder 410 fragt das Tool vorher noch mit
+  „wasser“ und „water“, außer das Wort steht schon im Lesezeichen. Steht `%s` im Rechnernamen
+  oder mischt das Lesezeichen `%s` und `%S`, prüft das Tool die Suche nicht.
 - **Themawechsel?** Der Link geht, aber der Seitentitel hat kein Wort mit dem Titel des
   Lesezeichens gemeinsam. Oft hat die Domain einen neuen Besitzer (z.B. ein Online-Casino) oder
   die Seite heißt anders; manchmal ist der Titel nur vage. Der Detailbereich zeigt den aktuellen

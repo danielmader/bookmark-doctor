@@ -6,14 +6,17 @@ Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 ## 1.4.0 – 2026-12-10
 
 - Such-Lesezeichen (mit `%s`) werden wieder geprüft. Das Tool fragt die Suche mit dem Testwort
-  `bookmarkdoctorprobe` ab. Ist sie umgezogen und steht das Testwort in der neuen Adresse,
-  schlägt das Tool die neue Adresse mit `%s` vor, und `u` übernimmt sie mit Schlüsselwort und
-  Tags (`scripts/firefox_oracle.py` prüft das gegen Firefox). Geht das Testwort verloren, steht
-  die Suche unter „Seite weg?“ statt unter „umgezogen“. HTTP 404 oder 410 heißt bei einer Suche
-  „Seite weg?“, nie „tot“, und „nicht gefunden“ im Seitentitel zählt nicht: Manche Seiten
-  antworten so, wenn sie nichts finden. Bei 404 oder 410 fragt das Tool vorher noch mit „wasser“
-  und „water“. Die Firefox-Nachprüfung (`f`) fragt genauso. Such-Lesezeichen erscheinen nicht unter
-  „Themawechsel?“. Nur eine Suche mit `%s` im Rechnernamen bleibt ungeprüft.
+  `bookmarkdoctorprobe` ab. Ist sie dauerhaft umgezogen und steht das Testwort in der neuen
+  Adresse so oft wie `%s` im Lesezeichen, schlägt das Tool die neue Adresse mit `%s` vor, und `u`
+  übernimmt sie mit Schlüsselwort und Tags (`scripts/firefox_oracle.py` prüft das gegen
+  Firefox). Geht das Testwort verloren, steht die Suche unter „Seite weg?“ statt unter
+  „umgezogen“. HTTP 404 oder 410 heißt bei einer Suche „Seite weg?“, nie „tot“, und „nicht
+  gefunden“ im Seitentitel zählt nicht: Manche Seiten antworten so, wenn sie nichts finden. Bei
+  404 oder 410 fragt das Tool vorher noch mit „wasser“ und „water“, außer das Wort steht schon im
+  Lesezeichen. Die Firefox-Nachprüfung (`f`) fragt genauso. Such-Lesezeichen erscheinen nicht
+  unter „Themawechsel?“. Ungeprüft bleibt eine Suche mit `%s` im Rechnernamen oder mit `%s` und
+  `%S` zugleich. Ältere Ergebnisse einer Suche (übersprungen, oder mit wörtlichem `%s` geprüft)
+  zählen nicht mehr: Die Suche steht unter „Noch nicht geprüft“, bis `c` oder `C` sie prüft.
 
 ## 1.3.0 – 2026-12-10
 
