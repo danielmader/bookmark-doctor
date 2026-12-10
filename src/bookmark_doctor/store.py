@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import sqlite3
+import stat
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -73,10 +74,15 @@ def state_folder(profile: Profile) -> Path:
 
 def _old_folders(profile: Profile) -> list[Path]:
     """State folders of the old naming (name-device-inode), the one used last at the end."""
-    if not data_dir().is_dir() or not profile.places.exists():
+    # stat and iterdir, not exists and is_dir: from Python 3.14 those return False on a
+    # permission error, and an unreadable folder would be left out without a word
+    try:
+        inode = profile.places.stat().st_ino
+        entries = list(data_dir().iterdir())
+    except FileNotFoundError:
         return []
-    pattern = re.compile(rf"{re.escape(profile.name)}-\d+-{profile.places.stat().st_ino}")
-    found = [p for p in data_dir().iterdir() if pattern.fullmatch(p.name) and p.is_dir()]
+    pattern = re.compile(rf"{re.escape(profile.name)}-\d+-{inode}")
+    found = [p for p in entries if pattern.fullmatch(p.name) and stat.S_ISDIR(p.stat().st_mode)]
     return sorted(found, key=lambda p: _state_mtime(p) or 0)
 
 
@@ -156,13 +162,14 @@ def _open_old(folder: Path, scratch: Path) -> sqlite3.Connection:
 
 
 def _copy_rows(merged: sqlite3.Connection, old: sqlite3.Connection, with_plans: bool) -> None:
-    have = {r[1] for r in old.execute("PRAGMA table_info(checks)")}
-    columns = ", ".join(c if c in have else "NULL" for c in _CHECK_COLUMNS.split(", "))
-    known = {(u, at) for u, at in merged.execute("SELECT url, checked_at FROM checks")}
-    rows = [r for r in old.execute(f"SELECT {columns} FROM checks") if (r[0], r[1]) not in known]
-    marks = ", ".join("?" * len(_CHECK_COLUMNS.split(", ")))
-    merged.executemany(f"INSERT INTO checks ({_CHECK_COLUMNS}) VALUES ({marks})", rows)
     tables = {r[0] for r in old.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "checks" in tables:  # an empty file, left by a crash before the first write, has none
+        have = {r[1] for r in old.execute("PRAGMA table_info(checks)")}
+        columns = ", ".join(c if c in have else "NULL" for c in _CHECK_COLUMNS.split(", "))
+        known = {(u, at) for u, at in merged.execute("SELECT url, checked_at FROM checks")}
+        rows = [r for r in old.execute(f"SELECT {columns} FROM checks") if (r[0], r[1]) not in known]
+        marks = ", ".join("?" * len(_CHECK_COLUMNS.split(", ")))
+        merged.executemany(f"INSERT INTO checks ({_CHECK_COLUMNS}) VALUES ({marks})", rows)
     if "ignored" in tables:
         merged.executemany("INSERT OR IGNORE INTO ignored (url) VALUES (?)", old.execute("SELECT url FROM ignored"))
     if with_plans and "pending" in tables:

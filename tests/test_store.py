@@ -635,3 +635,29 @@ def test_a_leftover_that_cannot_be_removed_stops_the_start(tmp_path: Path, monke
         leftover.chmod(0o700)
     with Store.for_profile(profile) as store:
         assert set(store.pending()) == {"g"}
+
+
+def test_an_unreadable_profile_folder_stops_the_start(tmp_path: Path, monkeypatch) -> None:
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    folder = old_state(data, f"work-48-{profile.places.stat().st_ino}", checked=20, ignored="i", planned="g", mtime=200)
+    profile.path.chmod(0)
+    try:
+        assert_merge_stops(profile, folder)
+    finally:
+        profile.path.chmod(0o700)
+    with Store.for_profile(profile) as store:
+        assert set(store.pending()) == {"g"}
+
+
+def test_an_empty_old_file_counts_as_a_folder_without_data(tmp_path: Path, monkeypatch) -> None:
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    folder = data / f"work-48-{profile.places.stat().st_ino}"
+    folder.mkdir(parents=True)
+    (folder / "state.sqlite").write_bytes(b"")  # a crash before the first write
+    with Store.for_profile(profile) as store:
+        assert store.verdicts() == {}
+    assert not folder.exists()
