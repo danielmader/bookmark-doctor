@@ -3,7 +3,7 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
-## Unveröffentlicht
+## 1.4.0 – 2026-12-10
 
 - Such-Lesezeichen (mit `%s`) werden wieder geprüft. Das Tool fragt die Suche mit dem Testwort
   `bookmarkdoctorprobe` ab. Ist sie umgezogen und steht das Testwort in der neuen Adresse,
