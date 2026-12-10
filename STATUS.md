@@ -172,6 +172,16 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Auf `testing`, noch nicht gemergt.
 - Tags neu geordnet (Mad, 2026-12-10): Claude hat in Mads Profil 148 Tag-Änderungen vorgemerkt
   (ein Thema-Tag aufgeteilt, ein Art-Tag umbenannt). Noch nicht geschrieben; das macht Mad mit `a`.
+- Firefox prüft auch „Fehler“-Links (Mad, 2026-12-10, für PR #15). Anlass: ein Link einer Behörde,
+  der in Firefox geht und unter „Fehler“ stand. httpx und curl bekamen am selben Abend abwechselnd
+  Verbindungsabbruch, 504, Timeout und selten 200; ein Firefox ohne Fenster lud die Seite. `f` und
+  `firefox` nehmen jetzt Botschutz und Fehler (`SECOND_OPINION`). Eine Seite ohne sichtbaren Text
+  wird nach ihrem Titel beurteilt, wenn er ein Wort mit dem Titel des Lesezeichens teilt. Das
+  Review mit frischem Kontext fand: Firefox zeigt bei 5xx die Fehlerseite des Servers, und die galt
+  als ok. Jetzt liest die Nachprüfung den HTTP-Status (`responseStatus`; in Firefox 162 an 200,
+  404 und 503 nachgeprüft): 404/410 → „Seite weg?“, andere Fehler außer 401/403/429 → „Fehler“.
+  An Mads Profil (2 „Fehler“-Links, Wegwerf-Datenbank): der Behörden-Link wird ok, der andere
+  bekommt kein Urteil.
 - Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der
   signierte Tag `v1.2.0` zeigt auf den Merge-Commit von PR #14; das Release ist angelegt.
 - Version 1.1.1 (Mad, 2026-12-08): nur die Umbenennung in „Themawechsel?“. Mit PR #13 gemergt. Der
@@ -198,13 +208,8 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
 
 ## Offen
 
-- Server, die Nicht-Browser schlecht bedienen (2026-12-10, gefunden an einem Link einer Behörde,
-  der in Firefox geht und unter „Fehler“ steht). Am selben Abend bekamen httpx und curl
-  abwechselnd Verbindungsabbruch, 504, Timeout und selten 200; ein Firefox ohne Fenster lud die
-  Seite mit richtigem Titel. `f` nimmt nur Botschutz-Links, und `judge` gibt bei dieser Seite kein
-  Urteil, weil ihr sichtbarer Text leer ist (Titel allein reicht `judge` nicht). Außerdem zeigt die
-  Meldung „Verbindung fehlgeschlagen: “ keinen Grund, wenn die Ausnahme keinen Text hat. Mad
-  entscheidet, ob `f` auch „Fehler“-Links nehmen soll.
+- Die Meldung „Verbindung fehlgeschlagen: “ zeigt keinen Grund, wenn die Ausnahme keinen Text hat
+  (gesehen 2026-12-10).
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`
   liefert wie Firefox. Wenn nicht, legt ein URL-Wechsel eine zweite `moz_places`-Zeile für
   dieselbe Seite an (harmlos, aber unschön). Prüfbar mit einem Fall im Orakel-Skript.
