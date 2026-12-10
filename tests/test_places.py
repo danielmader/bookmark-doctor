@@ -141,10 +141,17 @@ def test_bookmark_is_frozen_dataclass() -> None:
         b.title = "x"  # ty: ignore[invalid-assignment]  # the point of the test
 
 
-def test_writer_refuses_unverified_schema(db) -> None:
-    db.conn.execute("PRAGMA user_version = 90")
+@pytest.mark.parametrize("schema", [87, 90])
+def test_writer_refuses_unverified_schema(db, schema: int) -> None:
+    db.conn.execute(f"PRAGMA user_version = {schema}")
     with pytest.raises(RuntimeError, match="firefox_oracle"):
         PlacesWriter(db.conn)
+
+
+@pytest.mark.parametrize("schema", [88, 89])  # Firefox 161, Firefox 162
+def test_writer_accepts_every_verified_schema(db, schema: int) -> None:
+    db.conn.execute(f"PRAGMA user_version = {schema}")
+    PlacesWriter(db.conn).rollback()
 
 
 # Cases from an independent review against Firefox's source (2026-12-05).

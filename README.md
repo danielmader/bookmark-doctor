@@ -115,10 +115,10 @@ Anderer Browser: `BOOKMARK_DOCTOR_BROWSER="xdg-open"`.
 - Alle Änderungen laufen in einer Transaktion. Vor dem Abschluss prüft das Tool die
   betroffenen Zeilen (URL-Hash, Origin, Referenzzähler, Positionen, `quick_check`). Geht
   etwas schief, wird nichts geschrieben.
-- Es schreibt nur in das Datenbank-Schema, das gegen einen echten Firefox geprüft wurde
-  (`VERIFIED_SCHEMA` in `src/bookmark_doctor/places.py`). Nach einem Firefox-Update mit
-  neuem Schema verweigert es das Schreiben. Dann: `uv run python scripts/firefox_oracle.py
-  --profile <name>` ausführen. Das Skript kopiert nur `places.sqlite` in ein Wegwerf-Profil,
+- Es schreibt nur in Datenbank-Schemata, die gegen einen echten Firefox geprüft wurden
+  (`VERIFIED_SCHEMAS` in `src/bookmark_doctor/places.py`, zurzeit 88 und 89 für Firefox 161
+  und 162). Nach einem Firefox-Update mit neuem Schema verweigert es das Schreiben. Dann:
+  `uv run python scripts/firefox_oracle.py --profile <name>` ausführen. Das Skript kopiert nur `places.sqlite` in ein Wegwerf-Profil,
   ändert dort Lesezeichen, startet Firefox headless und prüft Firefox' eigenen Export.
 - Die Firefox-Nachprüfung startet einen eigenen Firefox mit einem leeren Wegwerf-Profil und
   löscht es danach. Die eigenen Profile bleiben unberührt. Beim Flatpak-Firefox liegt das

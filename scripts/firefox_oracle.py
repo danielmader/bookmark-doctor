@@ -5,8 +5,8 @@ throwaway profile, applies a URL move, a tag change and a delete with
 PlacesWriter, starts the Flatpak Firefox headless on the copy, quits it through
 Marionette and reads the bookmarks.html that Firefox exports on shutdown.
 
-Run after a Firefox update that changes the Places schema, then raise
-VERIFIED_SCHEMA in places.py:
+Run after a Firefox update that changes the Places schema, then add the
+schema to VERIFIED_SCHEMAS in places.py:
 
     uv run python scripts/firefox_oracle.py --profile work
 """

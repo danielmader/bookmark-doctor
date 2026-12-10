@@ -8,8 +8,8 @@ Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 - Schreibt in das Datenbank-Schema 89 von Firefox 162. Firefox 162 hebt `places.sqlite` beim
   ersten Start auf Schema 89, und `apply` verweigerte deshalb das Schreiben. Schema 89 legt nur
   einen Index in `favicons.sqlite` an; `scripts/firefox_oracle.py` hat das Schreiben gegen
-  Firefox 162 geprüft. Ein Profil, das noch Schema 88 hat, muss einmal mit Firefox 162 geöffnet
-  werden, bevor das Tool hineinschreibt.
+  Firefox 162 geprüft. Schema 88 (Firefox 161) bleibt erlaubt: Das Tool schreibt in jedes
+  geprüfte Schema.
 
 ## 1.2.0 – 2026-12-08
 

@@ -226,10 +226,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "de": "Firefox läuft noch mit diesem Profil. Bitte Firefox schließen.",
     },
     "err.schema": {
-        "en": "places.sqlite has schema {schema}, only {verified} is verified. "
-        "Run scripts/firefox_oracle.py first, then raise VERIFIED_SCHEMA.",
-        "de": "places.sqlite hat Schema {schema}, geprüft ist nur {verified}. "
-        "Erst scripts/firefox_oracle.py laufen lassen, dann VERIFIED_SCHEMA anheben.",
+        "en": "places.sqlite has schema {schema}, verified are only {verified}. "
+        "Run scripts/firefox_oracle.py first, then add the schema to VERIFIED_SCHEMAS.",
+        "de": "places.sqlite hat Schema {schema}, geprüft sind nur {verified}. "
+        "Erst scripts/firefox_oracle.py laufen lassen, dann das Schema in VERIFIED_SCHEMAS eintragen.",
     },
     "err.consistency": {
         "en": "Consistency check failed, nothing written: {problems}",
