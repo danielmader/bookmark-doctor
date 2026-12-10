@@ -34,8 +34,8 @@ Was es anders macht als Browser-Erweiterungen:
 - **Englisch und Deutsch.** Standard ist Englisch.
 - **Zweite Meinung von Firefox.** Links mit Botschutz oder Fehler öffnet auf Wunsch ein
   Firefox ohne Fenster (Taste `f`, Befehl `firefox`). Manche Server weisen Programme ab oder
-  versagen nur bei ihnen, im Browser geht die Seite. Zeigt Firefox echten Inhalt, gilt der Link
-  als ok. Eine Seite ohne sichtbaren Text beurteilt das Tool nach ihrem Titel, wenn er ein Wort
+  versagen nur bei ihnen, im Browser geht die Seite. Zeigt Firefox echten Inhalt ohne HTTP-Fehler,
+  gilt der Link als ok. Eine Seite ohne sichtbaren Text beurteilt das Tool nach ihrem Titel, wenn er ein Wort
   mit dem Titel des Lesezeichens teilt. Bekommt auch Firefox einen HTTP-Fehler (z.B. 403, 404
   oder 503), zeigt einen Botschutz, „nicht gefunden“, die Startseite, eine Anmeldeseite oder eine
   geparkte Domain, steht das beim Link. Das dauert etwa 8–10 Sekunden pro Link. Wird eine

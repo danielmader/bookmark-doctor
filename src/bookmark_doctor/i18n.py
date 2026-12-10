@@ -148,6 +148,9 @@ TEXTS: dict[str, dict[str, str]] = {
     "note.firefox_to_home": {
         "en": "Firefox lands on the home page: {url}", "de": "Firefox landet auf der Startseite: {url}",
     },
+    "note.firefox_refused": {
+        "en": "Firefox is turned away too (HTTP {code})", "de": "auch Firefox wird abgewiesen (HTTP {code})",
+    },
     "note.firefox_http_error": {"en": "Firefox gets HTTP {code} too", "de": "auch Firefox bekommt HTTP {code}"},
     "note.firefox_login": {"en": "Firefox shows a login page: {title}", "de": "Firefox zeigt eine Anmeldeseite: {title}"},
     "note.firefox_parked": {

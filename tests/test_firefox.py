@@ -80,6 +80,7 @@ def test_a_page_without_text_is_judged_by_a_title_that_matches_the_bookmark() ->
     (view("Just a moment...", "Checking your browser before accessing example.com.", code=503), Status.BLOCKED),
     (view("Just a moment...", "", code=503), Status.BLOCKED),
     (view("403 Forbidden", "403 Forbidden nginx", code=403), Status.BLOCKED),
+    (view("Example Domain", "Example text.", code=403), Status.BLOCKED),
     (view("Too Many Requests", "Too Many Requests", code=429), Status.BLOCKED),
     (view("Example Domain", "", code=403), Status.BLOCKED),  # judged without text: Firefox was turned away
     (view("", "", code=999), Status.BLOCKED),
@@ -90,6 +91,12 @@ def test_judge_reads_the_http_status_firefox_got(page: PageView, status: Status)
     result = judge("https://example.com/", page, checked_at=1)
     assert result is not None and result.status is status
     assert firefox.seen_in_firefox(result)
+
+
+def test_a_refused_page_names_the_code_firefox_got() -> None:
+    result = judge("https://example.com/", view("Example Domain", "Example text.", code=429), checked_at=1)
+    assert result is not None and result.notes[0].key == "note.firefox_refused"
+    assert dict(result.notes[0].args) == {"code": "429"}
 
 
 def test_a_login_firefox_is_asked_for_counts_as_a_login() -> None:

@@ -71,8 +71,8 @@ def judge(
     """The verdict on what Firefox showed, or None when it showed nothing to judge.
 
     A page without visible text is judged only when its title names a word of a bookmark title
-    (`titles`), or when Firefox got an HTTP error (which then decides): a title alone may belong
-    to a page that has not finished loading.
+    (`titles`), or when Firefox got an HTTP error (then judged like any other page): a title alone
+    may belong to a page that has not finished loading.
     """
     if view is None:
         return None
@@ -88,7 +88,7 @@ def judge(
     elif code == 401:
         status, key = Status.BLOCKED, "note.firefox_login"
     elif code in REFUSED:
-        status, key = Status.BLOCKED, "note.firefox_blocked"
+        status, note = Status.BLOCKED, msg("note.firefox_refused", code=code)
     elif code in _GONE_CODES:
         status, key = Status.SOFT404, "note.firefox_not_found"
     elif code >= 400:

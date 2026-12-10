@@ -187,7 +187,7 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Profil (2 „Fehler“-Links, Wegwerf-Datenbank, Stand nach dem zweiten Review): der
   Behörden-Link wird ok, beim anderen bekommt auch Firefox einen HTTP-Fehler. Botschutz-Links, die
   Firefox früher als ok sah, können bei der nächsten Nachprüfung zu „Botschutz“ wechseln, wenn
-  Firefox eine 401/403/429-Seite bekommt; gemessen ist das nicht.
+  Firefox eine 401/403/429/999-Seite bekommt; gemessen ist das nicht.
 - Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der
   signierte Tag `v1.2.0` zeigt auf den Merge-Commit von PR #14; das Release ist angelegt.
 - Version 1.1.1 (Mad, 2026-12-08): nur die Umbenennung in „Themawechsel?“. Mit PR #13 gemergt. Der
