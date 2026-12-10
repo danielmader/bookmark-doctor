@@ -32,11 +32,15 @@ Was es anders macht als Browser-Erweiterungen:
 - **Whitelist:** Tracker-Parameter, die eine Seite wirklich braucht, lassen sich pro Domain
   erlauben, und ganze Domains (z.B. Intranet) lassen sich von der Prüfung ausnehmen.
 - **Englisch und Deutsch.** Standard ist Englisch.
-- **Zweite Meinung von Firefox.** Links mit Botschutz öffnet auf Wunsch ein Firefox ohne
-  Fenster (Taste `f`, Befehl `firefox`). Zeigt er echten Inhalt, gilt der Link als ok; zeigt
-  er „nicht gefunden“, die Startseite, eine Anmeldeseite oder eine geparkte Domain, steht das
-  beim Link. Das dauert etwa 8–10 Sekunden pro Link. Wird eine normale Prüfung danach wieder
-  abgewiesen, bleibt das Urteil von Firefox 30 Tage lang stehen.
+- **Zweite Meinung von Firefox.** Links mit Botschutz oder Fehler öffnet auf Wunsch ein
+  Firefox ohne Fenster (Taste `f`, Befehl `firefox`). Manche Server weisen Programme ab oder
+  versagen nur bei ihnen, im Browser geht die Seite. Zeigt Firefox echten Inhalt ohne
+  HTTP-Fehler, gilt der Link als ok. Eine Seite ohne sichtbaren Text beurteilt das Tool nach
+  ihrem Titel, wenn er ein Wort mit dem Titel des Lesezeichens teilt. Bekommt auch Firefox einen
+  HTTP-Fehler (z.B. 403, 404 oder 503), zeigt einen Botschutz, „nicht gefunden“, die Startseite,
+  eine Anmeldeseite oder eine geparkte Domain, steht das beim Link. Das dauert etwa 8–10
+  Sekunden pro Link. Wird eine normale Prüfung danach wieder abgewiesen oder scheitert sie,
+  bleibt das Urteil von Firefox 30 Tage lang stehen.
 - **Firefox Sync:** Das Tool führt die Sync-Zähler (`syncChangeCounter`) und die
   Löschmarken (Tombstones) so nach, wie Firefox' Quellcode es tut. Sync hat die
   geschriebenen Änderungen auf andere Geräte übertragen (siehe `STATUS.md`).
@@ -48,7 +52,7 @@ uv run bookmark-doctor            # TUI, fragt nach dem Profil
 uv run bookmark-doctor -p work    # TUI direkt mit Profil "work"
 uv run bookmark-doctor profiles   # gefundene Profile anzeigen
 uv run bookmark-doctor -p work check   # alle Links prüfen, ohne Oberfläche
-uv run bookmark-doctor -p work firefox # Links mit Botschutz in einem Firefox ohne Fenster prüfen
+uv run bookmark-doctor -p work firefox # Links mit Botschutz oder Fehler in einem Firefox ohne Fenster prüfen
 uv run bookmark-doctor -p work apply   # vorgemerkte Änderungen schreiben
 uv run bookmark-doctor categories      # alle Kategorien erklären
 uv run bookmark-doctor --lang de       # Deutsch (wird gespeichert; zurück mit --lang en)
@@ -69,7 +73,7 @@ geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
 |---|---|
 | `?` | Hilfe: alle Kategorien und Tasten |
 | `C` / `c` / `r` | alle Links / die angezeigte Liste / Auswahl prüfen |
-| `f` | Links mit Botschutz in der angezeigten Liste in einem Firefox ohne Fenster prüfen |
+| `f` | Links mit Botschutz oder Fehler in der angezeigten Liste in einem Firefox ohne Fenster prüfen |
 | `o` | Auswahl im Browser öffnen |
 | `b` | die nächsten 10 Links der Liste als Tabs öffnen (nochmal `b`: die nächsten 10) |
 | `Leertaste` / `m` | Zeile markieren / alle markieren; eine andere Kategorie oder Suche hebt die Markierung auf |
@@ -109,17 +113,20 @@ Anderer Browser: `BOOKMARK_DOCTOR_BROWSER="xdg-open"`.
 ## Sicherheit
 
 - Vor jedem Schreiben legt das Tool eine Kopie von `places.sqlite` an:
-  `~/.local/share/bookmark-doctor/<profil>-<id>/backups/` (die letzten 20).
+  `~/.local/share/bookmark-doctor/<profil>-<id>/backups/` (die letzten 20; `<id>` hängt am
+  Pfad des Profils). Ordner älterer Versionen bleiben mit ihren Sicherungen als `….old` liegen
+  (oder unter altem Namen, wenn das Umbenennen scheitert) und können von Hand gelöscht werden.
 - Während des Schreibens hält das Tool Firefox' eigene Profilsperre. Firefox kann also
   nicht gleichzeitig starten.
 - Alle Änderungen laufen in einer Transaktion. Vor dem Abschluss prüft das Tool die
   betroffenen Zeilen (URL-Hash, Origin, Referenzzähler, Positionen, `quick_check`). Geht
   etwas schief, wird nichts geschrieben.
-- Es schreibt nur in das Datenbank-Schema, das gegen einen echten Firefox geprüft wurde
-  (`VERIFIED_SCHEMA` in `src/bookmark_doctor/places.py`). Nach einem Firefox-Update mit
-  neuem Schema verweigert es das Schreiben. Dann: `uv run python scripts/firefox_oracle.py
-  --profile <name>` ausführen. Das Skript kopiert nur `places.sqlite` in ein Wegwerf-Profil,
-  ändert dort Lesezeichen, startet Firefox headless und prüft Firefox' eigenen Export.
+- Es schreibt nur in Datenbank-Schemata, die gegen einen echten Firefox geprüft wurden
+  (`VERIFIED_SCHEMAS` in `src/bookmark_doctor/places.py`, zurzeit 88 und 89 für Firefox 161
+  und 162). Nach einem Firefox-Update mit neuem Schema verweigert es das Schreiben. Dann:
+  `uv run python scripts/firefox_oracle.py --profile <name>` ausführen. Das Skript kopiert nur
+  `places.sqlite` in ein Wegwerf-Profil, ändert dort Lesezeichen, startet Firefox headless und
+  prüft Firefox' eigenen Export.
 - Die Firefox-Nachprüfung startet einen eigenen Firefox mit einem leeren Wegwerf-Profil und
   löscht es danach. Die eigenen Profile bleiben unberührt. Beim Flatpak-Firefox liegt das
   Wegwerf-Profil so lange unter `~/.var/app/org.mozilla.firefox/`, weil er das `/tmp` des

@@ -1,6 +1,6 @@
 # Status
 
-Stand 2026-12-08.
+Stand 2026-12-10.
 
 Arbeit läuft auf `testing`; `main` bekommt Änderungen nur per Pull Request (auf GitHub
 erzwungen).
@@ -162,8 +162,57 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Texte, die allein Bot-Prüfungen verwenden (`BOT_CHECK_PHRASES`); „Access denied“ oder „security
   check“ stehen auch in normalen Artikeltiteln (Review, 2026-12-08). Der sichtbare Text zählt
   weiter nur auf kleinen Seiten. Teil von Version 1.2.0.
-- Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag stehen auf `testing`. Tag `v1.2.0`
-  und Release folgen nach dem Merge des PR nach `main`.
+- Firefox 162 (2026-12-10, Mad fand den Fehler: `apply` verweigerte das Schreiben). Firefox 162
+  hebt `places.sqlite` auf Schema 89; laut Firefox-Quellcode (`MigrateV89Up` in
+  `toolkit/components/places/Database.cpp`) legt das nur einen Index in `favicons.sqlite` an.
+  `scripts/firefox_oracle.py` lief auf einer Kopie von Mads Profil gegen Firefox 162: alle
+  Prüfungen ok. Das Orakel brauchte dafür eine Änderung: Es suchte ein Lesezeichen ohne Tag, und
+  Mads Profil hat keines mehr. Das Tool schreibt in jedes geprüfte Schema (`VERIFIED_SCHEMAS`:
+  88 und 89; Mad, 2026-12-10), also auch in die Profile, die Firefox 162 noch nicht geöffnet hat.
+  Auf `testing`, noch nicht gemergt.
+- Tags neu geordnet (Mad, 2026-12-10): Claude hat in Mads Profil 148 Tag-Änderungen vorgemerkt
+  (ein Thema-Tag aufgeteilt, ein Art-Tag umbenannt). Noch nicht geschrieben; das macht Mad mit `a`.
+- Firefox prüft auch „Fehler“-Links (Mad, 2026-12-10, PR #15 mit Version 1.3.0, noch nicht gemergt). Anlass: ein Link einer Behörde,
+  der in Firefox geht und unter „Fehler“ stand. httpx und curl bekamen am selben Abend abwechselnd
+  Verbindungsabbruch, 504, Timeout und selten 200; ein Firefox ohne Fenster lud die Seite. `f` und
+  `firefox` nehmen jetzt Botschutz und Fehler (`SECOND_OPINION`). Eine Seite ohne sichtbaren Text
+  wird nach ihrem Titel beurteilt, wenn er ein Wort mit dem Titel des Lesezeichens teilt. Das
+  Review mit frischem Kontext fand: Firefox zeigt bei 5xx die Fehlerseite des Servers, und die galt
+  als ok. Jetzt liest die Nachprüfung den HTTP-Status (`responseStatus`; in Firefox 162 an 200,
+  404 und 503 nachgeprüft, auch nach Weiterleitung auf eine andere Domain): 401, 403, 429, 999 →
+  Botschutz; 404/410 → „Seite weg?“; andere Fehler → „Fehler“. Ein zweites Review fand, dass
+  auch eine 403-Seite des Servers als ok galt (vor diesem PR schon so); behoben. Bewusst so
+  gelassen: Ein Firefox-Urteil „Fehler“ oder „Botschutz“ bleibt 30 Tage gegen eine normale Prüfung
+  mit demselben Ergebnis stehen, weil seine Notiz sagt, dass auch Firefox scheiterte. An Mads
+  Profil (2 „Fehler“-Links, Wegwerf-Datenbank, Stand nach dem zweiten Review): der
+  Behörden-Link wird ok, beim anderen bekommt auch Firefox einen HTTP-Fehler. Botschutz-Links, die
+  Firefox früher als ok sah, können bei der nächsten Nachprüfung zu „Botschutz“ wechseln, wenn
+  Firefox eine 401/403/429/999-Seite bekommt; gemessen ist das nicht.
+- Zustand bleibt nach Neustart (2026-12-10, PR #15). Mad fand: `u` meldete „Kein Vorschlag“ für
+  Such-Lesezeichen, die noch unter „umgezogen“ standen. Ursache: Der Zustandsordner hieß
+  `<name>-<st_dev>-<st_ino>`, und btrfs vergibt `st_dev` bei jedem Neustart neu (Mads Rechner:
+  48 vom 6. bis 9.12., sonst 49). So gab es zwei Ordner pro Profil; seit dem Neustart am 10.12.
+  zeigte das Tool den Stand vom 5.12., ohne die 16 ignorierten Links und die Firefox-Urteile.
+  Jetzt heißt der Ordner nach einem Hash des aufgelösten Profilpfads; `_merge_old_folders` in
+  `store.py` vereinigt beim ersten Start alle alten Ordner des Profils (Verlauf, ignorierte Links,
+  Sicherungen) und benennt sie in `….old` um. Vormerkungen kommen nur aus dem zuletzt benutzten
+  Ordner, und keine, wenn dessen Datei beschädigt ist: Das Review fand, dass eine alte, nie mehr
+  gesehene Vormerkung (z.B. „löschen“) sonst beim nächsten `a` liefe. Vier weitere Reviews fanden
+  immer neue Fälle, in denen ein alter Ordner still übersprungen wurde (beschädigt, unlesbar,
+  gesperrt, Journal nach Absturz, Platte voll, halb kopierte Datei). Darum gilt jetzt: nie still
+  überspringen. Jedes Problem bricht mit `OldStateError` ab (Meldung mit Ordner und Grund), bevor
+  der neue Ordner entsteht; der nächste Start versucht es wieder. Die alten Dateien werden unter
+  einer Lesesperre kopiert und nur die Kopien geöffnet (SQLite rollt dort ein Journal nach
+  Absturz zurück; dann ist keine Sperre möglich, und eine Änderung während der Kopie bricht
+  ab).
+  Die Store-Tests laufen auch unter Python 3.14 (dort meldet `is_file()` einen unlesbaren Ordner
+  nicht mehr als Fehler; ein Review fand das). Eine Sperrdatei verhindert, dass zwei gleichzeitige Starts zusammenführen.
+  Bewusst so gelassen: Zieht ein Profil an einen anderen Pfad um, beginnt sein Zustand leer
+  (Firefox-Profile ziehen selten um; vorher überlebte der Zustand einen Umzug, aber keinen
+  Neustart). Mit dem Endstand an einer Kopie von Mads Ordnern nachgeprüft: 9998 Prüfungen,
+  16 ignorierte Links, keine Vormerkung; die alten Dateien blieben Byte für Byte gleich.
+- Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der
+  signierte Tag `v1.2.0` zeigt auf den Merge-Commit von PR #14; das Release ist angelegt.
 - Version 1.1.1 (Mad, 2026-12-08): nur die Umbenennung in „Themawechsel?“. Mit PR #13 gemergt. Der
   signierte Tag `v1.1.1` zeigt auf den Merge-Commit von PR #13; das Release ist angelegt.
 - Version 1.1.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #12 gemergt. Der
@@ -188,6 +237,13 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
 
 ## Offen
 
+- Umzug für Such-Lesezeichen (Mad, 2026-12-10: gewünscht, wenn die neue Adresse das `%s` behält,
+  z.B. ein Preisvergleich, der auf eine eigene Subdomain umzog). Geht nur mit einer neuen Prüfung:
+  Such-Lesezeichen werden seit 2026-12-07 nicht mehr abgerufen. Idee: mit einem Testwort statt
+  `%s` abrufen und das Ziel zurückübersetzen. Kommt nicht in PR #15 (nach der zweiten
+  Review-Runde keine neue Funktion).
+- Die Meldung „Verbindung fehlgeschlagen: “ zeigt keinen Grund, wenn die Ausnahme keinen Text hat
+  (gesehen 2026-12-10).
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`
   liefert wie Firefox. Wenn nicht, legt ein URL-Wechsel eine zweite `moz_places`-Zeile für
   dieselbe Seite an (harmlos, aber unschön). Prüfbar mit einem Fall im Orakel-Skript.

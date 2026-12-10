@@ -28,8 +28,8 @@ from bookmark_doctor import placesfn
 from bookmark_doctor.i18n import t
 from bookmark_doctor.profiles import Profile, hold_profile_lock
 
-# Places schema (PRAGMA user_version) that scripts/firefox_oracle.py has passed on.
-VERIFIED_SCHEMA = 88
+# Places schemas (PRAGMA user_version) that scripts/firefox_oracle.py has passed on.
+VERIFIED_SCHEMAS = frozenset({88, 89})  # Firefox 161, Firefox 162
 TYPE_BOOKMARK, TYPE_FOLDER, TYPE_SEPARATOR = 1, 2, 3
 MAX_TAG_LENGTH = 100  # Bookmarks.sys.mjs
 DB_TITLE_LENGTH_MAX = 4096  # PlacesUtils.sys.mjs
@@ -219,8 +219,9 @@ class PlacesWriter:
 
     def __init__(self, conn: sqlite3.Connection) -> None:
         schema = conn.execute("PRAGMA user_version").fetchone()[0]
-        if schema != VERIFIED_SCHEMA:
-            raise RuntimeError(t("err.schema", schema=schema, verified=VERIFIED_SCHEMA))
+        if schema not in VERIFIED_SCHEMAS:
+            verified = ", ".join(map(str, sorted(VERIFIED_SCHEMAS)))
+            raise RuntimeError(t("err.schema", schema=schema, verified=verified))
         self.conn = conn
         self.now = int(time.time() * 1_000_000)
         _install_firefox_functions(conn)

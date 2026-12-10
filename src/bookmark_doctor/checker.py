@@ -33,7 +33,7 @@ BROWSER_HEADERS = {
     "Upgrade-Insecure-Requests": "1",
 }
 _BODY_LIMIT = 64 * 1024
-_REFUSED = {403, 429, 999}  # 999: LinkedIn's "no bots"; 401 asks for a login
+REFUSED = frozenset({403, 429, 999})  # 999: LinkedIn's "no bots"; 401 asks for a login
 _BOT_HEADERS = ("cf-mitigated", "x-datadome", "x-amzn-waf-action", "x-sucuri-block")
 _BOT_BODY = (
     "just a moment...", "challenge-platform", "cf-browser-verification", "attention required! | cloudflare",
@@ -107,6 +107,7 @@ class Status(StrEnum):
 GONE = {Status.DEAD, Status.PARKED}
 FIXABLE = {Status.REDIRECT, Status.HTTP_ONLY}
 UNCLEAR = {Status.SOFT404, Status.ERROR, Status.TIMEOUT, Status.BLOCKED, Status.LOCAL}
+SECOND_OPINION = frozenset({Status.BLOCKED, Status.ERROR})  # a headless Firefox may judge these again
 
 
 @dataclass(frozen=True)
@@ -296,7 +297,7 @@ def classify(url: str, f: Fetched) -> tuple[Status, Notes, str | None]:
     bot_body = next((m for m in _BOT_BODY if m in body), None) if code >= 400 else None
     if code == 401:
         return Status.BLOCKED, (msg("note.login"),), None
-    if code in _REFUSED or (code >= 400 and (bot_header or bot_body)):
+    if code in REFUSED or (code >= 400 and (bot_header or bot_body)):
         why = bot_header or bot_body
         note = msg("note.http_bot", code=code, marker=why) if why else msg("note.http_refused", code=code)
         return Status.BLOCKED, (note,), None

@@ -5,8 +5,8 @@ throwaway profile, applies a URL move, a tag change and a delete with
 PlacesWriter, starts the Flatpak Firefox headless on the copy, quits it through
 Marionette and reads the bookmarks.html that Firefox exports on shutdown.
 
-Run after a Firefox update that changes the Places schema, then raise
-VERIFIED_SCHEMA in places.py:
+Run after a Firefox update that changes the Places schema, then add the
+schema to VERIFIED_SCHEMAS in places.py:
 
     uv run python scripts/firefox_oracle.py --profile work
 """
@@ -59,11 +59,12 @@ def prepare(profile_name: str, dest: Path) -> dict:
     marks = load_bookmarks(conn)
     unique = [b for b in marks if sum(m.url == b.url for m in marks) == 1 and b.url.startswith("http")]
     moved = next((b for b in unique if b.keyword and b.tags), None) or next(b for b in unique if b.tags)
-    untagged = next(b for b in unique if not b.tags)
-    victim = next(b for b in unique if b.tags and b is not moved)
+    # a profile where every bookmark carries tags gets one whose tags are replaced
+    retagged = next((b for b in unique if not b.tags), None) or next(b for b in unique if b is not moved)
+    victim = next(b for b in unique if b.tags and b is not moved and b is not retagged)
     writer = PlacesWriter(conn)
     writer.update_bookmark(moved.guid, url=NEW_URL, title="Oracle moved")
-    writer.update_bookmark(untagged.guid, tags=("oracle-tag",))
+    writer.update_bookmark(retagged.guid, tags=("oracle-tag",))
     writer.delete_bookmark(victim.guid)
     writer.commit()
     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -75,7 +76,7 @@ def prepare(profile_name: str, dest: Path) -> dict:
         'user_pref("browser.shell.checkDefaultBrowser", false);\n'
         'user_pref("datareporting.policy.dataSubmissionEnabled", false);\n'
     )
-    return {"moved": moved, "untagged": untagged, "victim": victim}
+    return {"moved": moved, "retagged": retagged, "victim": victim}
 
 
 def marionette_quit(port: int) -> None:
@@ -127,14 +128,14 @@ def main() -> int:
         by_url: dict[str, list[dict[str, str]]] = {}
         for item in parser_.items:
             by_url.setdefault(item.get("href", ""), []).append(item)
-        moved, untagged, victim = picked["moved"], picked["untagged"], picked["victim"]
+        moved, retagged, victim = picked["moved"], picked["retagged"], picked["victim"]
         new = by_url.get(NEW_URL, [{}])[0]
         checks = {
             "moved bookmark has the new URL and title": new.get("title") == "Oracle moved",
             "tags moved along": sorted(new.get("tags", "").split(",")) == sorted(moved.tags),
             "keyword moved along": (new.get("shortcuturl") or None) == moved.keyword,
             "old URL gone": moved.url not in by_url,
-            "tag added": by_url[untagged.url][0].get("tags") == "oracle-tag",
+            "tags replaced": by_url[retagged.url][0].get("tags") == "oracle-tag",
             "deleted bookmark gone": victim.url not in by_url,
         }
         db = sqlite3.connect(f"file:{dest}/places.sqlite?mode=ro", uri=True)

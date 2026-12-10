@@ -3,6 +3,33 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## 1.3.0 – 2026-12-10
+
+- Schreibt in das Datenbank-Schema 89 von Firefox 162. Firefox 162 hebt `places.sqlite` beim
+  ersten Start auf Schema 89, und `apply` verweigerte deshalb das Schreiben. Schema 89 legt nur
+  einen Index in `favicons.sqlite` an; `scripts/firefox_oracle.py` hat das Schreiben gegen
+  Firefox 162 geprüft. Schema 88 (Firefox 161) bleibt erlaubt: Das Tool schreibt in jedes
+  geprüfte Schema.
+- Die Firefox-Nachprüfung (`f`, `firefox`) nimmt auch Links unter „Fehler“. Manche Server
+  versagen nur bei Programmen, im Browser geht die Seite. Eine Seite ohne sichtbaren Text wird
+  nach ihrem Titel beurteilt, wenn er ein Wort mit dem Titel des Lesezeichens teilt. Scheitert
+  eine normale Prüfung danach wieder, bleibt das Urteil von Firefox 30 Tage stehen, wie beim
+  Botschutz. Die Taste heißt jetzt „In Firefox prüfen“.
+- Die Firefox-Nachprüfung liest den HTTP-Status der Seite. Bekommt auch Firefox 401, 403, 429
+  oder 999, steht der Link unter „Botschutz“; bei 404 oder 410 unter „Seite weg?“; bei einem
+  anderen Fehler (z.B. 502 oder 503) unter „Fehler“. Eine Seite mit HTTP-Fehler wird auch ohne
+  sichtbaren Text beurteilt. Bisher galt eine Fehlerseite mit normalem Titel als ok.
+- Der Zustand eines Profils (Prüf-Verlauf, ignorierte Links, Vormerkungen, Sicherungen) bleibt nach
+  einem Neustart erhalten. Bisher enthielt der Name seines Ordners die Gerätenummer der Datei
+  `places.sqlite`. Auf btrfs ändert sie sich bei einem Neustart, und das Tool fing mit einem
+  anderen, oft älteren Stand an. Der Ordner heißt jetzt nach dem Pfad des Profils. Beim ersten
+  Start führt das Tool die alten Ordner eines Profils darin zusammen: Prüf-Verlauf, ignorierte
+  Links und Sicherungen aus allen, Vormerkungen nur aus dem zuletzt benutzten. Die alten Dateien
+  liest es nur (über Kopien); ihre Ordner bleiben als `….old` liegen (oder unter altem Namen, wenn
+  das Umbenennen scheitert). Lässt sich ein alter Ordner nicht übernehmen (beschädigt, unlesbar,
+  von einem anderen Programm gehalten, Platte voll), meldet das Tool das mit Ordner und Grund,
+  ändert nichts und versucht es beim nächsten Start wieder.
+
 ## 1.2.0 – 2026-12-08
 
 - Ein Lesezeichen auf eine Startseite bleibt die Startseite. Leitet sie innerhalb ihrer Site

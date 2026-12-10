@@ -1,12 +1,18 @@
 """Operations shared by the TUI and the command line."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, field
 from typing import Protocol
 
 from bookmark_doctor import firefox
-from bookmark_doctor.checker import Checker, CheckResult, Status, search_template
+from bookmark_doctor.checker import (
+    SECOND_OPINION,
+    Checker,
+    CheckResult,
+    Status,
+    search_template,
+)
 from bookmark_doctor.i18n import t
 from bookmark_doctor.places import open_for_write
 from bookmark_doctor.profiles import Profile
@@ -17,7 +23,7 @@ _SUSPICIOUS_SHARE = 0.5
 # A dead link is an answer, not a failure: the server said 404, or the resolver said "no such
 # domain" in a run whose probe sites resolved (Checker.online).
 _NETWORKISH = {Status.ERROR, Status.TIMEOUT}
-# A site can change in a month; then a plain check that is turned away counts again.
+# A site can change in a month; then a plain check that is turned away or fails counts again.
 _FIREFOX_VERDICT_LIFE = 30 * 86400
 
 
@@ -49,13 +55,13 @@ async def check_and_record(
 
 
 def _keep_firefox_verdicts(store: Store, results: list[CheckResult]) -> list[CheckResult]:
-    """A plain check that is turned away again says nothing new about a link Firefox has seen."""
+    """A plain check that is turned away or fails again says nothing new about a link Firefox has seen."""
     verdicts = store.verdicts()
 
     def kept(r: CheckResult) -> bool:
         v = verdicts.get(r.url)
         return (
-            r.status is Status.BLOCKED and v is not None and firefox.seen_in_firefox(v.result)
+            r.status in SECOND_OPINION and v is not None and firefox.seen_in_firefox(v.result)
             and r.checked_at - v.result.checked_at < _FIREFOX_VERDICT_LIFE
         )
 
@@ -65,15 +71,19 @@ def _keep_firefox_verdicts(store: Store, results: list[CheckResult]) -> list[Che
 async def verify_in_firefox(
     store: Store, urls: Iterable[str], on_result: Callable[[CheckResult | None], None] | None = None,
     open_firefox: Callable[[], AbstractAsyncContextManager[firefox.Viewer]] = firefox.headless_firefox,
+    titles: Mapping[str, Collection[str]] | None = None,
 ) -> list[CheckResult]:
-    """Open each link in a headless Firefox and store what it showed; one link at a time."""
+    """Open each link in a headless Firefox and store what it showed; one link at a time.
+
+    `titles` gives the bookmark titles of a link, for pages that show a title but no text.
+    """
     unique = [u for u in dict.fromkeys(urls) if not search_template(u)]
     if not unique:
         return []
     results = []
     async with open_firefox() as viewer:
         for url in unique:
-            result = firefox.judge(url, await viewer.look(url))
+            result = firefox.judge(url, await viewer.look(url), titles=(titles or {}).get(url, ()))
             if result is not None:
                 store.record([result])  # one by one, so stopping early keeps what was seen
                 results.append(result)

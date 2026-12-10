@@ -71,9 +71,10 @@ TEXTS: dict[str, dict[str, str]] = {
     },
     "help.cat.error": {
         "en": "Server error (5xx or another 4xx), failed connection or certificate problem. "
-        "Often temporary: check again later.",
+        "Often temporary: check again later. Some servers fail only for programs: f lets a headless Firefox look.",
         "de": "Serverfehler (5xx oder anderer 4xx), Verbindungsfehler oder Zertifikatsproblem. "
-        "Oft vorübergehend: später neu prüfen.",
+        "Oft vorübergehend: später neu prüfen. Manche Server versagen nur bei Programmen: f lässt einen "
+        "Firefox ohne Fenster nachsehen.",
     },
     "help.cat.timeout": {"en": "No answer within 40 seconds.", "de": "Keine Antwort innerhalb von 40 Sekunden."},
     "help.cat.blocked": {
@@ -147,6 +148,10 @@ TEXTS: dict[str, dict[str, str]] = {
     "note.firefox_to_home": {
         "en": "Firefox lands on the home page: {url}", "de": "Firefox landet auf der Startseite: {url}",
     },
+    "note.firefox_refused": {
+        "en": "Firefox is turned away too (HTTP {code})", "de": "auch Firefox wird abgewiesen (HTTP {code})",
+    },
+    "note.firefox_http_error": {"en": "Firefox gets HTTP {code} too", "de": "auch Firefox bekommt HTTP {code}"},
     "note.firefox_login": {"en": "Firefox shows a login page: {title}", "de": "Firefox zeigt eine Anmeldeseite: {title}"},
     "note.firefox_parked": {
         "en": "Firefox shows a parked domain: {title}", "de": "Firefox zeigt eine geparkte Domain: {title}",
@@ -221,15 +226,22 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "A write to this profile is already running.",
         "de": "In dieses Profil wird gerade schon geschrieben.",
     },
+    "err.old_state": {
+        "en": "Cannot take over the state of an older version in {folder} ({error}). Close programs "
+        "that use it, or repair or move the folder, then start again; nothing was changed.",
+        "de": "Der Zustand einer älteren Version in {folder} lässt sich nicht übernehmen ({error}). "
+        "Programme schließen, die ihn benutzen, oder den Ordner reparieren oder verschieben, dann neu "
+        "starten; geändert wurde nichts.",
+    },
     "err.firefox_running": {
         "en": "Firefox is still running with this profile. Please close Firefox.",
         "de": "Firefox läuft noch mit diesem Profil. Bitte Firefox schließen.",
     },
     "err.schema": {
-        "en": "places.sqlite has schema {schema}, only {verified} is verified. "
-        "Run scripts/firefox_oracle.py first, then raise VERIFIED_SCHEMA.",
-        "de": "places.sqlite hat Schema {schema}, geprüft ist nur {verified}. "
-        "Erst scripts/firefox_oracle.py laufen lassen, dann VERIFIED_SCHEMA anheben.",
+        "en": "places.sqlite has schema {schema}, verified are only {verified}. "
+        "Run scripts/firefox_oracle.py first, then add the schema to VERIFIED_SCHEMAS.",
+        "de": "places.sqlite hat Schema {schema}, geprüft sind nur {verified}. "
+        "Erst scripts/firefox_oracle.py laufen lassen, dann das Schema in VERIFIED_SCHEMAS eintragen.",
     },
     "err.consistency": {
         "en": "Consistency check failed, nothing written: {problems}",
@@ -272,12 +284,12 @@ TEXTS: dict[str, dict[str, str]] = {
         "de": "alle Links prüfen, ohne Oberfläche (z.B. für einen Timer)",
     },
     "cli.firefox": {
-        "en": "open the links with bot protection in a headless Firefox and judge what it shows",
-        "de": "Links mit Botschutz in einem Firefox ohne Fenster öffnen und danach einordnen",
+        "en": "open the links with bot protection or error in a headless Firefox and judge what it shows",
+        "de": "Links mit Botschutz oder Fehler in einem Firefox ohne Fenster öffnen und danach einordnen",
     },
     "cli.firefox_checking": {
-        "en": "Profile {name}: a headless Firefox opens {links} links with bot protection …",
-        "de": "Profil {name}: ein Firefox ohne Fenster öffnet {links} Links mit Botschutz …",
+        "en": "Profile {name}: a headless Firefox opens {links} links with bot protection or error …",
+        "de": "Profil {name}: ein Firefox ohne Fenster öffnet {links} Links mit Botschutz oder Fehler …",
     },
     "cli.problems_only": {
         "en": "check again only links that had a problem",
@@ -305,7 +317,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "key.check_visible": {"en": "Check", "de": "Prüfen"},
     "key.check_all": {"en": "Check all", "de": "Alle prüfen"},
     "key.check_selected": {"en": "Recheck", "de": "Neu prüfen"},
-    "key.check_firefox": {"en": "Bot check in Firefox", "de": "Botschutz in Firefox"},
+    "key.check_firefox": {"en": "Check in Firefox", "de": "In Firefox prüfen"},
     "key.open": {"en": "Open", "de": "Öffnen"},
     "key.open_batch": {"en": "Open next {n}", "de": "Nächste {n} öffnen"},
     "key.mark": {"en": "Mark", "de": "Markieren"},
@@ -368,7 +380,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "de": "Ein Firefox ohne Fenster öffnet {n} Links, einen nach dem anderen …",
     },
     "ui.firefox_none": {
-        "en": "No link with bot protection in this list.", "de": "Kein Link mit Botschutz in dieser Liste.",
+        "en": "No link with bot protection or error in this list.",
+        "de": "Kein Link mit Botschutz oder Fehler in dieser Liste.",
     },
     "ui.check_done": {"en": "Done: {n} checked, {problems} with problems.", "de": "Fertig: {n} geprüft, {problems} auffällig."},
     "ui.queued": {

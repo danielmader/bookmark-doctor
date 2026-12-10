@@ -36,7 +36,7 @@ from textual.widgets.data_table import CellDoesNotExist, RowDoesNotExist
 from textual.widgets.option_list import Option
 
 from bookmark_doctor import actions, browser, i18n, settings
-from bookmark_doctor.checker import Checker, CheckResult, Status
+from bookmark_doctor.checker import SECOND_OPINION, Checker, CheckResult, Status
 from bookmark_doctor.i18n import t
 from bookmark_doctor.profiles import Profile, discover_profiles, firefox_running
 from bookmark_doctor.review import (
@@ -47,12 +47,13 @@ from bookmark_doctor.review import (
     category,
     count,
     explained,
+    firefox_candidates,
     row_category,
     status_label,
     urls_to_check,
 )
 from bookmark_doctor.session import Session
-from bookmark_doctor.store import Change, Store
+from bookmark_doctor.store import Change, OldStateError, Store
 from bookmark_doctor.urls import host_of
 
 BATCH = 10
@@ -482,7 +483,7 @@ class KeyBar(Footer):
 
 # Keys shown only when a row of the list on screen can use them.
 CONTEXTUAL: dict[str, Callable[[Row], bool]] = {
-    "check_firefox": lambda r: r.status is Status.BLOCKED and not r.ignored,
+    "check_firefox": lambda r: r.status in SECOND_OPINION and not r.ignored,
     "accept_suggestion": lambda r: r.suggestion is not None,
     "unqueue": lambda r: r.change is not None,
 }
@@ -615,9 +616,14 @@ class BookmarkDoctor(App):
     def load_profile(self, profile: Profile | None) -> None:
         if profile is None:
             return
+        try:
+            session = Session(profile)
+        except OldStateError as exc:
+            self.notify(str(exc), severity="error", timeout=15)
+            return
         self._profile = profile
         # The session before stays open: a check still running for it stores its results there.
-        self.session = Session(profile)
+        self.session = session
         self.marked.clear()
         self.batch_offset.clear()
         self.sub_title = profile.label()
@@ -853,15 +859,16 @@ class BookmarkDoctor(App):
         self._check(urls_to_check(self.targets()))
 
     def action_check_firefox(self) -> None:
-        """Let a headless Firefox look at the visible links that turn programs away."""
-        urls = urls_to_check(self.visible_rows(), only=Status.BLOCKED)
-        if not urls:
+        """Let a headless Firefox look at the visible links that turn programs away or fail."""
+        links = firefox_candidates(self.visible_rows())
+        if not links:
             self.notify(t("ui.firefox_none"))
             return
-        self._check(urls, in_firefox=True)
+        self._check(list(links), firefox_titles=links)
 
     @work(exclusive=True, group="check")
-    async def _check(self, urls: list[str], in_firefox: bool = False) -> None:
+    async def _check(self, urls: list[str], firefox_titles: dict[str, tuple[str, ...]] | None = None) -> None:
+        """A plain check, or with `firefox_titles` (the bookmark titles of each link) one in Firefox."""
         assert self.store is not None
         if not urls:
             return
@@ -870,10 +877,14 @@ class BookmarkDoctor(App):
         progress = self.query_one("#progress", ProgressBar)
         progress.update(total=len(urls), progress=0)
         progress.add_class("running")
-        self.notify(t("ui.firefox_start" if in_firefox else "ui.check_start", n=len(urls)))
-        run = actions.verify_in_firefox if in_firefox else actions.check_and_record
+        self.notify(t("ui.check_start" if firefox_titles is None else "ui.firefox_start", n=len(urls)))
         try:
-            results = await run(self.store, urls, lambda _: progress.advance(1))
+            if firefox_titles is not None:
+                results = await actions.verify_in_firefox(
+                    self.store, urls, lambda _: progress.advance(1), titles=firefox_titles,
+                )
+            else:
+                results = await actions.check_and_record(self.store, urls, lambda _: progress.advance(1))
         except RuntimeError as exc:
             self.rebuild()  # Firefox stores each verdict at once; show those found before the error
             self.notify(str(exc), severity="error", timeout=10)

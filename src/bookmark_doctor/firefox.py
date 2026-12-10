@@ -1,4 +1,4 @@
-"""A second opinion from a real Firefox for links that turn programs away.
+"""A second opinion from a real Firefox for links that turn programs away or fail for them.
 
 A headless Firefox in a throwaway profile opens each link, waits for scripts such as bot
 checks to finish, and reports what a reader would see. It is driven through Marionette,
@@ -13,7 +13,7 @@ import shutil
 import socket
 import tempfile
 import time
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, Self
@@ -21,6 +21,7 @@ from typing import Any, Protocol, Self
 from bookmark_doctor.browser import FLATPAK_APP, flatpak_available
 from bookmark_doctor.checker import (
     READER_HEAD,
+    REFUSED,
     CheckResult,
     Status,
     challenge_phrase,
@@ -29,6 +30,7 @@ from bookmark_doctor.checker import (
     sent_home,
 )
 from bookmark_doctor.i18n import msg, t
+from bookmark_doctor.topic import shares_word
 
 SETTLE = 8.0  # seconds after loading, for bot checks and parking pages to run their scripts
 _PAGE_LOAD_MS = 30_000
@@ -39,10 +41,16 @@ _QUIT_LIMIT = 5.0
 _EXIT_LIMIT = 30.0
 _SCRIPT = """
 const text = document.body ? document.body.innerText : "";
-return {title: document.title, final: location.href, text: text.slice(0, 2000), uri: document.documentURI};
+const nav = performance.getEntriesByType("navigation")[0];
+return {
+  title: document.title, final: location.href, text: text.slice(0, 2000), uri: document.documentURI,
+  status: nav ? nav.responseStatus : 0,
+};
 """
 _NOT_FOUND_TITLE = re.compile(r"\b404\b|not found|nicht gefunden")
 _LOGIN_TITLE = re.compile(r"\b(anmelden|anmeldung|sign in|log in|login)\b")
+# "Seite weg?" rather than "tot", as for a "not found" title: dead takes two plain checks a day apart.
+_GONE_CODES = frozenset({404, 410})
 
 
 @dataclass(frozen=True)
@@ -50,22 +58,41 @@ class PageView:
     title: str
     text: str  # the start of the visible text
     final_url: str
+    http_status: int = 0  # of the page shown; 0 when Firefox did not say
 
 
 class Viewer(Protocol):
     async def look(self, url: str) -> PageView | None: ...
 
 
-def judge(url: str, view: PageView | None, checked_at: float | None = None) -> CheckResult | None:
-    """The verdict on what Firefox showed, or None when it showed nothing to judge."""
-    if view is None or not view.text.strip():  # a title alone is too little to judge by
+def judge(
+    url: str, view: PageView | None, checked_at: float | None = None, titles: Iterable[str] = (),
+) -> CheckResult | None:
+    """The verdict on what Firefox showed, or None when it showed nothing to judge.
+
+    A page without visible text is judged only when its title names a word of a bookmark title
+    (`titles`), or when Firefox got an HTTP error (then judged like any other page): a title alone
+    may belong to a page that has not finished loading.
+    """
+    if view is None:
+        return None
+    code = view.http_status
+    if not view.text.strip() and code < 400 and not any(shares_word(title, view.title) for title in titles):
         return None
     title = view.title.lower()
     head = f"{title}\n{' '.join(view.text.split())[:READER_HEAD].lower()}"
     shown = view.title.strip() or view.final_url
     note = None
-    if challenge_phrase(head):
+    if challenge_phrase(head):  # before the HTTP status: bot checks often answer with 503
         status, key = Status.BLOCKED, "note.firefox_blocked"
+    elif code == 401:
+        status, key = Status.BLOCKED, "note.firefox_login"
+    elif code in REFUSED:
+        status, note = Status.BLOCKED, msg("note.firefox_refused", code=code)
+    elif code in _GONE_CODES:
+        status, key = Status.SOFT404, "note.firefox_not_found"
+    elif code >= 400:
+        status, note = Status.ERROR, msg("note.firefox_http_error", code=code)
     elif parked_marker(url, head):
         status, key = Status.PARKED, "note.firefox_parked"
     elif _NOT_FOUND_TITLE.search(title):
@@ -161,9 +188,10 @@ class Marionette:
         value = (await self.command("WebDriver:ExecuteScript", {"script": _SCRIPT, "args": []})).get("value")
         if not isinstance(value, dict) or str(value.get("uri") or "").startswith("about:"):
             return None  # nothing, or Firefox's own error page
+        code = value.get("status")
         return PageView(
             title=str(value.get("title") or ""), text=str(value.get("text") or ""),
-            final_url=str(value.get("final") or ""),
+            final_url=str(value.get("final") or ""), http_status=code if isinstance(code, int) else 0,
         )
 
     async def close(self) -> None:
