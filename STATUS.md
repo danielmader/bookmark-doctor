@@ -166,10 +166,12 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   hebt `places.sqlite` auf Schema 89; laut Firefox-Quellcode (`MigrateV89Up` in
   `toolkit/components/places/Database.cpp`) legt das nur einen Index in `favicons.sqlite` an.
   `scripts/firefox_oracle.py` lief auf einer Kopie von Mads Profil gegen Firefox 162: alle
-  Prüfungen ok. `VERIFIED_SCHEMA` ist jetzt 89. Das Orakel brauchte dafür eine Änderung: Es
-  suchte ein Lesezeichen ohne Tag, und Mads Profil hat keines mehr. Auf `testing`, noch nicht
-  gemergt. Die Profile `claude` und `asdf` haben noch Schema 88 und müssen vor dem Schreiben
-  einmal mit Firefox 162 geöffnet werden.
+  Prüfungen ok. Das Orakel brauchte dafür eine Änderung: Es suchte ein Lesezeichen ohne Tag, und
+  Mads Profil hat keines mehr. Das Tool schreibt in jedes geprüfte Schema (`VERIFIED_SCHEMAS`:
+  88 und 89; Mad, 2026-12-10), also auch in die Profile, die Firefox 162 noch nicht geöffnet hat.
+  Auf `testing`, noch nicht gemergt.
+- Tags neu geordnet (Mad, 2026-12-10): Claude hat in Mads Profil 148 Tag-Änderungen vorgemerkt
+  (ein Thema-Tag aufgeteilt, ein Art-Tag umbenannt). Noch nicht geschrieben; das macht Mad mit `a`.
 - Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der
   signierte Tag `v1.2.0` zeigt auf den Merge-Commit von PR #14; das Release ist angelegt.
 - Version 1.1.1 (Mad, 2026-12-08): nur die Umbenennung in „Themawechsel?“. Mit PR #13 gemergt. Der
