@@ -4,7 +4,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
-from bookmark_doctor.checker import Status, search_template
+from bookmark_doctor.checker import SECOND_OPINION, Status, search_template
 from bookmark_doctor.i18n import t
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.settings import Settings
@@ -154,10 +154,18 @@ def rows_from(bookmarks: list[Bookmark], store: Store, prefs: Settings) -> list[
     return build_rows(bookmarks, store.verdicts(), store.ignored(), store.pending(), prefs)
 
 
-def urls_to_check(rows: Iterable[Row], only: Status | None = None) -> list[str]:
-    """Each address once, without the ignored ones; `only` narrows to links of that status."""
-    wanted = (r.bookmark.url for r in rows if not r.ignored and only in (None, r.status))
-    return list(dict.fromkeys(wanted))
+def urls_to_check(rows: Iterable[Row]) -> list[str]:
+    """Each address once, without the ignored ones."""
+    return list(dict.fromkeys(r.bookmark.url for r in rows if not r.ignored))
+
+
+def firefox_candidates(rows: Iterable[Row]) -> dict[str, tuple[str, ...]]:
+    """The addresses a headless Firefox may judge again, each with the titles of its bookmarks."""
+    found: dict[str, list[str]] = {}
+    for r in rows:
+        if not r.ignored and r.status in SECOND_OPINION:
+            found.setdefault(r.bookmark.url, []).append(r.bookmark.title)
+    return {url: tuple(titles) for url, titles in found.items()}
 
 
 def count(rows: list[Row]) -> dict[str, int]:

@@ -9,7 +9,12 @@ from bookmark_doctor import actions, i18n, settings
 from bookmark_doctor.checker import Status
 from bookmark_doctor.i18n import t
 from bookmark_doctor.profiles import discover_profiles, find_profile, firefox_running
-from bookmark_doctor.review import explained, summary_lines, urls_to_check
+from bookmark_doctor.review import (
+    explained,
+    firefox_candidates,
+    summary_lines,
+    urls_to_check,
+)
 from bookmark_doctor.session import Session
 
 
@@ -86,9 +91,9 @@ def main(argv: list[str] | None = None) -> int:
         except RuntimeError as exc:
             return _failed(exc)
         if args.command == "firefox":
-            urls = urls_to_check(session.rows, only=Status.BLOCKED)
-            print(t("cli.firefox_checking", name=profile.name, links=len(urls)), file=sys.stderr)
-            run = actions.verify_in_firefox(store, urls)
+            links = firefox_candidates(session.rows)
+            print(t("cli.firefox_checking", name=profile.name, links=len(links)), file=sys.stderr)
+            run = actions.verify_in_firefox(store, list(links), titles=links)
         else:
             urls = urls_to_check(r for r in session.rows if not (args.problems_only and r.status in (None, Status.OK)))
             print(t("cli.checking", name=profile.name, links=len(urls), bookmarks=len(session.rows)), file=sys.stderr)

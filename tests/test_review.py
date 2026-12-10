@@ -9,6 +9,7 @@ from bookmark_doctor.review import (
     CATEGORIES,
     build_rows,
     count,
+    firefox_candidates,
     summary_lines,
     urls_to_check,
 )
@@ -179,8 +180,14 @@ def test_the_links_to_check_leave_out_ignored_ones_and_name_each_once() -> None:
     assert urls_to_check(rows) == ["https://a.example/"]
 
 
-def test_only_links_that_turn_programs_away_go_to_firefox() -> None:
-    assert urls_to_check(mixed_rows(), only=Status.BLOCKED) == ["https://blocked.example/"]
+def test_links_that_turn_programs_away_or_fail_go_to_firefox_with_their_titles() -> None:
+    rows = mixed_rows()
+    twin = bm("Example | Other name", "https://error.example/")
+    rows += build_rows([twin], {twin.url: verdict(twin.url, Status.ERROR)}, set(), {})
+    assert firefox_candidates(rows) == {
+        "https://blocked.example/": ("BLOCKED",),
+        "https://error.example/": ("ERROR", "Example | Other name"),
+    }
 
 
 def page(url: str, title: str, status: Status = Status.OK) -> Verdict:

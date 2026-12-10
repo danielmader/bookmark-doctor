@@ -10,6 +10,11 @@ Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
   einen Index in `favicons.sqlite` an; `scripts/firefox_oracle.py` hat das Schreiben gegen
   Firefox 162 geprüft. Schema 88 (Firefox 161) bleibt erlaubt: Das Tool schreibt in jedes
   geprüfte Schema.
+- Die Firefox-Nachprüfung (`f`, `firefox`) nimmt auch Links unter „Fehler“. Manche Server
+  versagen nur bei Programmen, im Browser geht die Seite. Eine Seite ohne sichtbaren Text gilt
+  als ok, wenn ihr Titel ein Wort mit dem Titel des Lesezeichens teilt. Scheitert eine normale
+  Prüfung danach wieder, bleibt das Urteil von Firefox 30 Tage stehen, wie beim Botschutz. Die
+  Taste heißt jetzt „In Firefox prüfen“.
 
 ## 1.2.0 – 2026-12-08
 

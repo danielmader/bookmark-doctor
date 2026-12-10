@@ -43,15 +43,17 @@ def _related(a: str, b: str) -> bool:
     return a == b or (min(len(a), len(b)) >= _MIN_PREFIX and (a.startswith(b) or b.startswith(a)))
 
 
+def shares_word(bookmark_title: str, page_text: str) -> bool:
+    """Whether the page names a word of the bookmark title, by the rules above."""
+    page = _words(page_text)
+    return any(_related(w, p) for w in _words(bookmark_title) for p in page)
+
+
 def topic_changed(bookmark_title: str, page_title: str, site_name: str = "") -> bool:
     """True when the page shares no word with the bookmark title; False also when there is too little to judge."""
     if _LOGIN.search(page_title) or len(_words(page_title)) < 2:
         return False
-    wanted = _words(bookmark_title)
-    if not wanted:
-        return False
-    page = _words(f"{page_title} {site_name}")
-    if any(_related(w, p) for w in wanted for p in page):
+    if not _words(bookmark_title) or shares_word(bookmark_title, f"{page_title} {site_name}"):
         return False
     site = bookmark_title.split(" | ")[0].strip().lower()
     return not (len(site) <= _SHORT_NAME and site in re.findall(r"\w+", f"{page_title} {site_name}".lower()))

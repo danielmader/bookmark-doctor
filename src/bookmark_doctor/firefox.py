@@ -13,7 +13,7 @@ import shutil
 import socket
 import tempfile
 import time
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, Self
@@ -29,6 +29,7 @@ from bookmark_doctor.checker import (
     sent_home,
 )
 from bookmark_doctor.i18n import msg, t
+from bookmark_doctor.topic import shares_word
 
 SETTLE = 8.0  # seconds after loading, for bot checks and parking pages to run their scripts
 _PAGE_LOAD_MS = 30_000
@@ -56,9 +57,17 @@ class Viewer(Protocol):
     async def look(self, url: str) -> PageView | None: ...
 
 
-def judge(url: str, view: PageView | None, checked_at: float | None = None) -> CheckResult | None:
-    """The verdict on what Firefox showed, or None when it showed nothing to judge."""
-    if view is None or not view.text.strip():  # a title alone is too little to judge by
+def judge(
+    url: str, view: PageView | None, checked_at: float | None = None, titles: Iterable[str] = (),
+) -> CheckResult | None:
+    """The verdict on what Firefox showed, or None when it showed nothing to judge.
+
+    A page without visible text counts only when its title names a word of a bookmark title
+    (`titles`): a title alone may belong to a page that has not finished loading.
+    """
+    if view is None:
+        return None
+    if not view.text.strip() and not any(shares_word(title, view.title) for title in titles):
         return None
     title = view.title.lower()
     head = f"{title}\n{' '.join(view.text.split())[:READER_HEAD].lower()}"

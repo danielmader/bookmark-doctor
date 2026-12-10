@@ -71,9 +71,10 @@ TEXTS: dict[str, dict[str, str]] = {
     },
     "help.cat.error": {
         "en": "Server error (5xx or another 4xx), failed connection or certificate problem. "
-        "Often temporary: check again later.",
+        "Often temporary: check again later. Some servers fail only for programs: f lets a headless Firefox look.",
         "de": "Serverfehler (5xx oder anderer 4xx), Verbindungsfehler oder Zertifikatsproblem. "
-        "Oft vorübergehend: später neu prüfen.",
+        "Oft vorübergehend: später neu prüfen. Manche Server versagen nur bei Programmen: f lässt einen "
+        "Firefox ohne Fenster nachsehen.",
     },
     "help.cat.timeout": {"en": "No answer within 40 seconds.", "de": "Keine Antwort innerhalb von 40 Sekunden."},
     "help.cat.blocked": {
@@ -272,12 +273,12 @@ TEXTS: dict[str, dict[str, str]] = {
         "de": "alle Links prüfen, ohne Oberfläche (z.B. für einen Timer)",
     },
     "cli.firefox": {
-        "en": "open the links with bot protection in a headless Firefox and judge what it shows",
-        "de": "Links mit Botschutz in einem Firefox ohne Fenster öffnen und danach einordnen",
+        "en": "open the links with bot protection or error in a headless Firefox and judge what it shows",
+        "de": "Links mit Botschutz oder Fehler in einem Firefox ohne Fenster öffnen und danach einordnen",
     },
     "cli.firefox_checking": {
-        "en": "Profile {name}: a headless Firefox opens {links} links with bot protection …",
-        "de": "Profil {name}: ein Firefox ohne Fenster öffnet {links} Links mit Botschutz …",
+        "en": "Profile {name}: a headless Firefox opens {links} links with bot protection or error …",
+        "de": "Profil {name}: ein Firefox ohne Fenster öffnet {links} Links mit Botschutz oder Fehler …",
     },
     "cli.problems_only": {
         "en": "check again only links that had a problem",
@@ -305,7 +306,7 @@ TEXTS: dict[str, dict[str, str]] = {
     "key.check_visible": {"en": "Check", "de": "Prüfen"},
     "key.check_all": {"en": "Check all", "de": "Alle prüfen"},
     "key.check_selected": {"en": "Recheck", "de": "Neu prüfen"},
-    "key.check_firefox": {"en": "Bot check in Firefox", "de": "Botschutz in Firefox"},
+    "key.check_firefox": {"en": "Check in Firefox", "de": "In Firefox prüfen"},
     "key.open": {"en": "Open", "de": "Öffnen"},
     "key.open_batch": {"en": "Open next {n}", "de": "Nächste {n} öffnen"},
     "key.mark": {"en": "Mark", "de": "Markieren"},
@@ -368,7 +369,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "de": "Ein Firefox ohne Fenster öffnet {n} Links, einen nach dem anderen …",
     },
     "ui.firefox_none": {
-        "en": "No link with bot protection in this list.", "de": "Kein Link mit Botschutz in dieser Liste.",
+        "en": "No link with bot protection or error in this list.",
+        "de": "Kein Link mit Botschutz oder Fehler in dieser Liste.",
     },
     "ui.check_done": {"en": "Done: {n} checked, {problems} with problems.", "de": "Fertig: {n} geprüft, {problems} auffällig."},
     "ui.queued": {

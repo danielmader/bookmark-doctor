@@ -107,6 +107,7 @@ class Status(StrEnum):
 GONE = {Status.DEAD, Status.PARKED}
 FIXABLE = {Status.REDIRECT, Status.HTTP_ONLY}
 UNCLEAR = {Status.SOFT404, Status.ERROR, Status.TIMEOUT, Status.BLOCKED, Status.LOCAL}
+SECOND_OPINION = frozenset({Status.BLOCKED, Status.ERROR})  # a headless Firefox may judge these again
 
 
 @dataclass(frozen=True)

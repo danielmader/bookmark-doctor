@@ -32,11 +32,14 @@ Was es anders macht als Browser-Erweiterungen:
 - **Whitelist:** Tracker-Parameter, die eine Seite wirklich braucht, lassen sich pro Domain
   erlauben, und ganze Domains (z.B. Intranet) lassen sich von der Prüfung ausnehmen.
 - **Englisch und Deutsch.** Standard ist Englisch.
-- **Zweite Meinung von Firefox.** Links mit Botschutz öffnet auf Wunsch ein Firefox ohne
-  Fenster (Taste `f`, Befehl `firefox`). Zeigt er echten Inhalt, gilt der Link als ok; zeigt
-  er „nicht gefunden“, die Startseite, eine Anmeldeseite oder eine geparkte Domain, steht das
-  beim Link. Das dauert etwa 8–10 Sekunden pro Link. Wird eine normale Prüfung danach wieder
-  abgewiesen, bleibt das Urteil von Firefox 30 Tage lang stehen.
+- **Zweite Meinung von Firefox.** Links mit Botschutz oder Fehler öffnet auf Wunsch ein
+  Firefox ohne Fenster (Taste `f`, Befehl `firefox`). Manche Server weisen Programme ab oder
+  versagen nur bei ihnen, im Browser geht die Seite. Zeigt Firefox echten Inhalt, gilt der Link
+  als ok. Eine Seite ohne sichtbaren Text gilt als ok, wenn ihr Titel ein Wort mit dem Titel des
+  Lesezeichens teilt. Zeigt Firefox „nicht gefunden“, die Startseite, eine Anmeldeseite oder
+  eine geparkte Domain, steht das beim Link. Das dauert etwa 8–10 Sekunden pro Link. Wird eine
+  normale Prüfung danach wieder abgewiesen oder scheitert sie, bleibt das Urteil von Firefox
+  30 Tage lang stehen.
 - **Firefox Sync:** Das Tool führt die Sync-Zähler (`syncChangeCounter`) und die
   Löschmarken (Tombstones) so nach, wie Firefox' Quellcode es tut. Sync hat die
   geschriebenen Änderungen auf andere Geräte übertragen (siehe `STATUS.md`).
@@ -48,7 +51,7 @@ uv run bookmark-doctor            # TUI, fragt nach dem Profil
 uv run bookmark-doctor -p work    # TUI direkt mit Profil "work"
 uv run bookmark-doctor profiles   # gefundene Profile anzeigen
 uv run bookmark-doctor -p work check   # alle Links prüfen, ohne Oberfläche
-uv run bookmark-doctor -p work firefox # Links mit Botschutz in einem Firefox ohne Fenster prüfen
+uv run bookmark-doctor -p work firefox # Links mit Botschutz oder Fehler in einem Firefox ohne Fenster prüfen
 uv run bookmark-doctor -p work apply   # vorgemerkte Änderungen schreiben
 uv run bookmark-doctor categories      # alle Kategorien erklären
 uv run bookmark-doctor --lang de       # Deutsch (wird gespeichert; zurück mit --lang en)
@@ -69,7 +72,7 @@ geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
 |---|---|
 | `?` | Hilfe: alle Kategorien und Tasten |
 | `C` / `c` / `r` | alle Links / die angezeigte Liste / Auswahl prüfen |
-| `f` | Links mit Botschutz in der angezeigten Liste in einem Firefox ohne Fenster prüfen |
+| `f` | Links mit Botschutz oder Fehler in der angezeigten Liste in einem Firefox ohne Fenster prüfen |
 | `o` | Auswahl im Browser öffnen |
 | `b` | die nächsten 10 Links der Liste als Tabs öffnen (nochmal `b`: die nächsten 10) |
 | `Leertaste` / `m` | Zeile markieren / alle markieren; eine andere Kategorie oder Suche hebt die Markierung auf |

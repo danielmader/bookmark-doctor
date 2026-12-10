@@ -61,6 +61,15 @@ def test_an_empty_or_missing_page_gives_no_verdict(page: PageView | None) -> Non
     assert judge("https://example.com/", page, checked_at=1) is None
 
 
+def test_a_page_without_text_is_judged_by_a_title_that_matches_the_bookmark() -> None:
+    bare = view("Example Agency – Interactive Quiz", "  ")
+    result = judge("https://example.com/", bare, checked_at=1, titles=("Other", "Example Agency | Quiz"))
+    assert result is not None and result.status is Status.OK
+    assert judge("https://example.com/", bare, checked_at=1, titles=("Widgetpro | Shop",)) is None
+    blocked = judge("https://example.com/", view("Just a moment...", ""), checked_at=1, titles=("Just a moment",))
+    assert blocked is not None and blocked.status is Status.BLOCKED
+
+
 def test_judge_keeps_the_title_firefox_showed() -> None:
     result = judge("https://example.com/", view("  Example shop –\n shoes "), checked_at=1)
     assert result is not None and result.page_title == "Example shop – shoes"
@@ -299,8 +308,8 @@ def fake_firefox(pages: dict[str, PageView | None]):
     return open_firefox
 
 
-def turned_away(at: float) -> type:
-    """A checker that every plain check turns away, at time `at`."""
+def turned_away(at: float, status: Status = Status.BLOCKED) -> type:
+    """A checker whose every plain check ends with `status` (turned away), at time `at`."""
 
     class StillBlocked:
         async def __aenter__(self):
@@ -313,7 +322,7 @@ def turned_away(at: float) -> type:
             return True
 
         async def check_many(self, urls, on_result=None):
-            return [CheckResult(u, Status.BLOCKED, checked_at=at) for u in urls]
+            return [CheckResult(u, status, checked_at=at) for u in urls]
 
     return StillBlocked
 
@@ -339,6 +348,25 @@ def test_firefox_verdicts_are_stored_and_survive_the_next_plain_check(tmp_path: 
     assert verdicts[silent].result.checked_at == later  # no Firefox verdict to keep
 
 
+def test_firefox_passes_the_bookmark_titles_to_its_judge(tmp_path: Path) -> None:
+    store = Store(tmp_path / "state.sqlite")
+    url = "https://quiz.example/"
+    pages: dict[str, PageView | None] = {url: view("Example Agency – Interactive Quiz", "")}
+    titles = {url: ("Example Agency | Quiz",)}
+    (result,) = asyncio.run(actions.verify_in_firefox(store, [url], None, fake_firefox(pages), titles=titles))
+    assert result.status is Status.OK
+
+
+def test_a_firefox_verdict_survives_a_plain_check_that_fails_again(tmp_path: Path) -> None:
+    store = Store(tmp_path / "state.sqlite")
+    url = "https://flaky.example/"
+    seen = judge(url, view("Fine page"), checked_at=time.time())
+    assert seen is not None
+    store.record([seen])
+    asyncio.run(actions.check_and_record(store, [url], open_checker=turned_away(time.time() + 1000, Status.ERROR)))
+    assert store.verdicts()[url].result.status is Status.OK
+
+
 def test_an_old_firefox_verdict_gives_way_to_a_new_check(tmp_path: Path) -> None:
     store = Store(tmp_path / "state.sqlite")
     url = "https://fine.example/"
@@ -358,11 +386,13 @@ def blocked_profile(db, places_path: Path, monkeypatch):
     monkeypatch.setenv("XDG_DATA_HOME", str(places_path.parent / "data"))
     db.bookmark("https://shy.example/", tags=("x",))
     db.bookmark("https://open.example/", tags=("x",))
+    db.bookmark("https://flaky.example/", title="Flaky Agency | Quiz", tags=("x",))
     db.conn.close()
     profile = find_profile(str(places_path.parent))  # the profile -p resolves to, with its state folder
     Store.for_profile(profile).record([
         CheckResult("https://shy.example/", Status.BLOCKED, checked_at=1),
         CheckResult("https://open.example/", Status.OK, checked_at=1),
+        CheckResult("https://flaky.example/", Status.ERROR, checked_at=1),
     ])
     return profile
 
@@ -370,23 +400,24 @@ def blocked_profile(db, places_path: Path, monkeypatch):
 def spy_on_firefox(monkeypatch) -> list[str]:
     asked: list[str] = []
 
-    async def fake_verify(store, urls, on_result=None):
+    async def fake_verify(store, urls, on_result=None, titles=None):
         asked.extend(urls)
+        assert titles is not None and titles.keys() == set(urls)
         return []
 
     monkeypatch.setattr(actions, "verify_in_firefox", fake_verify)
     return asked
 
 
-def test_firefox_command_opens_only_the_links_with_bot_protection(blocked_profile, monkeypatch, capsys) -> None:
+def test_firefox_command_opens_only_the_links_that_turn_programs_away_or_fail(blocked_profile, monkeypatch, capsys) -> None:
     from bookmark_doctor import cli
 
     asked = spy_on_firefox(monkeypatch)
     assert cli.main(["-p", str(blocked_profile.path), "firefox"]) == 0
-    assert asked == ["https://shy.example/"]
+    assert asked == ["https://shy.example/", "https://flaky.example/"]
 
 
-def test_f_in_the_tui_opens_the_visible_links_with_bot_protection(blocked_profile, monkeypatch) -> None:
+def test_f_in_the_tui_opens_the_visible_links_that_turn_programs_away_or_fail(blocked_profile, monkeypatch) -> None:
     from bookmark_doctor.tui import BookmarkDoctor
 
     asked = spy_on_firefox(monkeypatch)
@@ -401,7 +432,7 @@ def test_f_in_the_tui_opens_the_visible_links_with_bot_protection(blocked_profil
     asyncio.run(go("ok"))
     assert asked == []
     asyncio.run(go("all"))
-    assert asked == ["https://shy.example/"]
+    assert asked == ["https://shy.example/", "https://flaky.example/"]
 
 
 def test_a_new_run_keeps_its_progress_bar_when_the_old_one_is_cancelled(blocked_profile, monkeypatch) -> None:
@@ -409,7 +440,7 @@ def test_a_new_run_keeps_its_progress_bar_when_the_old_one_is_cancelled(blocked_
 
     from bookmark_doctor.tui import BookmarkDoctor
 
-    async def never_done(store, urls, on_result=None):
+    async def never_done(store, urls, on_result=None, titles=None):
         try:
             await asyncio.Event().wait()
         finally:
@@ -434,7 +465,7 @@ def test_a_new_run_keeps_its_progress_bar_when_the_old_one_is_cancelled(blocked_
 def test_verdicts_found_before_firefox_went_away_show_in_the_tui(blocked_profile, monkeypatch) -> None:
     from bookmark_doctor.tui import BookmarkDoctor
 
-    async def first_then_gone(store, urls, on_result=None):
+    async def first_then_gone(store, urls, on_result=None, titles=None):
         store.record([CheckResult(urls[0], Status.OK, checked_at=time.time() + 1000)])
         raise firefox.FirefoxGone("gone")
 
@@ -451,7 +482,7 @@ def test_verdicts_found_before_firefox_went_away_show_in_the_tui(blocked_profile
     assert asyncio.run(go()) is Status.OK
 
 
-def test_the_firefox_key_is_offered_where_bot_protected_links_are_shown(blocked_profile) -> None:
+def test_the_firefox_key_is_offered_where_links_that_turn_programs_away_or_fail_are_shown(blocked_profile) -> None:
     from bookmark_doctor.tui import BookmarkDoctor
 
     async def go(category: str) -> bool | None:
@@ -461,4 +492,5 @@ def test_the_firefox_key_is_offered_where_bot_protected_links_are_shown(blocked_
             return app.check_action("check_firefox", ())
 
     assert asyncio.run(go("blocked")) is True
+    assert asyncio.run(go("error")) is True
     assert asyncio.run(go("ok")) is False
