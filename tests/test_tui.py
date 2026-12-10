@@ -704,3 +704,20 @@ def test_every_category_name_fits_the_sidebar_uncut(language: str) -> None:
     i18n.set_language(language)
     for c in CATEGORIES:
         assert c.label in _category_prompt(c, 9999, SIDEBAR_TEXT).plain, c.label
+
+
+def test_a_busy_old_state_file_is_shown_instead_of_a_crash(profile: Profile, monkeypatch) -> None:
+    from bookmark_doctor import store
+
+    def busy(profile):
+        raise store.StateBusy("busy")
+
+    monkeypatch.setattr(store.Store, "profile_dir", staticmethod(busy))
+
+    async def go() -> list[str]:
+        app = BookmarkDoctor(profile)
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            return [n.message for n in app._notifications]
+
+    assert "busy" in asyncio.run(go())

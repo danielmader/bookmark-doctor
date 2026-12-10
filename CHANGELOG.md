@@ -24,8 +24,10 @@ Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
   `places.sqlite`. Auf btrfs ändert sie sich bei einem Neustart, und das Tool fing mit einem
   anderen, oft älteren Stand an. Der Ordner heißt jetzt nach dem Pfad des Profils. Beim ersten
   Start führt das Tool die alten Ordner eines Profils darin zusammen: Prüf-Verlauf, ignorierte
-  Links und Sicherungen aus allen, Vormerkungen nur aus dem zuletzt benutzten. Die
-  alten Ordner bleiben als `….old` liegen.
+  Links und Sicherungen aus allen, Vormerkungen nur aus dem zuletzt benutzten. Die alten Dateien
+  liest es nur; ihre Ordner bleiben als `….old` liegen. Ein Ordner mit beschädigter Datei bleibt
+  unter seinem Namen liegen; hält ein anderes Programm eine Datei, meldet das Tool das und
+  versucht es beim nächsten Start wieder.
 
 ## 1.2.0 – 2026-12-08
 

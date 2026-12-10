@@ -226,6 +226,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "A write to this profile is already running.",
         "de": "In dieses Profil wird gerade schon geschrieben.",
     },
+    "err.state_busy": {
+        "en": "Another program holds the state file in {folder}. Close it and start again.",
+        "de": "Ein anderes Programm hält die Zustandsdatei in {folder}. Bitte schließen und neu starten.",
+    },
     "err.firefox_running": {
         "en": "Firefox is still running with this profile. Please close Firefox.",
         "de": "Firefox läuft noch mit diesem Profil. Bitte Firefox schließen.",

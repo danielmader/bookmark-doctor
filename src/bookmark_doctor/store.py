@@ -13,10 +13,11 @@ from pathlib import Path
 from typing import Literal, Self
 
 from bookmark_doctor.checker import GONE, CheckResult, Status
-from bookmark_doctor.i18n import Msg, notes_from_json, notes_to_json
+from bookmark_doctor.i18n import Msg, notes_from_json, notes_to_json, t
 from bookmark_doctor.profiles import Profile
 
 CONFIRM_AFTER = 20 * 3600  # a dead link must stay dead this long across checks
+_BUSY_WAIT = 5.0  # seconds to wait for an old state file another program holds
 _CHECK_COLUMNS = (
     "url, checked_at, status, detail, http_status, final_url, suggestion, elapsed, notes, page_title, site_name"
 )
@@ -76,13 +77,39 @@ def _old_folders(profile: Profile) -> list[Path]:
     return sorted(found, key=lambda p: (p / "state.sqlite").stat().st_mtime)
 
 
-def _readable(folder: Path) -> bool:
-    """Whether the state file opens; it is brought to the current columns on the way."""
+class StateBusy(RuntimeError):
+    """An old state file is held by another program; the merge waits for the next start."""
+
+
+def _open_old(folder: Path) -> sqlite3.Connection | None:
+    """The old state file, read-only so it stays as it was; None when it is damaged."""
+    conn = sqlite3.connect(f"{(folder / 'state.sqlite').as_uri()}?mode=ro", uri=True, timeout=_BUSY_WAIT)
     try:
-        Store(folder / "state.sqlite").close()
-    except sqlite3.DatabaseError:
-        return False
-    return True
+        if conn.execute("PRAGMA quick_check").fetchone()[0] == "ok":
+            return conn
+    except sqlite3.DatabaseError as exc:
+        if exc.sqlite_errorcode & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            conn.close()
+            raise StateBusy(t("err.state_busy", folder=folder)) from exc
+    conn.close()
+    return None
+
+
+def _copy_rows(merged: sqlite3.Connection, old: sqlite3.Connection, with_plans: bool) -> None:
+    have = {r[1] for r in old.execute("PRAGMA table_info(checks)")}
+    columns = ", ".join(c if c in have else "NULL" for c in _CHECK_COLUMNS.split(", "))
+    known = {(u, at) for u, at in merged.execute("SELECT url, checked_at FROM checks")}
+    rows = [r for r in old.execute(f"SELECT {columns} FROM checks") if (r[0], r[1]) not in known]
+    marks = ", ".join("?" * len(_CHECK_COLUMNS.split(", ")))
+    merged.executemany(f"INSERT INTO checks ({_CHECK_COLUMNS}) VALUES ({marks})", rows)
+    tables = {r[0] for r in old.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    if "ignored" in tables:
+        merged.executemany("INSERT OR IGNORE INTO ignored (url) VALUES (?)", old.execute("SELECT url FROM ignored"))
+    if with_plans and "pending" in tables:
+        merged.executemany(
+            "INSERT INTO pending (guid, action, title, url, tags) VALUES (?, ?, ?, ?, ?)",
+            old.execute("SELECT guid, action, title, url, tags FROM pending"),
+        )
 
 
 def _free_name(folder: Path, suffix: str) -> Path:
@@ -97,35 +124,36 @@ def _merge_old_folders(profile: Profile, folder: Path) -> None:
     """Merge the old folders: each one saw only the days between two reboots.
 
     Check history, ignored links and backups come from all of them. Planned changes come only
-    from the folder used last: an older plan, never seen since, must not run on the next apply.
-    A folder whose file does not open stays where it is; the others stay beside the new one as
-    `<name>.old`.
+    from the folder used last, and none when that one is damaged: an older plan, never seen
+    since, must not run on the next apply. The old files are only read. A damaged one keeps its
+    folder and name; the others are renamed to `<name>.old` (or `.old2`, … when that is taken).
     """
-    old = [f for f in _old_folders(profile) if _readable(f)]
+    old = _old_folders(profile)
     if not old:
         return
     work = folder.with_name(f"{folder.name}.merging")
     shutil.rmtree(work, ignore_errors=True)  # what a merge cut short left behind
+    merged_from = []
     with Store(work / "state.sqlite") as merged:
         for source in old:
-            merged.conn.execute("ATTACH DATABASE ? AS old", (str(source / "state.sqlite"),))
-            with merged.conn:
-                merged.conn.execute(
-                    f"INSERT INTO checks ({_CHECK_COLUMNS}) SELECT {_CHECK_COLUMNS} FROM old.checks o"
-                    " WHERE NOT EXISTS (SELECT 1 FROM checks c WHERE c.url = o.url AND c.checked_at = o.checked_at)"
-                )
-                merged.conn.execute("INSERT OR IGNORE INTO ignored (url) SELECT url FROM old.ignored")
-                if source == old[-1]:
-                    merged.conn.execute(
-                        "INSERT INTO pending (guid, action, title, url, tags)"
-                        " SELECT guid, action, title, url, tags FROM old.pending"
-                    )
-            merged.conn.execute("DETACH DATABASE old")
+            conn = _open_old(source)
+            if conn is None:
+                continue
+            try:
+                with merged.conn:
+                    _copy_rows(merged.conn, conn, with_plans=source == old[-1])
+            except sqlite3.DatabaseError as exc:  # damage that quick_check did not see
+                if exc.sqlite_errorcode & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    raise StateBusy(t("err.state_busy", folder=source)) from exc
+                continue
+            finally:
+                conn.close()
+            merged_from.append(source)
             for backup in (source / "backups").glob("places-*.sqlite"):
                 (work / "backups").mkdir(exist_ok=True)
                 shutil.copy2(backup, work / "backups" / backup.name)
     work.rename(folder)
-    for source in old:
+    for source in merged_from:
         source.rename(_free_name(source, ".old"))
 
 

@@ -53,7 +53,7 @@ from bookmark_doctor.review import (
     urls_to_check,
 )
 from bookmark_doctor.session import Session
-from bookmark_doctor.store import Change, Store
+from bookmark_doctor.store import Change, StateBusy, Store
 from bookmark_doctor.urls import host_of
 
 BATCH = 10
@@ -616,9 +616,14 @@ class BookmarkDoctor(App):
     def load_profile(self, profile: Profile | None) -> None:
         if profile is None:
             return
+        try:
+            session = Session(profile)
+        except StateBusy as exc:
+            self.notify(str(exc), severity="error", timeout=15)
+            return
         self._profile = profile
         # The session before stays open: a check still running for it stores its results there.
-        self.session = Session(profile)
+        self.session = session
         self.marked.clear()
         self.batch_offset.clear()
         self.sub_title = profile.label()

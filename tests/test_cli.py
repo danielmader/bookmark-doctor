@@ -26,3 +26,15 @@ def test_version_prints_the_number_of_the_package(capsys) -> None:
         cli.main(["--version"])
     assert stop.value.code == 0
     assert capsys.readouterr().out.strip() == f"bookmark-doctor {project['project']['version']}"
+
+
+def test_a_busy_old_state_file_is_a_message(places_path: Path, monkeypatch, capsys) -> None:
+    from bookmark_doctor import store
+
+    def busy(profile):
+        raise store.StateBusy("busy")
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(places_path.parent / "data"))
+    monkeypatch.setattr(store.Store, "profile_dir", staticmethod(busy))
+    assert cli.main(["-p", str(places_path.parent), "check"]) == 2
+    assert capsys.readouterr().err.strip() == "busy"
