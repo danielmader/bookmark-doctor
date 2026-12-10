@@ -203,7 +203,8 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   überspringen. Jedes Problem bricht mit `OldStateError` ab (Meldung mit Ordner und Grund), bevor
   der neue Ordner entsteht; der nächste Start versucht es wieder. Die alten Dateien werden unter
   einer Lesesperre kopiert und nur die Kopien geöffnet (SQLite rollt dort ein Journal nach
-  Absturz zurück; dann ist keine Sperre möglich, und eine Änderung während der Kopie bricht ab).
+  Absturz zurück; dann ist keine Sperre möglich, und eine Änderung während der Kopie bricht
+  ab).
   Die Store-Tests laufen auch unter Python 3.14 (dort meldet `is_file()` einen unlesbaren Ordner
   nicht mehr als Fehler; ein Review fand das). Eine Sperrdatei verhindert, dass zwei gleichzeitige Starts zusammenführen.
   Bewusst so gelassen: Zieht ein Profil an einen anderen Pfad um, beginnt sein Zustand leer

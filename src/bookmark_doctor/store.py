@@ -88,6 +88,15 @@ def _state_mtime(folder: Path) -> float | None:
         return None
 
 
+def _backup_names(folder: Path) -> list[str]:
+    """The backups of places.sqlite in an old folder; raises when the folder cannot be read (glob would not)."""
+    try:
+        names = os.listdir(folder / "backups")
+    except FileNotFoundError:
+        return []
+    return sorted(n for n in names if n.startswith("places-") and n.endswith(".sqlite"))
+
+
 def _signature(state: Path) -> tuple[tuple[int, int, int] | None, ...]:
     """Size, change time and inode of the state file and its journals, to notice a change."""
     out = []
@@ -198,9 +207,9 @@ def _merge_old_folders(profile: Profile, folder: Path) -> None:
                             _copy_rows(merged.conn, conn, with_plans=source == old[-1])
                     finally:
                         conn.close()
-                for backup in (source / "backups").glob("places-*.sqlite"):
+                for name in _backup_names(source):
                     (work / "backups").mkdir(exist_ok=True)
-                    shutil.copy2(backup, work / "backups" / backup.name)
+                    shutil.copy2(source / "backups" / name, work / "backups" / name)
             except (OSError, sqlite3.DatabaseError) as exc:
                 raise OldStateError(t("err.old_state", folder=source, error=exc)) from exc
     if scratch.exists():

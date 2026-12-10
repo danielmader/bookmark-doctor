@@ -452,7 +452,8 @@ def test_an_unreadable_old_file_stops_the_start_until_it_can_be_read(tmp_path: P
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     profile = profile_at(tmp_path)
     locked = old_state(data, f"work-48-{profile.places.stat().st_ino}", checked=20, ignored="j", planned="h", mtime=200)
-    for path in (locked / "state.sqlite", locked / "backups" / f"places-{locked.name}.sqlite", locked):
+    backups = locked / "backups"
+    for path in (locked / "state.sqlite", backups / f"places-{locked.name}.sqlite", backups, locked):
         path.chmod(0)
         try:
             assert_merge_stops(profile)
@@ -528,8 +529,6 @@ def test_a_full_disk_while_merging_stops_the_start(tmp_path: Path, monkeypatch) 
 
     monkeypatch.setattr(store_module.Store, "__init__", small_disk)
     assert_merge_stops(profile, folder)
-
-
 
 
 def test_a_writer_during_the_copy_of_a_crashed_file_stops_the_start(tmp_path: Path, monkeypatch) -> None:
@@ -619,3 +618,20 @@ def test_a_relative_data_home_is_ignored(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("XDG_DATA_HOME", "relative/dir")
     assert data_dir() == tmp_path / ".local/share/bookmark-doctor"
+
+
+def test_a_leftover_that_cannot_be_removed_stops_the_start(tmp_path: Path, monkeypatch) -> None:
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    folder = old_state(data, f"work-48-{profile.places.stat().st_ino}", checked=20, ignored="i", planned="g", mtime=200)
+    leftover = state_folder(profile).with_name(f"{state_folder(profile).name}.merging")
+    (leftover / "inner").mkdir(parents=True)
+    (leftover / "inner" / "file").write_bytes(b"x")
+    leftover.chmod(0o500)  # its content cannot be deleted
+    try:
+        assert_merge_stops(profile, folder)
+    finally:
+        leftover.chmod(0o700)
+    with Store.for_profile(profile) as store:
+        assert set(store.pending()) == {"g"}
