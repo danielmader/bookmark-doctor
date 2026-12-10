@@ -261,6 +261,13 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
 
 ## Offen
 
+- Windows-Unterstützung (Mad, 2026-12-10: „Wir fixen das bei nächster Gelegenheit“). Das Tool
+  läuft nur unter Linux; das README sagt es oben. Gründe im Code: `store.py` und `profiles.py`
+  importieren `fcntl` beim Laden (Python-Doku: „Availability: Unix, not WASI.“);
+  `profiles.PROFILE_ROOTS` kennt nur Linux-Ordner (wo Firefox unter Windows Profile ablegt, ist
+  noch nachzulesen); `firefox_running` liest `.parentlock`; `firefox.py`
+  und `browser.py` starten Firefox als `firefox` oder über `flatpak`. Zu prüfen auch:
+  `scripts/firefox_oracle.py` (Flatpak-Pfade).
 - Die Meldung „Verbindung fehlgeschlagen: “ zeigt keinen Grund, wenn die Ausnahme keinen Text hat
   (gesehen 2026-12-10).
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`

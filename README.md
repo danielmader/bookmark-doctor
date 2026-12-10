@@ -3,6 +3,11 @@
 Prüft Firefox-Lesezeichen auf kaputte Links und repariert sie, **ohne Tags zu verlieren**.
 Läuft als Textoberfläche (TUI) im Terminal, für Firefox nativ und als Flatpak.
 
+> **Nur Linux.** Unter Windows startet das Tool nicht, auch nicht mit uv: Es sperrt Dateien mit
+> `fcntl` (gibt es nur unter Unix), sucht Profile nur in den Linux-Ordnern (`~/.mozilla/firefox`,
+> `~/.config/mozilla/firefox`, Flatpak), erkennt ein laufendes Firefox an `.parentlock` und startet
+> den Firefox ohne Fenster als `firefox` oder über `flatpak`. Windows-Unterstützung ist geplant.
+
 Was es anders macht als Browser-Erweiterungen:
 
 - **Tags bleiben erhalten.** Die Erweiterungs-API von Firefox kennt keine Tags. Ändert eine
