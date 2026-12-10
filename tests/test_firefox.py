@@ -16,8 +16,8 @@ from bookmark_doctor.firefox import Marionette, PageView, judge
 from bookmark_doctor.store import Store
 
 
-def view(title: str, text: str = "Some text.", final: str = "https://example.com/") -> PageView:
-    return PageView(title=title, text=text, final_url=final)
+def view(title: str, text: str = "Some text.", final: str = "https://example.com/", code: int = 0) -> PageView:
+    return PageView(title=title, text=text, final_url=final, http_status=code)
 
 
 @pytest.mark.parametrize(("page", "status"), [
@@ -70,6 +70,23 @@ def test_a_page_without_text_is_judged_by_a_title_that_matches_the_bookmark() ->
     assert blocked is not None and blocked.status is Status.BLOCKED
 
 
+@pytest.mark.parametrize(("page", "status"), [
+    (view("502 Bad Gateway", "502 Bad Gateway nginx", code=502), Status.ERROR),
+    (view("Example Domain", "Example text.", code=503), Status.ERROR),
+    (view("", "", code=503), Status.ERROR),  # an error says enough even without text
+    (view("Example Domain", "Example text.", code=400), Status.ERROR),
+    (view("Example Domain", "Example text.", code=404), Status.SOFT404),
+    (view("Example Domain", "Example text.", code=410), Status.SOFT404),
+    (view("Just a moment...", "Checking your browser before accessing example.com.", code=503), Status.BLOCKED),
+    (view("Example Domain", "Example text.", code=403), Status.OK),  # what a reader sees decides
+    (view("Example Domain", "Example text.", code=200), Status.OK),
+])
+def test_judge_reads_the_http_status_firefox_got(page: PageView, status: Status) -> None:
+    result = judge("https://example.com/", page, checked_at=1)
+    assert result is not None and result.status is status
+    assert firefox.seen_in_firefox(result)
+
+
 def test_judge_keeps_the_title_firefox_showed() -> None:
     result = judge("https://example.com/", view("  Example shop –\n shoes "), checked_at=1)
     assert result is not None and result.page_title == "Example shop – shoes"
@@ -90,15 +107,17 @@ async def look_all(handler, urls: list[str]) -> list[PageView | None]:
             await client.close()
 
 
-def test_marionette_client_reports_title_text_and_final_url() -> None:
+def test_marionette_client_reports_title_text_final_url_and_http_status() -> None:
     pages = {
-        "https://example.com/a": {"title": "A page", "final": "https://example.com/a2", "text": "Hello", "uri": "x"},
+        "https://example.com/a": {
+            "title": "A page", "final": "https://example.com/a2", "text": "Hello", "uri": "x", "status": 200,
+        },
         "https://example.com/err": {"title": "Problem", "final": "", "text": "Hmm.", "uri": "about:neterror?e=x"},
     }
 
     urls = ["https://example.com/a", "https://example.com/none", "https://example.com/err"]
     seen, empty, error_page = asyncio.run(look_all(marionette_fake.server(pages, slow={urls[0]}), urls))
-    assert seen == PageView(title="A page", text="Hello", final_url="https://example.com/a2")
+    assert seen == PageView(title="A page", text="Hello", final_url="https://example.com/a2", http_status=200)
     assert empty == PageView(title="", text="", final_url="https://example.com/none")
     assert error_page is None  # Firefox's own "could not load" page says nothing about the link
 
@@ -308,10 +327,10 @@ def fake_firefox(pages: dict[str, PageView | None]):
     return open_firefox
 
 
-def turned_away(at: float, status: Status = Status.BLOCKED) -> type:
-    """A checker whose every plain check ends with `status` (turned away), at time `at`."""
+def plain_check_ends(at: float, status: Status = Status.BLOCKED) -> type:
+    """A checker whose every plain check ends with `status`, at time `at`."""
 
-    class StillBlocked:
+    class SameResult:
         async def __aenter__(self):
             return self
 
@@ -324,7 +343,7 @@ def turned_away(at: float, status: Status = Status.BLOCKED) -> type:
         async def check_many(self, urls, on_result=None):
             return [CheckResult(u, status, checked_at=at) for u in urls]
 
-    return StillBlocked
+    return SameResult
 
 
 def test_firefox_verdicts_are_stored_and_survive_the_next_plain_check(tmp_path: Path) -> None:
@@ -341,7 +360,7 @@ def test_firefox_verdicts_are_stored_and_survive_the_next_plain_check(tmp_path: 
     assert (verdicts[fine].result.status, verdicts[silent].result.status) == (Status.OK, Status.BLOCKED)
 
     later = time.time() + 1000  # after the Firefox verdicts
-    asyncio.run(actions.check_and_record(store, [fine, gone, silent], open_checker=turned_away(later)))
+    asyncio.run(actions.check_and_record(store, [fine, gone, silent], open_checker=plain_check_ends(later)))
     verdicts = store.verdicts()
     assert verdicts[fine].result.status is Status.OK
     assert verdicts[gone].result.status is Status.SOFT404
@@ -363,7 +382,7 @@ def test_a_firefox_verdict_survives_a_plain_check_that_fails_again(tmp_path: Pat
     seen = judge(url, view("Fine page"), checked_at=time.time())
     assert seen is not None
     store.record([seen])
-    asyncio.run(actions.check_and_record(store, [url], open_checker=turned_away(time.time() + 1000, Status.ERROR)))
+    asyncio.run(actions.check_and_record(store, [url], open_checker=plain_check_ends(time.time() + 1000, Status.ERROR)))
     assert store.verdicts()[url].result.status is Status.OK
 
 
@@ -375,7 +394,7 @@ def test_an_old_firefox_verdict_gives_way_to_a_new_check(tmp_path: Path) -> None
     assert seen is not None
     store.record([seen])
 
-    asyncio.run(actions.check_and_record(store, [url], open_checker=turned_away(now)))
+    asyncio.run(actions.check_and_record(store, [url], open_checker=plain_check_ends(now)))
     assert store.verdicts()[url].result.status is Status.BLOCKED
 
 

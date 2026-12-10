@@ -35,9 +35,10 @@ Was es anders macht als Browser-Erweiterungen:
 - **Zweite Meinung von Firefox.** Links mit Botschutz oder Fehler öffnet auf Wunsch ein
   Firefox ohne Fenster (Taste `f`, Befehl `firefox`). Manche Server weisen Programme ab oder
   versagen nur bei ihnen, im Browser geht die Seite. Zeigt Firefox echten Inhalt, gilt der Link
-  als ok. Eine Seite ohne sichtbaren Text gilt als ok, wenn ihr Titel ein Wort mit dem Titel des
-  Lesezeichens teilt. Zeigt Firefox „nicht gefunden“, die Startseite, eine Anmeldeseite oder
-  eine geparkte Domain, steht das beim Link. Das dauert etwa 8–10 Sekunden pro Link. Wird eine
+  als ok. Eine Seite ohne sichtbaren Text beurteilt das Tool nach ihrem Titel, wenn er ein Wort
+  mit dem Titel des Lesezeichens teilt. Bekommt auch Firefox einen HTTP-Fehler (z.B. 404 oder
+  503), zeigt einen Botschutz, „nicht gefunden“, die Startseite, eine Anmeldeseite oder eine
+  geparkte Domain, steht das beim Link. Das dauert etwa 8–10 Sekunden pro Link. Wird eine
   normale Prüfung danach wieder abgewiesen oder scheitert sie, bleibt das Urteil von Firefox
   30 Tage lang stehen.
 - **Firefox Sync:** Das Tool führt die Sync-Zähler (`syncChangeCounter`) und die
@@ -121,8 +122,9 @@ Anderer Browser: `BOOKMARK_DOCTOR_BROWSER="xdg-open"`.
 - Es schreibt nur in Datenbank-Schemata, die gegen einen echten Firefox geprüft wurden
   (`VERIFIED_SCHEMAS` in `src/bookmark_doctor/places.py`, zurzeit 88 und 89 für Firefox 161
   und 162). Nach einem Firefox-Update mit neuem Schema verweigert es das Schreiben. Dann:
-  `uv run python scripts/firefox_oracle.py --profile <name>` ausführen. Das Skript kopiert nur `places.sqlite` in ein Wegwerf-Profil,
-  ändert dort Lesezeichen, startet Firefox headless und prüft Firefox' eigenen Export.
+  `uv run python scripts/firefox_oracle.py --profile <name>` ausführen. Das Skript kopiert nur
+  `places.sqlite` in ein Wegwerf-Profil, ändert dort Lesezeichen, startet Firefox headless und
+  prüft Firefox' eigenen Export.
 - Die Firefox-Nachprüfung startet einen eigenen Firefox mit einem leeren Wegwerf-Profil und
   löscht es danach. Die eigenen Profile bleiben unberührt. Beim Flatpak-Firefox liegt das
   Wegwerf-Profil so lange unter `~/.var/app/org.mozilla.firefox/`, weil er das `/tmp` des
