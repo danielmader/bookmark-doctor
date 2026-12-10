@@ -34,7 +34,7 @@ class Profile:
 
     @property
     def key(self) -> str:
-        """Stable id for the profile, shared by every path that reaches it."""
+        """Id of the profile within one boot, shared by every path that reaches it; for finding duplicates."""
         st = self.places.stat()
         return f"{st.st_dev}-{st.st_ino}"
 

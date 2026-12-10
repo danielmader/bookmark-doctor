@@ -114,7 +114,8 @@ Anderer Browser: `BOOKMARK_DOCTOR_BROWSER="xdg-open"`.
 
 - Vor jedem Schreiben legt das Tool eine Kopie von `places.sqlite` an:
   `~/.local/share/bookmark-doctor/<profil>-<id>/backups/` (die letzten 20; `<id>` hängt am
-  Pfad des Profils).
+  Pfad des Profils). Ordner älterer Versionen bleiben mit ihren Sicherungen als `….old` liegen
+  und können von Hand gelöscht werden.
 - Während des Schreibens hält das Tool Firefox' eigene Profilsperre. Firefox kann also
   nicht gleichzeitig starten.
 - Alle Änderungen laufen in einer Transaktion. Vor dem Abschluss prüft das Tool die

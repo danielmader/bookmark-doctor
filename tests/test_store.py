@@ -10,7 +10,7 @@ from bookmark_doctor.i18n import msg
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.profiles import Profile
 from bookmark_doctor.review import CATEGORIES, build_rows, count
-from bookmark_doctor.store import Change, Store
+from bookmark_doctor.store import Change, Store, state_folder
 
 DAY = 24 * 3600
 URL = "https://example.com/a"
@@ -236,9 +236,10 @@ def test_the_old_state_folders_of_a_profile_are_merged_once(tmp_path: Path, monk
 
     with Store.for_profile(profile) as store:
         assert set(store.verdicts()) == {f"https://work-49-{ino}.example/", f"https://work-48-{ino}.example/"}
-        # each folder saw only its own days, so every choice made in one of them still holds
+        # each folder saw only its own days: an ignored link stays ignored, wherever it was chosen
         assert store.ignored() == {"https://a.example/", "https://b.example/"}
-        assert set(store.pending()) == {"g1", "g2"}
+        # but an old plan is not brought back: a delete from days ago must not run on the next apply
+        assert set(store.pending()) == {"g2"}
     backups = Store.profile_dir(profile) / "backups"
     assert sorted(p.name for p in backups.iterdir()) == [f"places-work-48-{ino}.sqlite", f"places-work-49-{ino}.sqlite"]
     assert not older.exists() and not newer.exists()
@@ -247,6 +248,44 @@ def test_the_old_state_folders_of_a_profile_are_merged_once(tmp_path: Path, monk
 
     with Store.for_profile(profile) as store:  # a second start finds nothing more to merge
         assert len(store.verdicts()) == 2
+
+
+def test_a_merge_cut_short_is_done_again(tmp_path: Path, monkeypatch) -> None:
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    old_state(data, f"work-48-{profile.places.stat().st_ino}", checked=20, ignored="i", planned="g", mtime=200)
+    leftover = state_folder(profile).with_name(f"{state_folder(profile).name}.merging")
+    (leftover / "backups").mkdir(parents=True)
+    (leftover / "state.sqlite").write_bytes(b"half")
+    with Store.for_profile(profile) as store:
+        assert len(store.verdicts()) == 1
+    assert not leftover.exists()
+
+
+def test_a_broken_old_file_is_left_alone(tmp_path: Path, monkeypatch) -> None:
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    ino = profile.places.stat().st_ino
+    good = old_state(data, f"work-48-{ino}", checked=20, ignored="i", planned="g", mtime=200)
+    broken = data / f"work-49-{ino}"
+    broken.mkdir()
+    (broken / "state.sqlite").write_bytes(b"not a database" * 100)
+    with Store.for_profile(profile) as store:
+        assert set(store.verdicts()) == {f"https://work-48-{ino}.example/"}
+    assert broken.is_dir() and not good.exists()  # left for a look by hand
+
+
+def test_an_old_folder_gets_a_free_name_when_its_old_name_is_taken(tmp_path: Path, monkeypatch) -> None:
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    folder = old_state(data, f"work-48-{profile.places.stat().st_ino}", checked=20, ignored="i", planned="g", mtime=200)
+    (data / f"{folder.name}.old" / "x").mkdir(parents=True)
+    with Store.for_profile(profile) as store:
+        assert len(store.verdicts()) == 1
+    assert not folder.exists() and (data / f"{folder.name}.old2").is_dir()
 
 
 def test_the_plan_of_the_folder_used_last_wins_for_the_same_bookmark(tmp_path: Path, monkeypatch) -> None:

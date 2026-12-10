@@ -195,8 +195,12 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   zeigte das Tool den Stand vom 5.12., ohne die 16 ignorierten Links und die Firefox-Urteile.
   Jetzt heißt der Ordner nach einem Hash des aufgelösten Profilpfads; `_merge_old_folders` in
   `store.py` vereinigt beim ersten Start alle alten Ordner des Profils (Verlauf, ignorierte Links,
-  Vormerkungen, bei gleichem Lesezeichen gewinnt der zuletzt benutzte Ordner; Sicherungen kopiert)
-  und benennt sie in `….old` um. An einer Kopie von Mads Ordnern nachgeprüft: 9998 Prüfungen,
+  Sicherungen) und benennt sie in `….old` um. Vormerkungen kommen nur aus dem zuletzt benutzten
+  Ordner: Das Review fand, dass eine alte, nie mehr gesehene Vormerkung (z.B. „löschen“) sonst
+  beim nächsten `a` liefe. Ein Ordner, dessen Datei sich nicht öffnen lässt, bleibt liegen; eine
+  Sperrdatei verhindert, dass zwei gleichzeitige Starts zusammenführen. Bewusst so gelassen: Zieht
+  ein Profil an einen anderen Pfad um, beginnt sein Zustand leer (Firefox-Profile ziehen selten
+  um; vorher überlebte der Zustand einen Umzug, aber keinen Neustart). An einer Kopie von Mads Ordnern nachgeprüft: 9998 Prüfungen,
   16 ignorierte Links, 28 Sicherungen.
 - Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der
   signierte Tag `v1.2.0` zeigt auf den Merge-Commit von PR #14; das Release ist angelegt.

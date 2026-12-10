@@ -19,12 +19,13 @@ Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
   oder 999, steht der Link unter „Botschutz“; bei 404 oder 410 unter „Seite weg?“; bei einem
   anderen Fehler (z.B. 502 oder 503) unter „Fehler“. Eine Seite mit HTTP-Fehler wird auch ohne
   sichtbaren Text beurteilt. Bisher galt eine Fehlerseite mit normalem Titel als ok.
-- Der Zustand eines Profils (Prüf-Verlauf, ignorierte Links, Vorschläge, Sicherungen) bleibt nach
+- Der Zustand eines Profils (Prüf-Verlauf, ignorierte Links, Vormerkungen, Sicherungen) bleibt nach
   einem Neustart erhalten. Bisher enthielt der Name seines Ordners die Gerätenummer der Datei
   `places.sqlite`. Auf btrfs ändert sie sich bei einem Neustart, und das Tool fing mit einem
   anderen, oft älteren Stand an. Der Ordner heißt jetzt nach dem Pfad des Profils. Beim ersten
-  Start führt das Tool die alten Ordner eines Profils darin zusammen; sie bleiben als `….old`
-  liegen.
+  Start führt das Tool die alten Ordner eines Profils darin zusammen: Prüf-Verlauf, ignorierte
+  Links und Sicherungen aus allen, Vormerkungen nur aus dem zuletzt benutzten. Die
+  alten Ordner bleiben als `….old` liegen.
 
 ## 1.2.0 – 2026-12-08
 

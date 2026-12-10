@@ -1,5 +1,6 @@
 """The tool's own state per profile: check history, ignored links, queued changes."""
 
+import fcntl
 import hashlib
 import json
 import os
@@ -60,6 +61,12 @@ class Verdict:
         )
 
 
+def state_folder(profile: Profile) -> Path:
+    """The profile's own folder, from the real path of the profile (links resolved)."""
+    digest = hashlib.sha256(str(profile.path.resolve()).encode()).hexdigest()[:12]
+    return data_dir() / f"{profile.name}-{digest}"
+
+
 def _old_folders(profile: Profile) -> list[Path]:
     """State folders of the old naming (name-device-inode), the one used last at the end."""
     if not data_dir().is_dir() or not profile.places.exists():
@@ -69,19 +76,38 @@ def _old_folders(profile: Profile) -> list[Path]:
     return sorted(found, key=lambda p: (p / "state.sqlite").stat().st_mtime)
 
 
-def _merge_old_folders(profile: Profile, folder: Path) -> None:
-    """Everything of every old folder: each one saw only the days between two reboots.
+def _readable(folder: Path) -> bool:
+    """Whether the state file opens; it is brought to the current columns on the way."""
+    try:
+        Store(folder / "state.sqlite").close()
+    except sqlite3.DatabaseError:
+        return False
+    return True
 
-    The old folders stay beside the new one as `<name>.old`.
+
+def _free_name(folder: Path, suffix: str) -> Path:
+    candidate, n = folder.with_name(f"{folder.name}{suffix}"), 1
+    while candidate.exists():
+        n += 1
+        candidate = folder.with_name(f"{folder.name}{suffix}{n}")
+    return candidate
+
+
+def _merge_old_folders(profile: Profile, folder: Path) -> None:
+    """Merge the old folders: each one saw only the days between two reboots.
+
+    Check history, ignored links and backups come from all of them. Planned changes come only
+    from the folder used last: an older plan, never seen since, must not run on the next apply.
+    A folder whose file does not open stays where it is; the others stay beside the new one as
+    `<name>.old`.
     """
-    old = _old_folders(profile)
+    old = [f for f in _old_folders(profile) if _readable(f)]
     if not old:
         return
-    work = folder.with_name(folder.name + ".merging")
+    work = folder.with_name(f"{folder.name}.merging")
     shutil.rmtree(work, ignore_errors=True)  # what a merge cut short left behind
     with Store(work / "state.sqlite") as merged:
         for source in old:
-            Store(source / "state.sqlite").close()  # brings an old file to the current columns
             merged.conn.execute("ATTACH DATABASE ? AS old", (str(source / "state.sqlite"),))
             with merged.conn:
                 merged.conn.execute(
@@ -89,17 +115,18 @@ def _merge_old_folders(profile: Profile, folder: Path) -> None:
                     " WHERE NOT EXISTS (SELECT 1 FROM checks c WHERE c.url = o.url AND c.checked_at = o.checked_at)"
                 )
                 merged.conn.execute("INSERT OR IGNORE INTO ignored (url) SELECT url FROM old.ignored")
-                merged.conn.execute(  # the folders come oldest first, so the latest plan of a bookmark wins
-                    "INSERT OR REPLACE INTO pending (guid, action, title, url, tags)"
-                    " SELECT guid, action, title, url, tags FROM old.pending"
-                )
+                if source == old[-1]:
+                    merged.conn.execute(
+                        "INSERT INTO pending (guid, action, title, url, tags)"
+                        " SELECT guid, action, title, url, tags FROM old.pending"
+                    )
             merged.conn.execute("DETACH DATABASE old")
             for backup in (source / "backups").glob("places-*.sqlite"):
                 (work / "backups").mkdir(exist_ok=True)
                 shutil.copy2(backup, work / "backups" / backup.name)
     work.rename(folder)
     for source in old:
-        source.rename(source.with_name(source.name + ".old"))
+        source.rename(_free_name(source, ".old"))
 
 
 def _notes(text: str | None) -> tuple[Msg, ...]:
@@ -144,13 +171,17 @@ class Store:
     def profile_dir(profile: Profile) -> Path:
         """The profile's own folder, named after the real path of the profile.
 
-        Until 1.3.0 the name held the device number of places.sqlite, which btrfs changes from
-        one boot to the next; the first call merges those folders into this one.
+        Up to 1.2.0 the name held the device number of places.sqlite, which btrfs changes from
+        one boot to the next; the first call merges those folders into this one. A profile that
+        moves to another path starts with an empty state.
         """
-        digest = hashlib.sha256(str(profile.path.resolve()).encode()).hexdigest()[:12]
-        folder = data_dir() / f"{profile.name}-{digest}"
+        folder = state_folder(profile)
         if not folder.exists():
-            _merge_old_folders(profile, folder)
+            data_dir().mkdir(parents=True, exist_ok=True)
+            with open(data_dir() / ".merge.lock", "w") as lock:  # two first starts at once merge once
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                if not folder.exists():
+                    _merge_old_folders(profile, folder)
         return folder
 
     def record(self, results: Iterable[CheckResult]) -> None:
