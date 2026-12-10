@@ -213,7 +213,7 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Neustart). Mit dem Endstand an einer Kopie von Mads Ordnern nachgeprüft: 9998 Prüfungen,
   16 ignorierte Links, keine Vormerkung; die alten Dateien blieben Byte für Byte gleich.
 - Such-Lesezeichen ziehen mit um (Mad, 2026-12-10: gewünscht, wenn die neue Adresse das `%s`
-  behält; auf `testing`, PR mit Version 1.4.0). Regel in `search.py`: Das Tool fragt mit dem
+  behält; mit PR #16 in Version 1.4.0 gemergt). Regel in `search.py`: Das Tool fragt mit dem
   Testwort `bookmarkdoctorprobe`; nur dieses Wort wird je in `%s` zurückübersetzt
   (`search.template_of`: so oft wie `%s`, Antwort ohne eigenes `%s`, Ergebnis selbst
   prüfbar). Bei 404/410 fragt es noch mit
@@ -228,6 +228,8 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   neben `%XX`-Kodierungen); Mad fand das nicht vertrauenswürdig. Darum der Umbau auf die eine
   Regel oben; dafür bekommt eine Suche, die nur über ein Rückfallwort antwortet, keinen
   Umzugsvorschlag.
+- Version 1.4.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #16 gemergt. Der
+  signierte Tag `v1.4.0` zeigt auf den Merge-Commit von PR #16; das Release ist angelegt.
 - Version 1.3.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #15 gemergt. Der
   signierte Tag `v1.3.0` zeigt auf den Merge-Commit von PR #15; das Release ist angelegt.
 - Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der
