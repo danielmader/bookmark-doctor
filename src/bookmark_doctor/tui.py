@@ -864,7 +864,6 @@ class BookmarkDoctor(App):
     @work(exclusive=True, group="check")
     async def _check(self, urls: list[str], firefox_titles: dict[str, tuple[str, ...]] | None = None) -> None:
         """A plain check, or with `firefox_titles` (the bookmark titles of each link) one in Firefox."""
-        in_firefox = firefox_titles is not None
         assert self.store is not None
         if not urls:
             return
@@ -873,7 +872,7 @@ class BookmarkDoctor(App):
         progress = self.query_one("#progress", ProgressBar)
         progress.update(total=len(urls), progress=0)
         progress.add_class("running")
-        self.notify(t("ui.firefox_start" if in_firefox else "ui.check_start", n=len(urls)))
+        self.notify(t("ui.check_start" if firefox_titles is None else "ui.firefox_start", n=len(urls)))
         try:
             if firefox_titles is not None:
                 results = await actions.verify_in_firefox(

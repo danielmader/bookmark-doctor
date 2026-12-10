@@ -1,6 +1,6 @@
 import pytest
 
-from bookmark_doctor.topic import topic_changed
+from bookmark_doctor.topic import shares_word, topic_changed
 
 
 def test_a_page_that_still_names_the_site_keeps_its_topic() -> None:
@@ -41,3 +41,16 @@ def test_a_page_title_of_less_than_two_words_gives_no_verdict(page_title: str) -
 
 def test_a_bookmark_title_without_comparable_words_gives_no_verdict() -> None:
     assert not topic_changed("示例 | 产品", "Something else entirely here")
+
+
+@pytest.mark.parametrize(("bookmark_title", "page_title", "shared"), [
+    ("Example Agency | Quiz", "Example Agency – Interactive Quiz", True),
+    ("Widgetpro2 | Manual", "Widgetpro: Documentation", True),  # a word that grew or shrank
+    ("Müller Möbel", "Mueller Moebel", True),
+    ("Online Shop | Home", "Online Casino – Home", False),  # filler words do not count
+    ("Widgetpro | Shop", "Example Agency", False),
+])
+def test_shares_word_finds_a_word_of_the_bookmark_title_in_the_page(
+    bookmark_title: str, page_title: str, shared: bool,
+) -> None:
+    assert shares_word(bookmark_title, page_title) is shared

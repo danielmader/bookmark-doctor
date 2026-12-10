@@ -23,7 +23,7 @@ _SUSPICIOUS_SHARE = 0.5
 # A dead link is an answer, not a failure: the server said 404, or the resolver said "no such
 # domain" in a run whose probe sites resolved (Checker.online).
 _NETWORKISH = {Status.ERROR, Status.TIMEOUT}
-# A site can change in a month; then a plain check that is turned away counts again.
+# A site can change in a month; then a plain check that is turned away or fails counts again.
 _FIREFOX_VERDICT_LIFE = 30 * 86400
 
 
