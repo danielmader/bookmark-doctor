@@ -553,6 +553,21 @@ def test_a_word_inside_a_longer_word_is_no_move() -> None:
     assert (r.status, r.suggestion) == (Status.SOFT404, None)  # not https://example.com/topics/%sfall
 
 
+def test_a_phrase_search_that_moved_to_https_keeps_its_quotes() -> None:
+    def handler(req):
+        if req.url.scheme == "http":
+            return httpx.Response(301, headers={"location": str(req.url.copy_with(scheme="https"))})
+        return html("<title>Results</title>")
+
+    r = run(handler, "http://example.com/search?q=%22%s%22")
+    assert (r.status, r.suggestion) == (Status.REDIRECT, "https://example.com/search?q=%22%s%22")
+
+
+def test_a_search_page_title_python_cannot_split_does_not_end_the_check() -> None:
+    r = run(lambda req: html(f"<title>// [{PROBE}] results</title>"), SEARCH)
+    assert (r.status, r.page_title) == (Status.OK, "// [%s] results")
+
+
 def test_a_search_page_title_shows_the_placeholder() -> None:
     r = run(lambda req: html(f"<title>Results for {PROBE}</title>"), SEARCH)
     assert r.page_title == "Results for %s"

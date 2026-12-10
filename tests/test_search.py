@@ -65,6 +65,29 @@ def test_no_template_when_the_word_stands_where_no_search_words_go(url: str, wor
     assert search.template_of(url, TEMPLATE, word) is None
 
 
+@pytest.mark.parametrize(("url", "template", "word", "expected"), [
+    ("https://example.com/s?q=%22wasser%22", "http://example.com/s?q=%22%s%22", "wasser", "https://example.com/s?q=%22%s%22"),
+    ("https://example.com/tag_water", "http://example.com/tag_%s", "water", "https://example.com/tag_%s"),
+    ("https://example.com/s?q=site%3Awasser", "http://example.com/s?q=site%3A%s", "wasser", "https://example.com/s?q=site%3A%s"),
+    (f"https://example.com/tag{PROBE}x", "http://example.com/tag%sx", PROBE, "https://example.com/tag%sx"),
+])
+def test_a_word_next_to_an_escape_or_in_a_name_maps_back(url: str, template: str, word: str, expected: str) -> None:
+    assert search.template_of(url, template, word) == expected
+
+
+@pytest.mark.parametrize(("text", "word", "expected"), [
+    ("Results for wasser – wasser in the dictionary", "wasser", "Results for %s – %s in the dictionary"),
+    (f"// [{PROBE}] results", PROBE, "// [%s] results"),
+    (f"{PROBE}の検索結果", PROBE, "%sの検索結果"),
+])
+def test_a_title_shows_the_placeholder_wherever_the_word_stands(text: str, word: str, expected: str) -> None:
+    assert search.back(text, TEMPLATE, word) == expected
+
+
+def test_an_address_python_cannot_split_is_not_checkable() -> None:
+    assert not search.checkable("http://[bad/?q=%s")
+
+
 def test_text_without_a_template_stays_as_it_is() -> None:
     assert search.back("https://example.com/topics/wasserfall", TEMPLATE, "wasser") == "https://example.com/topics/wasserfall"
     assert search.back(f"Results for {PROBE}", TEMPLATE, PROBE) == "Results for %s"

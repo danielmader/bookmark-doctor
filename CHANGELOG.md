@@ -7,16 +7,17 @@ Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 
 - Such-Lesezeichen (mit `%s`) werden wieder geprüft. Das Tool fragt die Suche mit dem Testwort
   `bookmarkdoctorprobe` ab. Ist sie dauerhaft umgezogen und steht das gefragte Wort in der neuen
-  Adresse als eigenes Wort so oft wie `%s` im Lesezeichen, außerhalb des Rechnernamens, schlägt
-  das Tool die neue Adresse mit `%s` vor, und `u` übernimmt sie mit Schlüsselwort und Tags
-  (`scripts/firefox_oracle.py` prüft das gegen Firefox). Sonst steht die Suche unter „Seite
-  weg?“ statt unter „umgezogen“. HTTP 404 oder 410 heißt bei einer Suche „Seite weg?“, nie „tot“, und „nicht
-  gefunden“ im Seitentitel zählt nicht: Manche Seiten antworten so, wenn sie nichts finden. Bei
-  404 oder 410 fragt das Tool vorher noch mit „wasser“ und „water“, außer das Wort steht schon im
-  Lesezeichen. Die Firefox-Nachprüfung (`f`) fragt genauso. Such-Lesezeichen erscheinen nicht
-  unter „Themawechsel?“. Ungeprüft bleibt eine Suche mit `%s` im Rechnernamen oder mit `%s` und
-  `%S` zugleich. Ältere Ergebnisse einer Suche (übersprungen, oder mit wörtlichem `%s` geprüft)
-  zählen nicht mehr: Die Suche steht unter „Noch nicht geprüft“, bis `c` oder `C` sie prüft.
+  Adresse so oft wie `%s` im Lesezeichen, außerhalb des Rechnernamens und (bei den Rückfallwörtern)
+  nicht als Teil eines längeren Worts, schlägt das Tool die neue Adresse mit `%s` vor, und `u`
+  übernimmt sie mit Schlüsselwort und Tags (`scripts/firefox_oracle.py` prüft das gegen Firefox).
+  Sonst steht die Suche unter „Seite weg?“ statt unter „umgezogen“. HTTP 404 oder 410 heißt bei
+  einer Suche „Seite weg?“, nie „tot“, und „nicht gefunden“ im Seitentitel zählt nicht: Manche
+  Seiten antworten so, wenn sie nichts finden. Bei 404 oder 410 fragt das Tool vorher noch mit
+  „wasser“ und „water“, außer das Wort steht schon im Lesezeichen. Die Firefox-Nachprüfung (`f`)
+  fragt genauso. Such-Lesezeichen erscheinen nicht unter „Themawechsel?“. Ungeprüft bleibt eine
+  Suche mit `%s` im Rechnernamen oder mit `%s` und `%S` zugleich. Ältere Ergebnisse einer Suche
+  (übersprungen, oder mit wörtlichem `%s` geprüft) zählen nicht mehr: Die Suche steht unter „Noch
+  nicht geprüft“, bis `c` oder `C` sie prüft.
 
 ## 1.3.0 – 2026-12-10
 

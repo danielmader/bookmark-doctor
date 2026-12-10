@@ -31,7 +31,11 @@ def checkable(url: str) -> bool:
     """
     if not is_template(url):
         return True
-    return not is_template(urlsplit(url).hostname or "") and len(set(_PLACEHOLDER.findall(url))) == 1
+    try:
+        host = urlsplit(url).hostname or ""
+    except ValueError:  # e.g. a broken IPv6 host
+        return False
+    return not is_template(host) and len(set(_PLACEHOLDER.findall(url))) == 1
 
 
 def words_for(template: str) -> tuple[str, ...]:
@@ -74,7 +78,7 @@ def template_of(url: str, template: str, word: str = PROBE) -> str | None:
     of its own exactly as often as the placeholder stands in `template`, `template` mixes %s and %S,
     or the result could not be checked itself (for example the word stood in the host name).
     """
-    asked = re.compile(rf"(?<!\w){re.escape(word)}(?!\w)", re.IGNORECASE)
+    asked = _occurrences(word)
     marks = set(_PLACEHOLDER.findall(template))
     if len(marks) != 1 or len(asked.findall(url)) != len(_PLACEHOLDER.findall(template)):
         return None
@@ -84,5 +88,20 @@ def template_of(url: str, template: str, word: str = PROBE) -> str | None:
 
 
 def back(text: str, template: str, word: str) -> str:
-    """`text` with the placeholder in place of `word` where `template_of` can tell; else as it is."""
-    return template_of(text, template, word) or text
+    """`text` with the placeholder in place of `word`, to show; an address only where `template_of` can tell."""
+    if text.startswith(("http://", "https://")):
+        return template_of(text, template, word) or text
+    mark = _PLACEHOLDER.search(template)
+    return _occurrences(word).sub(lambda _: mark[0], text) if mark else text
+
+
+def _occurrences(word: str) -> re.Pattern[str]:
+    """Where `word` stands in an answer: the test word anywhere, a fallback word only on its own.
+
+    A fallback word next to a letter is part of a longer word ("wasserfall"); a letter that ends a
+    %XX escape ("%3Awasser") or a digit or underscore ("tag_wasser") does not count as one.
+    """
+    if word == PROBE:  # no site uses it for anything else
+        return re.compile(re.escape(word), re.IGNORECASE)
+    alone = r"(?:(?<=%[0-9A-Fa-f]{2})|(?<![^\W\d_]))" + re.escape(word) + r"(?![^\W\d_])"
+    return re.compile(alone, re.IGNORECASE)

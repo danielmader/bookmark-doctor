@@ -217,8 +217,9 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   `bookmarkdoctorprobe` und übersetzt das Ziel zurück, nur wenn das Wort dort so oft steht wie
   `%s` im Lesezeichen. Bei 404/410 fragt es noch mit „wasser“ und „water“ (ein Thesaurus antwortet
   404 auf ein unbekanntes Wort). 404/410 und „nicht gefunden“ im Titel machen eine Suche nie „tot“.
-  `f` fragt genauso. An Mads 23 Such-Lesezeichen (Wegwerf-Datenbank): 13 ok, 3 umgezogen mit
-  `%s`-Vorschlag, 7 Botschutz; davon zeigte Firefox 5 als ok, 2 sperren auch Firefox.
+  `f` fragt genauso. An Mads 23 Such-Lesezeichen (Wegwerf-Datenbank, Endstand des Codes,
+  2026-12-10): 12 ok, 3 umgezogen mit `%s`-Vorschlag, 7 Botschutz, 1 Fehler; Firefox zeigte von
+  den 8 Botschutz- und Fehler-Links 6 als ok, 2 sperren auch Firefox.
   `scripts/firefox_oracle.py` zieht ein Such-Lesezeichen um: Firefox 162 behält `%s`,
   Schlüsselwort und Tags. Das erste Review fand: Ein Rückfallwort, das schon im Lesezeichen steht
   (z.B. im Rechnernamen), hätte `%s` an die falsche Stelle gesetzt; solche Wörter fragt das Tool
@@ -227,9 +228,11 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Reviews fanden Fälle derselben Klassen: das Wort im neuen Rechnernamen oder in einem längeren
   Wort, Fehlschläge ohne Suchwort-Notiz (galten als ungeprüft), ein Fragment hinter einer
   Startseite, Seitentitel und Firefox-Notizen mit dem Testwort, und Firefox, das die Seite des
-  Testworts verwarf. Jetzt läuft jede Rückübersetzung durch `search.template_of` (nur ganze
-  Wörter, nur ein prüfbares Ergebnis), jedes Ergebnis einer Suche trägt die Suchwort-Notiz, und
-  Firefox behält die Seite des letzten Worts, die sich beurteilen lässt.
+  Testworts verwarf. Jetzt geht jede Adresse durch `search.template_of` (nur ein prüfbares
+  Ergebnis; ein Rückfallwort nicht als Teil eines längeren Worts, neben `%XX`, Ziffer oder `_`
+  aber schon, sonst brach z.B. eine Suche nach `%22%s%22`), Titel und Notizen ersetzen das Wort
+  überall (`search.back`), jedes Ergebnis einer Suche trägt die Suchwort-Notiz, und Firefox
+  behält die Seite des letzten Worts, die sich beurteilen lässt.
 - Version 1.3.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #15 gemergt. Der
   signierte Tag `v1.3.0` zeigt auf den Merge-Commit von PR #15; das Release ist angelegt.
 - Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der
