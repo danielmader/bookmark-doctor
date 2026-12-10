@@ -36,8 +36,8 @@ Was es anders macht als Browser-Erweiterungen:
   Firefox ohne Fenster (Taste `f`, Befehl `firefox`). Manche Server weisen Programme ab oder
   versagen nur bei ihnen, im Browser geht die Seite. Zeigt Firefox echten Inhalt, gilt der Link
   als ok. Eine Seite ohne sichtbaren Text beurteilt das Tool nach ihrem Titel, wenn er ein Wort
-  mit dem Titel des Lesezeichens teilt. Bekommt auch Firefox einen HTTP-Fehler (z.B. 404 oder
-  503), zeigt einen Botschutz, „nicht gefunden“, die Startseite, eine Anmeldeseite oder eine
+  mit dem Titel des Lesezeichens teilt. Bekommt auch Firefox einen HTTP-Fehler (z.B. 403, 404
+  oder 503), zeigt einen Botschutz, „nicht gefunden“, die Startseite, eine Anmeldeseite oder eine
   geparkte Domain, steht das beim Link. Das dauert etwa 8–10 Sekunden pro Link. Wird eine
   normale Prüfung danach wieder abgewiesen oder scheitert sie, bleibt das Urteil von Firefox
   30 Tage lang stehen.

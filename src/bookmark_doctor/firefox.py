@@ -21,6 +21,7 @@ from typing import Any, Protocol, Self
 from bookmark_doctor.browser import FLATPAK_APP, flatpak_available
 from bookmark_doctor.checker import (
     READER_HEAD,
+    REFUSED,
     CheckResult,
     Status,
     challenge_phrase,
@@ -48,8 +49,8 @@ return {
 """
 _NOT_FOUND_TITLE = re.compile(r"\b404\b|not found|nicht gefunden")
 _LOGIN_TITLE = re.compile(r"\b(anmelden|anmeldung|sign in|log in|login)\b")
+# "Seite weg?" rather than "tot", as for a "not found" title: dead takes two plain checks a day apart.
 _GONE_CODES = frozenset({404, 410})
-_TURNED_AWAY_CODES = frozenset({401, 403, 429})  # bot checks and logins answer so; the page shown decides
 
 
 @dataclass(frozen=True)
@@ -70,14 +71,13 @@ def judge(
     """The verdict on what Firefox showed, or None when it showed nothing to judge.
 
     A page without visible text is judged only when its title names a word of a bookmark title
-    (`titles`), or when Firefox got an HTTP error: a title alone may belong to a page that has
-    not finished loading.
+    (`titles`), or when Firefox got an HTTP error (which then decides): a title alone may belong
+    to a page that has not finished loading.
     """
     if view is None:
         return None
     code = view.http_status
-    failed = code >= 400 and code not in _TURNED_AWAY_CODES
-    if not view.text.strip() and not failed and not any(shares_word(title, view.title) for title in titles):
+    if not view.text.strip() and code < 400 and not any(shares_word(title, view.title) for title in titles):
         return None
     title = view.title.lower()
     head = f"{title}\n{' '.join(view.text.split())[:READER_HEAD].lower()}"
@@ -85,9 +85,13 @@ def judge(
     note = None
     if challenge_phrase(head):  # before the HTTP status: bot checks often answer with 503
         status, key = Status.BLOCKED, "note.firefox_blocked"
+    elif code == 401:
+        status, key = Status.BLOCKED, "note.firefox_login"
+    elif code in REFUSED:
+        status, key = Status.BLOCKED, "note.firefox_blocked"
     elif code in _GONE_CODES:
         status, key = Status.SOFT404, "note.firefox_not_found"
-    elif failed:
+    elif code >= 400:
         status, note = Status.ERROR, msg("note.firefox_http_error", code=code)
     elif parked_marker(url, head):
         status, key = Status.PARKED, "note.firefox_parked"

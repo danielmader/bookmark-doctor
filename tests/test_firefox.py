@@ -78,13 +78,24 @@ def test_a_page_without_text_is_judged_by_a_title_that_matches_the_bookmark() ->
     (view("Example Domain", "Example text.", code=404), Status.SOFT404),
     (view("Example Domain", "Example text.", code=410), Status.SOFT404),
     (view("Just a moment...", "Checking your browser before accessing example.com.", code=503), Status.BLOCKED),
-    (view("Example Domain", "Example text.", code=403), Status.OK),  # what a reader sees decides
+    (view("Just a moment...", "", code=503), Status.BLOCKED),
+    (view("403 Forbidden", "403 Forbidden nginx", code=403), Status.BLOCKED),
+    (view("Too Many Requests", "Too Many Requests", code=429), Status.BLOCKED),
+    (view("Example Domain", "", code=403), Status.BLOCKED),  # judged without text: Firefox was turned away
+    (view("", "", code=999), Status.BLOCKED),
     (view("Example Domain", "Example text.", code=200), Status.OK),
+    (view("Example Domain", "Example text.", code=0), Status.OK),  # Firefox did not say
 ])
 def test_judge_reads_the_http_status_firefox_got(page: PageView, status: Status) -> None:
     result = judge("https://example.com/", page, checked_at=1)
     assert result is not None and result.status is status
     assert firefox.seen_in_firefox(result)
+
+
+def test_a_login_firefox_is_asked_for_counts_as_a_login() -> None:
+    result = judge("https://example.com/", view("401 Authorization Required", "", code=401), checked_at=1)
+    assert result is not None and result.status is Status.BLOCKED
+    assert result.notes[0].key == "note.firefox_login"
 
 
 def test_judge_keeps_the_title_firefox_showed() -> None:
@@ -113,13 +124,15 @@ def test_marionette_client_reports_title_text_final_url_and_http_status() -> Non
             "title": "A page", "final": "https://example.com/a2", "text": "Hello", "uri": "x", "status": 200,
         },
         "https://example.com/err": {"title": "Problem", "final": "", "text": "Hmm.", "uri": "about:neterror?e=x"},
+        "https://example.com/odd": {"title": "Odd", "final": "", "text": "Hi", "uri": "x", "status": None},
     }
 
-    urls = ["https://example.com/a", "https://example.com/none", "https://example.com/err"]
-    seen, empty, error_page = asyncio.run(look_all(marionette_fake.server(pages, slow={urls[0]}), urls))
+    urls = ["https://example.com/a", "https://example.com/none", "https://example.com/err", "https://example.com/odd"]
+    seen, empty, error_page, odd = asyncio.run(look_all(marionette_fake.server(pages, slow={urls[0]}), urls))
     assert seen == PageView(title="A page", text="Hello", final_url="https://example.com/a2", http_status=200)
     assert empty == PageView(title="", text="", final_url="https://example.com/none")
     assert error_page is None  # Firefox's own "could not load" page says nothing about the link
+    assert odd is not None and odd.http_status == 0
 
 
 def test_a_link_that_never_loads_does_not_show_the_previous_page() -> None:
@@ -384,6 +397,16 @@ def test_a_firefox_verdict_survives_a_plain_check_that_fails_again(tmp_path: Pat
     store.record([seen])
     asyncio.run(actions.check_and_record(store, [url], open_checker=plain_check_ends(time.time() + 1000, Status.ERROR)))
     assert store.verdicts()[url].result.status is Status.OK
+
+
+def test_a_firefox_error_verdict_also_survives_a_plain_check_that_fails_again(tmp_path: Path) -> None:
+    store = Store(tmp_path / "state.sqlite")
+    url = "https://down.example/"
+    seen = judge(url, view("", "", code=503), checked_at=time.time())
+    assert seen is not None and seen.status is Status.ERROR
+    store.record([seen])
+    asyncio.run(actions.check_and_record(store, [url], open_checker=plain_check_ends(time.time() + 1000, Status.ERROR)))
+    assert store.verdicts()[url].result.notes == seen.notes  # it says that Firefox got the error too
 
 
 def test_an_old_firefox_verdict_gives_way_to_a_new_check(tmp_path: Path) -> None:

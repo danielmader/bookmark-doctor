@@ -15,9 +15,10 @@ Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
   nach ihrem Titel beurteilt, wenn er ein Wort mit dem Titel des Lesezeichens teilt. Scheitert
   eine normale Prüfung danach wieder, bleibt das Urteil von Firefox 30 Tage stehen, wie beim
   Botschutz. Die Taste heißt jetzt „In Firefox prüfen“.
-- Die Firefox-Nachprüfung liest den HTTP-Status der Seite. Bekommt auch Firefox 404 oder 410,
-  steht der Link unter „Seite weg?“; bei einem anderen Fehler (z.B. 502 oder 503) unter
-  „Fehler“. Bisher galt eine Fehlerseite mit normalem Titel als ok.
+- Die Firefox-Nachprüfung liest den HTTP-Status der Seite. Bekommt auch Firefox 401, 403, 429
+  oder 999, steht der Link unter „Botschutz“; bei 404 oder 410 unter „Seite weg?“; bei einem
+  anderen Fehler (z.B. 502 oder 503) unter „Fehler“. Eine Seite mit HTTP-Fehler wird auch ohne
+  sichtbaren Text beurteilt. Bisher galt eine Fehlerseite mit normalem Titel als ok.
 
 ## 1.2.0 – 2026-12-08
 
