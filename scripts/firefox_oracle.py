@@ -1,7 +1,8 @@
 """Let a real Firefox judge our writes.
 
 Copies places.sqlite of a profile (nothing else: no Sync login) into a
-throwaway profile, applies a URL move, a tag change and a delete with
+throwaway profile, applies a URL move, a search bookmark's move to another
+search address (when the profile has one), a tag change and a delete with
 PlacesWriter, starts the Flatpak Firefox headless on the copy, quits it through
 Marionette and reads the bookmarks.html that Firefox exports on shutdown.
 
@@ -22,12 +23,14 @@ import time
 from html.parser import HTMLParser
 from pathlib import Path
 
+from bookmark_doctor import search
 from bookmark_doctor.places import PlacesWriter, load_bookmarks, snapshot
 from bookmark_doctor.profiles import find_profile
 
 FLATPAK_HOME = Path.home() / ".var/app/org.mozilla.firefox"  # visible inside the sandbox
 MARIONETTE_PORT = 28282
 NEW_URL = "https://example.org/bookmark-doctor-oracle?x=1"
+NEW_SEARCH = "https://example.org/bookmark-doctor-oracle-search?q=%s"
 
 
 class _Links(HTMLParser):
@@ -58,6 +61,8 @@ def prepare(profile_name: str, dest: Path) -> dict:
     conn = sqlite3.connect(dest / "places.sqlite")
     marks = load_bookmarks(conn)
     unique = [b for b in marks if sum(m.url == b.url for m in marks) == 1 and b.url.startswith("http")]
+    searched = next((b for b in unique if b.keyword and search.is_template(b.url)), None)
+    unique = [b for b in unique if b is not searched]
     moved = next((b for b in unique if b.keyword and b.tags), None) or next(b for b in unique if b.tags)
     # a profile where every bookmark carries tags gets one whose tags are replaced
     retagged = next((b for b in unique if not b.tags), None) or next(b for b in unique if b is not moved)
@@ -65,6 +70,8 @@ def prepare(profile_name: str, dest: Path) -> dict:
     writer = PlacesWriter(conn)
     writer.update_bookmark(moved.guid, url=NEW_URL, title="Oracle moved")
     writer.update_bookmark(retagged.guid, tags=("oracle-tag",))
+    if searched:
+        writer.update_bookmark(searched.guid, url=NEW_SEARCH)
     writer.delete_bookmark(victim.guid)
     writer.commit()
     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -76,7 +83,7 @@ def prepare(profile_name: str, dest: Path) -> dict:
         'user_pref("browser.shell.checkDefaultBrowser", false);\n'
         'user_pref("datareporting.policy.dataSubmissionEnabled", false);\n'
     )
-    return {"moved": moved, "retagged": retagged, "victim": victim}
+    return {"moved": moved, "retagged": retagged, "victim": victim, "searched": searched}
 
 
 def marionette_quit(port: int) -> None:
@@ -138,6 +145,15 @@ def main() -> int:
             "tags replaced": by_url[retagged.url][0].get("tags") == "oracle-tag",
             "deleted bookmark gone": victim.url not in by_url,
         }
+        searched = picked["searched"]
+        if searched:
+            new_search = by_url.get(NEW_SEARCH, [{}])[0]
+            checks["search bookmark moved with its %s, keyword and tags"] = (
+                new_search.get("shortcuturl") == searched.keyword and searched.url not in by_url
+                and sorted(t for t in new_search.get("tags", "").split(",") if t) == sorted(searched.tags)
+            )
+        else:
+            print("SKIP search bookmark move: the profile has no search bookmark with a keyword")
         db = sqlite3.connect(f"file:{dest}/places.sqlite?mode=ro", uri=True)
         checks["integrity ok"] = db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         checks["tombstone written"] = db.execute(

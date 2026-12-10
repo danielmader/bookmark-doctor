@@ -4,7 +4,8 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
-from bookmark_doctor.checker import SECOND_OPINION, Status, search_template
+from bookmark_doctor import search
+from bookmark_doctor.checker import SECOND_OPINION, Status, searched_with_a_word
 from bookmark_doctor.i18n import t
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.settings import Settings
@@ -38,8 +39,13 @@ class Row:
 
     @property
     def topic_changed(self) -> bool:
-        """The link works, but the page seems to be about something else now."""
+        """The link works, but the page seems to be about something else now.
+
+        Not for a search bookmark: its page shows the results for the test word.
+        """
         if self.ignored or self.verdict is None or self.status is not Status.OK:
+            return False
+        if search.is_template(self.bookmark.url):
             return False
         page = self.verdict.result
         return topic_changed(self.bookmark.title, page.page_title, page.site_name)
@@ -124,8 +130,10 @@ CATEGORIES: list[Category] = [
 
 
 def _suggestion(url: str, verdict: Verdict | None, prefs: Settings) -> str | None:
-    moved = verdict and verdict.result.suggestion and not search_template(url)  # a move would break the search
-    target = verdict.result.suggestion if moved else url
+    suggested = verdict.result.suggestion if verdict else None
+    # a search bookmark moves only to another search: a plain address would break the keyword search
+    moved = suggested and (not search.is_template(url) or search.is_template(suggested))
+    target = suggested if moved else url
     clean = strip_trackers(target, prefs.allowed_params_for(url) | prefs.allowed_params_for(target))
     return clean if clean != url else None
 
@@ -139,6 +147,8 @@ def build_rows(
     rows = []
     for b in bookmarks:
         verdict = verdicts.get(b.url)
+        if verdict and not searched_with_a_word(b.url, verdict.result):
+            verdict = None
         skipped = prefs.skips(b.url)
         rows.append(Row(
             b, verdict, skipped or b.url in ignored, per_url[b.url] > 1, pending.get(b.guid),

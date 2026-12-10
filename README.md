@@ -3,6 +3,11 @@
 Prüft Firefox-Lesezeichen auf kaputte Links und repariert sie, **ohne Tags zu verlieren**.
 Läuft als Textoberfläche (TUI) im Terminal, für Firefox nativ und als Flatpak.
 
+> **Nur Linux.** Unter Windows startet das Tool nicht, auch nicht mit uv: Es sperrt Dateien mit
+> `fcntl` (gibt es nur unter Unix), sucht Profile nur in den Linux-Ordnern (`~/.mozilla/firefox`,
+> `~/.config/mozilla/firefox`, Flatpak), erkennt ein laufendes Firefox an `.parentlock` und startet
+> den Firefox ohne Fenster als `firefox` oder über `flatpak`. Windows-Unterstützung ist geplant.
+
 Was es anders macht als Browser-Erweiterungen:
 
 - **Tags bleiben erhalten.** Die Erweiterungs-API von Firefox kennt keine Tags. Ändert eine
@@ -21,6 +26,17 @@ Was es anders macht als Browser-Erweiterungen:
   Lesezeichen auf eine Startseite bleibt die Startseite, auch wenn sie auf eine andere Seite
   desselben Hosts (mit oder ohne `www.`) weiterleitet, z.B. auf `/de/` oder `/home.html`; nur ein
   Wechsel zu https oder `www.` wird vorgeschlagen.
+- **Such-Lesezeichen ziehen mit um.** Ein Lesezeichen mit `%s` (eine Suche, meist mit Schlüsselwort)
+  fragt das Tool mit dem Testwort `bookmarkdoctorprobe` ab. Einen neuen Vorschlag gibt es nur, wenn
+  das Tool die Suche wie jeden Link als umgezogen erkennt (z.B. dauerhafte Weiterleitung, Wechsel zu
+  https, nur noch http) und das Testwort in der neuen Adresse so oft steht wie `%s` im Lesezeichen,
+  nicht vor dem Pfad und ohne eigenes `%s` der Antwort; an seine Stellen setzt der Vorschlag wieder
+  `%s`. Kann das Tool `%s` bei einer dauerhaften Weiterleitung nicht so übertragen, steht die Suche
+  unter „Seite weg?“. Bekommt das Testwort HTTP 404 oder 410, fragt das Tool noch mit „wasser“ und
+  „water“, nur um zu sehen, ob die Suche überhaupt antwortet (manche Seiten antworten so, wenn sie
+  nichts finden): Findet eines davon etwas, ist die Suche ok, sonst „Seite weg?“, nie „tot“. Aus
+  diesen Wörtern entsteht nie ein Vorschlag. Steht `%s` vor dem Pfad (Rechnername, Port, Anmeldung)
+  oder mischt das Lesezeichen `%s` und `%S`, prüft das Tool die Suche nicht.
 - **Themawechsel?** Der Link geht, aber der Seitentitel hat kein Wort mit dem Titel des
   Lesezeichens gemeinsam. Oft hat die Domain einen neuen Besitzer (z.B. ein Online-Casino) oder
   die Seite heißt anders; manchmal ist der Titel nur vage. Der Detailbereich zeigt den aktuellen
@@ -40,7 +56,8 @@ Was es anders macht als Browser-Erweiterungen:
   HTTP-Fehler (z.B. 403, 404 oder 503), zeigt einen Botschutz, „nicht gefunden“, die Startseite,
   eine Anmeldeseite oder eine geparkte Domain, steht das beim Link. Das dauert etwa 8–10
   Sekunden pro Link. Wird eine normale Prüfung danach wieder abgewiesen oder scheitert sie,
-  bleibt das Urteil von Firefox 30 Tage lang stehen.
+  bleibt das Urteil von Firefox 30 Tage lang stehen. Ein Such-Lesezeichen öffnet Firefox mit
+  denselben Suchwörtern wie die normale Prüfung; „nicht gefunden“ im Titel zählt dort nicht.
 - **Firefox Sync:** Das Tool führt die Sync-Zähler (`syncChangeCounter`) und die
   Löschmarken (Tombstones) so nach, wie Firefox' Quellcode es tut. Sync hat die
   geschriebenen Änderungen auf andere Geräte übertragen (siehe `STATUS.md`).

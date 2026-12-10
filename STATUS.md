@@ -169,10 +169,11 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Prüfungen ok. Das Orakel brauchte dafür eine Änderung: Es suchte ein Lesezeichen ohne Tag, und
   Mads Profil hat keines mehr. Das Tool schreibt in jedes geprüfte Schema (`VERIFIED_SCHEMAS`:
   88 und 89; Mad, 2026-12-10), also auch in die Profile, die Firefox 162 noch nicht geöffnet hat.
-  Auf `testing`, noch nicht gemergt.
+  Mit PR #15 gemergt.
 - Tags neu geordnet (Mad, 2026-12-10): Claude hat in Mads Profil 148 Tag-Änderungen vorgemerkt
-  (ein Thema-Tag aufgeteilt, ein Art-Tag umbenannt). Noch nicht geschrieben; das macht Mad mit `a`.
-- Firefox prüft auch „Fehler“-Links (Mad, 2026-12-10, PR #15 mit Version 1.3.0, noch nicht gemergt). Anlass: ein Link einer Behörde,
+  (ein Thema-Tag aufgeteilt, ein Art-Tag umbenannt). Mad hat sie am selben Abend mit `a`
+  geschrieben (danach keine Vormerkung mehr, Sicherung angelegt).
+- Firefox prüft auch „Fehler“-Links (Mad, 2026-12-10, mit PR #15 gemergt). Anlass: ein Link einer Behörde,
   der in Firefox geht und unter „Fehler“ stand. httpx und curl bekamen am selben Abend abwechselnd
   Verbindungsabbruch, 504, Timeout und selten 200; ein Firefox ohne Fenster lud die Seite. `f` und
   `firefox` nehmen jetzt Botschutz und Fehler (`SECOND_OPINION`). Eine Seite ohne sichtbaren Text
@@ -188,7 +189,7 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Behörden-Link wird ok, beim anderen bekommt auch Firefox einen HTTP-Fehler. Botschutz-Links, die
   Firefox früher als ok sah, können bei der nächsten Nachprüfung zu „Botschutz“ wechseln, wenn
   Firefox eine 401/403/429/999-Seite bekommt; gemessen ist das nicht.
-- Zustand bleibt nach Neustart (2026-12-10, PR #15). Mad fand: `u` meldete „Kein Vorschlag“ für
+- Zustand bleibt nach Neustart (2026-12-10, mit PR #15 gemergt). Mad fand: `u` meldete „Kein Vorschlag“ für
   Such-Lesezeichen, die noch unter „umgezogen“ standen. Ursache: Der Zustandsordner hieß
   `<name>-<st_dev>-<st_ino>`, und btrfs vergibt `st_dev` bei jedem Neustart neu (Mads Rechner:
   48 vom 6. bis 9.12., sonst 49). So gab es zwei Ordner pro Profil; seit dem Neustart am 10.12.
@@ -211,6 +212,24 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   (Firefox-Profile ziehen selten um; vorher überlebte der Zustand einen Umzug, aber keinen
   Neustart). Mit dem Endstand an einer Kopie von Mads Ordnern nachgeprüft: 9998 Prüfungen,
   16 ignorierte Links, keine Vormerkung; die alten Dateien blieben Byte für Byte gleich.
+- Such-Lesezeichen ziehen mit um (Mad, 2026-12-10: gewünscht, wenn die neue Adresse das `%s`
+  behält; auf `testing`, PR mit Version 1.4.0). Regel in `search.py`: Das Tool fragt mit dem
+  Testwort `bookmarkdoctorprobe`; nur dieses Wort wird je in `%s` zurückübersetzt
+  (`search.template_of`: so oft wie `%s`, Antwort ohne eigenes `%s`, Ergebnis selbst
+  prüfbar). Bei 404/410 fragt es noch mit
+  „wasser“ und „water“, nur um zu sehen, ob die Suche antwortet (ein Thesaurus antwortet 404 auf
+  ein unbekanntes Wort); daraus entsteht nie ein Vorschlag. `f` fragt genauso. Ältere Ergebnisse
+  einer Suche zählen nicht (`searched_with_a_word`). `scripts/firefox_oracle.py` zieht ein
+  Such-Lesezeichen um: Firefox 162 behält `%s`, Schlüsselwort und Tags. An Mads 23
+  Such-Lesezeichen (Wegwerf-Datenbank, 2026-12-10, Code nach dem Umbau): 14 ok, 2 umgezogen mit
+  `%s`-Vorschlag, 7 Botschutz; Firefox zeigte davon 5 als ok, 2 sperren auch Firefox.
+  Entscheidung (Mad, 2026-12-10): Zuerst übersetzte das Tool auch die Rückfallwörter zurück. Fünf
+  Review-Runden fanden dabei immer neue Sonderfälle (Wort im Rechnernamen, in längeren Wörtern,
+  neben `%XX`-Kodierungen); Mad fand das nicht vertrauenswürdig. Darum der Umbau auf die eine
+  Regel oben; dafür bekommt eine Suche, die nur über ein Rückfallwort antwortet, keinen
+  Umzugsvorschlag.
+- Version 1.3.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #15 gemergt. Der
+  signierte Tag `v1.3.0` zeigt auf den Merge-Commit von PR #15; das Release ist angelegt.
 - Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der
   signierte Tag `v1.2.0` zeigt auf den Merge-Commit von PR #14; das Release ist angelegt.
 - Version 1.1.1 (Mad, 2026-12-08): nur die Umbenennung in „Themawechsel?“. Mit PR #13 gemergt. Der
@@ -237,11 +256,18 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
 
 ## Offen
 
-- Umzug für Such-Lesezeichen (Mad, 2026-12-10: gewünscht, wenn die neue Adresse das `%s` behält,
-  z.B. ein Preisvergleich, der auf eine eigene Subdomain umzog). Geht nur mit einer neuen Prüfung:
-  Such-Lesezeichen werden seit 2026-12-07 nicht mehr abgerufen. Idee: mit einem Testwort statt
-  `%s` abrufen und das Ziel zurückübersetzen. Kommt nicht in PR #15 (nach der zweiten
-  Review-Runde keine neue Funktion).
+- Windows-Unterstützung (Mad, 2026-12-10: „Wir fixen das bei nächster Gelegenheit“). Das Tool
+  läuft nur unter Linux; das README sagt es oben. Gründe im Code: `store.py` und `profiles.py`
+  importieren `fcntl` beim Laden (Python-Doku: „Availability: Unix, not WASI.“);
+  `profiles.PROFILE_ROOTS` kennt nur Linux-Ordner (wo Firefox unter Windows Profile ablegt, ist
+  noch nachzulesen); `firefox_running` liest `.parentlock`; `firefox.py`
+  und `browser.py` starten Firefox als `firefox` oder über `flatpak`. Zu prüfen auch:
+  `scripts/firefox_oracle.py` (Flatpak-Pfade).
+- Tracker-Vorschlag kann eine Suche zerstören (gefunden im Review 2026-12-10, älter als 1.4.0; Mad:
+  unter Offen). Steht `%s` in einem Tracker-Parameter, z.B. `https://example.com/s?utm_term=%s&x=1`,
+  schlägt `review._suggestion` über `strip_trackers` `https://example.com/s?x=1` vor (nachgeprüft
+  mit `build_rows`); `u` würde die Suche ohne `%s` vormerken. Abhilfe: bei einem Such-Lesezeichen
+  keinen Vorschlag ohne `%s`, oder Parameter mit `%s` nie als Tracker entfernen.
 - Die Meldung „Verbindung fehlgeschlagen: “ zeigt keinen Grund, wenn die Ausnahme keinen Text hat
   (gesehen 2026-12-10).
 - Nicht geprüft: ob `ada_url` bei IDN-Hosts und ungewöhnlichen Schemata dieselbe `href`

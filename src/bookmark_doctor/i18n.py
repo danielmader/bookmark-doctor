@@ -86,8 +86,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "de": "Ein Gerät oder Server im Heimnetz oder Intranet. Von hier nicht erreichbar heißt nicht tot.",
     },
     "help.cat.skipped": {
-        "en": "Not a web link (for example place: or javascript:), or a search bookmark with %s. Not checked.",
-        "de": "Kein Weblink (z.B. place: oder javascript:) oder ein Such-Lesezeichen mit %s. Wird nicht geprüft.",
+        "en": "Not a web link (for example place: or javascript:), or a search bookmark with %s before the path (host name, port, login) or with both %s and %S. Not checked.",
+        "de": "Kein Weblink (z.B. place: oder javascript:) oder ein Such-Lesezeichen mit %s vor dem Pfad (Rechnername, Port, Anmeldung) oder mit %s und %S. Wird nicht geprüft.",
     },
     "help.cat.ok": {"en": "The link works.", "de": "Der Link funktioniert."},
     "help.cat.unchecked": {"en": "Not checked yet. c checks the list, C all.", "de": "Noch nicht geprüft. c prüft die Liste, C alle."},
@@ -169,7 +169,20 @@ TEXTS: dict[str, dict[str, str]] = {
     "note.temp_redirect": {"en": "temporarily redirected to {url}", "de": "vorübergehend weitergeleitet nach {url}"},
     "note.not_web": {"en": "not an http(s) link", "de": "kein http(s)-Link"},
     "note.search_template": {
-        "en": "search bookmark: %s stands for the search words", "de": "Such-Lesezeichen: %s steht für die Suchwörter",
+        "en": "search bookmark that is not checked: %s stands before the path (host name, port, login), or %s and %S are mixed",
+        "de": "Such-Lesezeichen, nicht geprüft: %s steht vor dem Pfad (Rechnername, Port, Anmeldung), oder %s und %S sind gemischt",
+    },
+    "note.search_probe": {
+        "en": "search bookmark: checked with the search word {word}",
+        "de": "Such-Lesezeichen: mit dem Suchwort {word} geprüft",
+    },
+    "note.search_answers": {
+        "en": "the site finds nothing for the test word (HTTP {code}), but answers a search for {word}",
+        "de": "die Seite findet zum Testwort nichts (HTTP {code}), beantwortet aber eine Suche nach {word}",
+    },
+    "note.search_lost": {
+        "en": "the search leads to {url}; the tool cannot carry %s over to that address",
+        "de": "die Suche führt nach {url}; das Tool kann %s nicht in diese Adresse übertragen",
     },
     "note.dns_trouble": {"en": "DNS trouble (temporary)", "de": "DNS gestört (vorübergehend)"},
     "note.no_answer": {"en": "no answer within {seconds} s", "de": "keine Antwort in {seconds} s"},

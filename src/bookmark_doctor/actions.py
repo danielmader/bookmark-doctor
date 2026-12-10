@@ -2,18 +2,20 @@
 
 from collections.abc import Callable, Collection, Iterable, Mapping
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Protocol
 
-from bookmark_doctor import firefox
+from bookmark_doctor import firefox, search
 from bookmark_doctor.checker import (
+    ASKED,
     SECOND_OPINION,
     Checker,
     CheckResult,
     Status,
-    search_template,
+    searched_with_a_word,
+    told_for_the_search,
 )
-from bookmark_doctor.i18n import t
+from bookmark_doctor.i18n import msg, t
 from bookmark_doctor.places import open_for_write
 from bookmark_doctor.profiles import Profile
 from bookmark_doctor.store import Store
@@ -62,7 +64,7 @@ def _keep_firefox_verdicts(store: Store, results: list[CheckResult]) -> list[Che
         v = verdicts.get(r.url)
         return (
             r.status in SECOND_OPINION and v is not None and firefox.seen_in_firefox(v.result)
-            and r.checked_at - v.result.checked_at < _FIREFOX_VERDICT_LIFE
+            and searched_with_a_word(r.url, v.result) and r.checked_at - v.result.checked_at < _FIREFOX_VERDICT_LIFE
         )
 
     return [r for r in results if not kept(r)]
@@ -77,19 +79,40 @@ async def verify_in_firefox(
 
     `titles` gives the bookmark titles of a link, for pages that show a title but no text.
     """
-    unique = [u for u in dict.fromkeys(urls) if not search_template(u)]
+    unique = [u for u in dict.fromkeys(urls) if search.checkable(u)]
     if not unique:
         return []
     results = []
     async with open_firefox() as viewer:
         for url in unique:
-            result = firefox.judge(url, await viewer.look(url), titles=(titles or {}).get(url, ()))
+            result = await _judge(viewer, url, (titles or {}).get(url, ()))
             if result is not None:
                 store.record([result])  # one by one, so stopping early keeps what was seen
                 results.append(result)
             if on_result:
                 on_result(result)
     return results
+
+
+async def _judge(viewer: firefox.Viewer, url: str, titles: Collection[str]) -> CheckResult | None:
+    """Firefox's verdict on the link; a search bookmark is asked as the plain check asks it."""
+    if not search.is_template(url):
+        return firefox.judge(url, await viewer.look(url), titles=titles)
+    view = await viewer.look(search.address(url))
+    if view is not None and view.http_status in search.NOT_FOUND:
+        for word in search.FALLBACK_WORDS:
+            other = firefox.judge(url, await viewer.look(search.address(url, word)), titles=titles)
+            if other is not None and other.status is Status.OK:
+                answers = msg("note.search_answers", code=view.http_status, word=word)
+                shown = msg("note.firefox_ok", title=url)  # not the fallback word's page
+                return replace(other, notes=(shown, answers, ASKED), final_url=None, page_title="")
+    result = firefox.judge(url, view, titles=titles)
+    if result is None:
+        return None
+    return replace(
+        result, notes=told_for_the_search(url, result.notes),
+        final_url=result.final_url and search.back(result.final_url, url), page_title=search.back(result.page_title, url),
+    )
 
 
 @dataclass

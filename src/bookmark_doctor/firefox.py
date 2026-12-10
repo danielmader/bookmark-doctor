@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, Self
 
+from bookmark_doctor import search
 from bookmark_doctor.browser import FLATPAK_APP, flatpak_available
 from bookmark_doctor.checker import (
     READER_HEAD,
@@ -95,7 +96,7 @@ def judge(
         status, note = Status.ERROR, msg("note.firefox_http_error", code=code)
     elif parked_marker(url, head):
         status, key = Status.PARKED, "note.firefox_parked"
-    elif _NOT_FOUND_TITLE.search(title):
+    elif _NOT_FOUND_TITLE.search(title) and not search.is_template(url):  # a search may just find nothing
         status, key = Status.SOFT404, "note.firefox_not_found"
     elif _LOGIN_TITLE.search(title):  # before the home page: the link may live behind the login
         status, key = Status.BLOCKED, "note.firefox_login"

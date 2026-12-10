@@ -3,6 +3,25 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## 1.4.0 – 2026-12-10
+
+- Such-Lesezeichen (mit `%s`) werden wieder geprüft. Das Tool fragt die Suche mit dem Testwort
+  `bookmarkdoctorprobe` ab. Erkennt es sie wie jeden Link als umgezogen (z.B. dauerhafte
+  Weiterleitung, Wechsel zu https, nur noch http) und steht das Testwort in der neuen Adresse so oft
+  wie `%s` im Lesezeichen, nicht vor dem Pfad, schlägt das Tool die neue Adresse vor, mit `%s` an
+  den Stellen des Testworts, und `u` übernimmt sie mit Schlüsselwort und Tags
+  (`scripts/firefox_oracle.py` prüft das gegen Firefox). Kann das Tool `%s` bei einer dauerhaften
+  Weiterleitung nicht so übertragen, steht die Suche unter „Seite weg?“. HTTP 404 oder 410 heißt bei
+  einer Suche nie „tot“, und „nicht gefunden“ im Seitentitel zählt nicht: Manche Seiten antworten
+  so, wenn sie nichts finden. Bei 404 oder 410 fragt das Tool noch mit „wasser“ und „water“, nur um
+  zu sehen, ob die Suche antwortet; daraus entsteht nie ein Vorschlag. Die Firefox-Nachprüfung (`f`)
+  fragt genauso; Vorschläge macht sie nicht. Such-Lesezeichen erscheinen nicht unter
+  „Themawechsel?“. Ungeprüft bleibt eine Suche mit `%s` vor dem Pfad (Rechnername, Port, Anmeldung)
+  oder mit `%s` und `%S` zugleich. Ältere Ergebnisse einer Suche (übersprungen, oder mit wörtlichem
+  `%s` geprüft) zählen nicht mehr: Die Suche steht unter „Noch nicht geprüft“, bis `c` oder `C` sie
+  prüft. Eine Adresse, die Python nicht zerlegen kann (z.B. `http://[bad`), beendet die Prüfung
+  aller Links nicht mehr.
+
 ## 1.3.0 – 2026-12-10
 
 - Schreibt in das Datenbank-Schema 89 von Firefox 162. Firefox 162 hebt `places.sqlite` beim
