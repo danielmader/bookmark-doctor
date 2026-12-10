@@ -1,5 +1,7 @@
 import os
 import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -419,3 +421,54 @@ def test_an_old_folder_of_an_early_version_is_merged_too(tmp_path: Path, monkeyp
     with Store.for_profile(profile) as store:
         moved = store.verdicts()[URL].result
     assert (moved.status, moved.suggestion) == (Status.REDIRECT, OTHER)
+
+
+def crash_while_writing(state: Path) -> None:
+    """A program killed in the middle of a write leaves a journal that a reader must roll back."""
+    code = (
+        "import os, sqlite3\n"
+        f"c = sqlite3.connect({str(state)!r}, isolation_level=None)\n"
+        "c.execute('PRAGMA cache_size=1')\n"
+        "c.execute('BEGIN')\n"
+        "c.execute(\"INSERT INTO ignored VALUES ('https://crash.example/')\")\n"
+        "c.executemany(\"INSERT INTO checks (url, checked_at, status) VALUES (?, ?, 'ok')\","
+        " [(f'https://x{i}.example/' + 'y' * 500, i) for i in range(3000)])\n"
+        "os._exit(0)\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)
+    assert state.with_name("state.sqlite-journal").stat().st_size > 0
+
+
+def test_a_folder_left_by_a_crash_is_merged_as_it_was_before_the_crash(tmp_path: Path, monkeypatch) -> None:
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    ino = profile.places.stat().st_ino
+    old_state(data, f"work-49-{ino}", checked=10, ignored="https://a.example/", planned="older", mtime=100)
+    newest = old_state(data, f"work-48-{ino}", checked=20, ignored="https://b.example/", planned="latest", mtime=200)
+    crash_while_writing(newest / "state.sqlite")
+    os.utime(newest / "state.sqlite", (200, 200))
+    before = (newest / "state.sqlite").read_bytes(), (newest / "state.sqlite-journal").read_bytes()
+    with Store.for_profile(profile) as store:
+        assert set(store.verdicts()) == {f"https://work-49-{ino}.example/", f"https://work-48-{ino}.example/"}
+        assert store.ignored() == {"https://a.example/", "https://b.example/"}  # without the half write
+        assert set(store.pending()) == {"latest"}
+    kept = newest.with_name(f"{newest.name}.old")
+    assert ((kept / "state.sqlite").read_bytes(), (kept / "state.sqlite-journal").read_bytes()) == before
+
+
+def test_an_old_file_that_cannot_be_read_is_left_alone(tmp_path: Path, monkeypatch) -> None:
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    ino = profile.places.stat().st_ino
+    good = old_state(data, f"work-49-{ino}", checked=10, ignored="i", planned="g", mtime=100)
+    locked = old_state(data, f"work-48-{ino}", checked=20, ignored="j", planned="h", mtime=200)
+    (locked / "state.sqlite").chmod(0)
+    try:
+        with Store.for_profile(profile) as store:
+            assert set(store.verdicts()) == {f"https://work-49-{ino}.example/"}
+            assert store.pending() == {}  # the folder used last could not be read
+    finally:
+        (locked / "state.sqlite").chmod(0o600)
+    assert locked.is_dir() and not good.exists()

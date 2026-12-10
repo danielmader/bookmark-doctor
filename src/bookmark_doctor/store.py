@@ -81,16 +81,39 @@ class StateBusy(RuntimeError):
     """An old state file is held by another program; the merge waits for the next start."""
 
 
-def _open_old(folder: Path) -> sqlite3.Connection | None:
-    """The old state file, read-only so it stays as it was; None when it is damaged."""
-    conn = sqlite3.connect(f"{(folder / 'state.sqlite').as_uri()}?mode=ro", uri=True, timeout=_BUSY_WAIT)
+def _busy(exc: sqlite3.DatabaseError) -> bool:
+    return getattr(exc, "sqlite_errorcode", 0) & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+
+
+def _open_old(folder: Path, scratch: Path) -> sqlite3.Connection | None:
+    """A copy of the old state file, so the original stays as it was; None when it is damaged.
+
+    The copy takes along a journal that a crash left behind, and SQLite rolls it back there.
+    """
+    state = folder / "state.sqlite"
+    try:  # only to learn whether another program holds the file
+        probe = sqlite3.connect(f"{state.as_uri()}?mode=ro", uri=True, timeout=_BUSY_WAIT)
+        try:
+            probe.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        finally:
+            probe.close()
+    except sqlite3.DatabaseError as exc:
+        if _busy(exc):
+            raise StateBusy(t("err.state_busy", folder=folder)) from exc
+    copy = scratch / folder.name
+    copy.mkdir(parents=True)
+    try:
+        for suffix in ("", "-journal", "-wal"):
+            if state.with_name(f"state.sqlite{suffix}").exists():
+                shutil.copy2(state.with_name(f"state.sqlite{suffix}"), copy / f"state.sqlite{suffix}")
+    except PermissionError:  # any other OSError (a full disk) ends the merge; the next start tries again
+        return None
+    conn = sqlite3.connect(copy / "state.sqlite")
     try:
         if conn.execute("PRAGMA quick_check").fetchone()[0] == "ok":
             return conn
-    except sqlite3.DatabaseError as exc:
-        if exc.sqlite_errorcode & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
-            conn.close()
-            raise StateBusy(t("err.state_busy", folder=folder)) from exc
+    except sqlite3.DatabaseError:
+        pass
     conn.close()
     return None
 
@@ -125,8 +148,9 @@ def _merge_old_folders(profile: Profile, folder: Path) -> None:
 
     Check history, ignored links and backups come from all of them. Planned changes come only
     from the folder used last, and none when that one is damaged: an older plan, never seen
-    since, must not run on the next apply. The old files are only read. A damaged one keeps its
-    folder and name; the others are renamed to `<name>.old` (or `.old2`, … when that is taken).
+    since, must not run on the next apply. The old files are only read (through copies). A
+    damaged or unreadable one keeps its folder and name; the others are renamed to `<name>.old`
+    (or `.old2`, … when that is taken).
     """
     old = _old_folders(profile)
     if not old:
@@ -134,17 +158,16 @@ def _merge_old_folders(profile: Profile, folder: Path) -> None:
     work = folder.with_name(f"{folder.name}.merging")
     shutil.rmtree(work, ignore_errors=True)  # what a merge cut short left behind
     merged_from = []
+    scratch = work / "old-copies"
     with Store(work / "state.sqlite") as merged:
         for source in old:
-            conn = _open_old(source)
+            conn = _open_old(source, scratch)
             if conn is None:
                 continue
             try:
                 with merged.conn:
                     _copy_rows(merged.conn, conn, with_plans=source == old[-1])
-            except sqlite3.DatabaseError as exc:  # damage that quick_check did not see
-                if exc.sqlite_errorcode & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
-                    raise StateBusy(t("err.state_busy", folder=source)) from exc
+            except sqlite3.DatabaseError:  # damage that quick_check did not see
                 continue
             finally:
                 conn.close()
@@ -152,6 +175,7 @@ def _merge_old_folders(profile: Profile, folder: Path) -> None:
             for backup in (source / "backups").glob("places-*.sqlite"):
                 (work / "backups").mkdir(exist_ok=True)
                 shutil.copy2(backup, work / "backups" / backup.name)
+    shutil.rmtree(scratch, ignore_errors=True)
     work.rename(folder)
     for source in merged_from:
         source.rename(_free_name(source, ".old"))
@@ -201,7 +225,8 @@ class Store:
 
         Up to 1.2.0 the name held the device number of places.sqlite, which btrfs changes from
         one boot to the next; the first call merges those folders into this one. A profile that
-        moves to another path starts with an empty state.
+        moves to another path starts with an empty state. Raises StateBusy while another
+        program holds an old state file; the next call tries again.
         """
         folder = state_folder(profile)
         if not folder.exists():

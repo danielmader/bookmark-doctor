@@ -197,10 +197,12 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   `store.py` vereinigt beim ersten Start alle alten Ordner des Profils (Verlauf, ignorierte Links,
   Sicherungen) und benennt sie in `….old` um. Vormerkungen kommen nur aus dem zuletzt benutzten
   Ordner, und keine, wenn dessen Datei beschädigt ist: Das Review fand, dass eine alte, nie mehr
-  gesehene Vormerkung (z.B. „löschen“) sonst beim nächsten `a` liefe. Zwei weitere Reviews fanden
-  Lücken bei beschädigten, gesperrten und alten Dateien; jetzt liest die Zusammenführung die alten
-  Dateien nur (`mode=ro`), prüft sie mit `quick_check`, lässt beschädigte liegen und bricht bei
-  einer gesperrten Datei mit Meldung ab (der nächste Start versucht es wieder). Eine Sperrdatei
+  gesehene Vormerkung (z.B. „löschen“) sonst beim nächsten `a` liefe. Drei weitere Reviews fanden
+  Lücken bei beschädigten, gesperrten, unlesbaren und alten Dateien und bei einem Journal, das ein
+  Absturz hinterließ. Jetzt öffnet die Zusammenführung Kopien der alten Dateien (SQLite rollt ein
+  solches Journal dort zurück, das Original bleibt gleich), prüft sie mit `quick_check`, lässt
+  beschädigte und unlesbare liegen und bricht bei einer gesperrten Datei oder voller Platte ab (der
+  nächste Start versucht es wieder). Eine Sperrdatei
   verhindert, dass zwei gleichzeitige Starts zusammenführen. Bewusst so gelassen: Zieht ein Profil
   an einen anderen Pfad um, beginnt sein Zustand leer (Firefox-Profile ziehen selten um; vorher
   überlebte der Zustand einen Umzug, aber keinen Neustart). Mit dem Endstand an einer Kopie von

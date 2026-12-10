@@ -712,12 +712,16 @@ def test_a_busy_old_state_file_is_shown_instead_of_a_crash(profile: Profile, mon
     def busy(profile):
         raise store.StateBusy("busy")
 
-    monkeypatch.setattr(store.Store, "profile_dir", staticmethod(busy))
-
-    async def go() -> list[str]:
+    async def go() -> tuple[list[str], object, str]:
         app = BookmarkDoctor(profile)
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
-            return [n.message for n in app._notifications]
+            before = app.session, app.sub_title
+            monkeypatch.setattr(store.Store, "profile_dir", staticmethod(busy))
+            app.load_profile(Profile("other", profile.path))
+            await pilot.pause()
+            assert (app.session, app.sub_title) == before  # the profile shown before stays
+            return [n.message for n in app._notifications], app.session, app.sub_title
 
-    assert "busy" in asyncio.run(go())
+    messages, session, _ = asyncio.run(go())
+    assert "busy" in messages and session is not None
