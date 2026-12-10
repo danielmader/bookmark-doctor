@@ -12,8 +12,9 @@ from bookmark_doctor.checker import (
     CheckResult,
     Status,
     searched_with_a_word,
+    told_for_the_search,
 )
-from bookmark_doctor.i18n import msg, t
+from bookmark_doctor.i18n import t
 from bookmark_doctor.places import open_for_write
 from bookmark_doctor.profiles import Profile
 from bookmark_doctor.store import Store
@@ -100,18 +101,23 @@ async def _look(viewer: firefox.Viewer, url: str) -> tuple[firefox.PageView | No
     if not search.is_template(url):
         return await viewer.look(url), None
 
-    async def ask(word: str) -> firefox.PageView | None:
-        return await viewer.look(search.address(url, word))
+    shown: tuple[str, firefox.PageView] | None = None
 
-    found = await search.first_found(url, ask, lambda view: view.http_status)
+    async def ask(word: str) -> firefox.PageView | None:
+        nonlocal shown
+        view = await viewer.look(search.address(url, word))
+        if view is not None:
+            shown = word, view
+        return view
+
+    # a later word that shows nothing leaves the page of the word before
+    found = await search.first_found(url, ask, lambda view: view.http_status) or shown
     return (None, None) if found is None else (found[1], found[0])
 
 
 def _told_for_the_search(result: CheckResult, word: str) -> CheckResult:
-    final = result.final_url and search.template_of(result.final_url, result.url, word)
-    return replace(
-        result, notes=(*result.notes, msg("note.search_probe", word=word)), final_url=final or result.final_url,
-    )
+    notes, final = told_for_the_search(result.url, word, result.notes, result.final_url)
+    return replace(result, notes=notes, final_url=final)
 
 
 @dataclass

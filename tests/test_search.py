@@ -62,6 +62,10 @@ def test_a_word_that_already_stands_in_the_template_is_not_asked() -> None:
     assert search.words_for(TEMPLATE) == search.WORDS
 
 
+def test_the_test_word_is_always_asked() -> None:
+    assert search.words_for(f"https://{PROBE}.example/wasser/water?q=%s") == (PROBE,)
+
+
 def test_a_template_that_mixes_both_placeholders_cannot_be_checked() -> None:
     assert not search.checkable("https://example.com/%S?q=%s")  # nobody can tell where each goes back
 

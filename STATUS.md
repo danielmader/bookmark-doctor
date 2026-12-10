@@ -223,7 +223,9 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Schlüsselwort und Tags. Das erste Review fand: Ein Rückfallwort, das schon im Lesezeichen steht
   (z.B. im Rechnernamen), hätte `%s` an die falsche Stelle gesetzt; solche Wörter fragt das Tool
   jetzt nicht. Ältere Ergebnisse einer Suche (übersprungen oder mit wörtlichem `%s`) zählen nicht
-  mehr (`searched_with_a_word`): Die Suche steht unter „Noch nicht geprüft“.
+  mehr (`searched_with_a_word`): Die Suche steht unter „Noch nicht geprüft“. Das zweite Review
+  fand dieselbe Klasse auf der Seite des Ziels (ein Rückfallwort im neuen Rechnernamen): Ein
+  Vorschlag, den das Tool selbst nicht prüfen könnte, gilt als „Suchwörter verloren“.
 - Version 1.3.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #15 gemergt. Der
   signierte Tag `v1.3.0` zeigt auf den Merge-Commit von PR #15; das Release ist angelegt.
 - Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der

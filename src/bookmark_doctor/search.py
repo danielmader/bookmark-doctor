@@ -35,9 +35,13 @@ def checkable(url: str) -> bool:
 
 
 def words_for(template: str) -> tuple[str, ...]:
-    """The words to ask with, in order; a word that already stands in the template could not be found again."""
+    """The words to ask with, in order: the test word, then each fallback word not in the template.
+
+    A fallback word that already stands in the template could not be told apart from the search
+    words. The test word is always asked, so that there is always an answer.
+    """
     lowered = template.lower()
-    return tuple(w for w in WORDS if w not in lowered)
+    return (PROBE, *(w for w in FALLBACK_WORDS if w not in lowered))
 
 
 async def first_found[R](

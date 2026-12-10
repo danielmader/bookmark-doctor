@@ -317,7 +317,7 @@ def classify(url: str, f: Fetched, searching: bool = False) -> tuple[Status, Not
         return Status.OK, (), None
     if sent_home(url, f.final_url):
         return Status.SOFT404, (msg("note.to_home", url=f.final_url),), None
-    if _is_home(url) and _origin(url)[1].removeprefix("www.") == _origin(f.final_url)[1].removeprefix("www."):
+    if not searching and _is_home(url) and _origin(url)[1].removeprefix("www.") == _origin(f.final_url)[1].removeprefix("www."):
         # A home page that sends visitors on to a language or start page of its own site stays the
         # bookmark; such paths are not wanted in bookmarks (Mad, 2026-12-08). A new scheme or www is.
         if _origin(url) == _origin(f.final_url):
@@ -407,19 +407,34 @@ def searched_with_a_word(url: str, result: CheckResult) -> bool:
     )
 
 
-def _from_probe(template: str, o: Outcome, word: str) -> Outcome:
-    """The outcome of asking a search bookmark's site for `word`, told for the bookmark itself."""
-    asked = msg("note.search_probe", word=word)
+def told_for_the_search(
+    template: str, word: str, notes: Notes, final: str | None,
+) -> tuple[Notes, str | None]:
+    """Notes and landing address of asking a search bookmark's site for `word`, in the bookmark's terms.
+
+    Addresses that carry the word show the placeholder instead, and a note names the word.
+    """
 
     def back(text: str) -> str:
         return search.template_of(text, template, word) or text
 
-    notes = (*(Msg(n.key, tuple((k, back(v)) for k, v in n.args)) for n in o.notes), asked)
-    o = o._replace(final=back(o.final) if o.final else o.final)
+    told = (*(Msg(n.key, tuple((k, back(v)) for k, v in n.args)) for n in notes), _asked(word))
+    return told, back(final) if final else final
+
+
+def _asked(word: str) -> Msg:
+    return msg("note.search_probe", word=word)
+
+
+def _from_probe(template: str, o: Outcome, word: str) -> Outcome:
+    """The outcome of asking a search bookmark's site for `word`, told for the bookmark itself."""
+    asked = _asked(word)
+    notes, final = told_for_the_search(template, word, o.notes, o.final)
+    o = o._replace(final=final)
     if o.suggestion is None:
         return o._replace(notes=notes)
     moved = search.template_of(o.suggestion, template, word)
-    if moved is None:
+    if moved is None or not search.checkable(moved):  # e.g. the word stood in the new host name
         return o._replace(status=Status.SOFT404, notes=(msg("note.search_lost", url=o.suggestion), asked), suggestion=None)
     if moved == template:  # only the spelling of the search words changed
         return o._replace(status=Status.OK, notes=(asked,), suggestion=None)
@@ -496,6 +511,9 @@ class Checker:
                     self._pause_dns()
             else:
                 outcome = Outcome(Status.ERROR, (msg("note.dns_trouble"),))
+        if search.is_template(url) and not any(n.key == "note.search_probe" for n in outcome.notes):
+            # failed before any page (no DNS, an address httpx cannot read): it was asked all the same
+            outcome = outcome._replace(notes=(*outcome.notes, _asked(search.PROBE)))
         return CheckResult(
             url, outcome.status, outcome.notes, outcome.code, outcome.final, outcome.suggestion,
             started, time.time() - started, page_title=outcome.page_title, site_name=outcome.site_name,

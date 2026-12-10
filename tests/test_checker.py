@@ -5,7 +5,13 @@ import time
 import httpx
 import pytest
 
-from bookmark_doctor.checker import Checker, CheckResult, Status, page_names
+from bookmark_doctor.checker import (
+    Checker,
+    CheckResult,
+    Status,
+    page_names,
+    searched_with_a_word,
+)
 from bookmark_doctor.i18n import msg
 from bookmark_doctor.search import FALLBACK_WORDS, PROBE, WORDS
 
@@ -475,6 +481,42 @@ def test_a_search_behind_a_certificate_error_that_answers_404_is_not_dead() -> N
 def test_a_search_result_shows_where_it_lands_as_a_template() -> None:
     r = run(searched("https://search.example.com/find?q=%s"), SEARCH)
     assert r.final_url == "https://search.example.com/find?q=%s"
+
+
+def test_a_fallback_word_in_the_new_host_name_is_no_move() -> None:
+    def handler(req):
+        word = req.url.params.get("q")
+        if word in (PROBE, FALLBACK_WORDS[0]):
+            return html("<title>Nothing</title>", 404)
+        if word:
+            return httpx.Response(301, headers={"location": f"https://{word}.example/results"})
+        return html("<title>Results</title>")
+
+    r = run(handler, "https://old.example/find?q=%s")
+    assert (r.status, r.suggestion) == (Status.SOFT404, None)  # not https://%s.example/results
+
+
+@pytest.mark.parametrize("url", ["https://example.com:%s/", "https://xn--a.example/?q=%s"])
+def test_a_search_that_fails_before_any_page_still_counts_as_asked(url: str) -> None:
+    r = run(lambda req: html("ok"), url)
+    assert r.status is Status.ERROR
+    assert searched_with_a_word(url, r)
+
+
+def test_a_search_that_runs_out_of_dns_retries_still_counts_as_asked() -> None:
+    r = run(dns_failure(socket.EAI_AGAIN), SEARCH)
+    assert r.status is Status.ERROR
+    assert searched_with_a_word(SEARCH, r)
+
+
+def test_a_search_in_the_fragment_of_a_home_page_keeps_it_on_a_move() -> None:
+    def handler(req):
+        if req.url.scheme == "http":
+            return httpx.Response(301, headers={"location": str(req.url.copy_with(scheme="https"))})
+        return html("<title>Home</title>")
+
+    r = run(handler, "http://example.com/#q=%s")
+    assert (r.status, r.suggestion) == (Status.REDIRECT, "https://example.com/#q=%s")
 
 
 def test_a_search_bookmark_that_mixes_both_placeholders_is_skipped() -> None:

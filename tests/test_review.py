@@ -171,14 +171,15 @@ def test_parameters_allowed_on_the_old_host_survive_a_move_suggestion() -> None:
     assert row.suggestion == "https://new.example/?utm_source=1"
 
 
+ASKED = (msg("note.search_probe", word="bookmarkdoctorprobe"),)
+
+
 def test_a_search_bookmark_gets_no_move_suggestion_without_placeholder() -> None:
     url = "https://old.example/search?q=%s"
-    v = Verdict(CheckResult(url, Status.REDIRECT, suggestion="https://new.example/search?q=x", checked_at=1), 1, 1)
-    (row,) = build_rows([bm("g", url)], {url: v}, set(), {})
+    result = CheckResult(url, Status.REDIRECT, ASKED, suggestion="https://new.example/search?q=x", checked_at=1)
+    (row,) = build_rows([bm("g", url)], {url: Verdict(result, 1, 1)}, set(), {})
+    assert row.verdict is not None
     assert row.suggestion is None  # taking it would break the keyword search
-
-
-ASKED = (msg("note.search_probe", word="bookmarkdoctorprobe"),)
 
 
 def test_a_moved_search_bookmark_is_offered_its_new_template() -> None:

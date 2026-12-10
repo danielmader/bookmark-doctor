@@ -13,6 +13,7 @@ import pytest
 from bookmark_doctor import actions, firefox, search
 from bookmark_doctor.checker import CheckResult, Status
 from bookmark_doctor.firefox import Marionette, PageView, judge
+from bookmark_doctor.i18n import render
 from bookmark_doctor.search import FALLBACK_WORDS, PROBE
 from bookmark_doctor.store import Store
 
@@ -221,6 +222,36 @@ def test_a_firefox_verdict_on_a_search_tells_the_word_and_where_it_landed(tmp_pa
     (result,) = asyncio.run(actions.verify_in_firefox(Store(tmp_path / "s.sqlite"), [template], None, open_firefox))
     assert result.final_url == "https://search.example.com/search?q=%s"
     assert "note.search_probe" in [n.key for n in result.notes]
+
+
+def test_firefox_keeps_the_test_word_page_when_a_later_word_shows_nothing(tmp_path: Path) -> None:
+    template = "https://example.com/search?q=%s"
+
+    class Viewer:
+        async def look(self, url: str) -> PageView | None:
+            return view("Nothing here", final=url, code=404) if PROBE in url else None
+
+    @asynccontextmanager
+    async def open_firefox():
+        yield Viewer()
+
+    (result,) = asyncio.run(actions.verify_in_firefox(Store(tmp_path / "s.sqlite"), [template], None, open_firefox))
+    assert result.status is Status.SOFT404
+
+
+def test_a_firefox_verdict_on_a_search_names_the_page_as_a_template(tmp_path: Path) -> None:
+    template = "https://example.com/search?q=%s"
+
+    class Viewer:
+        async def look(self, url: str) -> PageView | None:
+            return view("", "Some results", final=url)
+
+    @asynccontextmanager
+    async def open_firefox():
+        yield Viewer()
+
+    (result,) = asyncio.run(actions.verify_in_firefox(Store(tmp_path / "s.sqlite"), [template], None, open_firefox))
+    assert render(result.notes[:1]) == "Firefox shows the page: https://example.com/search?q=%s"
 
 
 def test_a_firefox_verdict_on_a_search_from_before_searches_were_asked_is_not_kept(tmp_path: Path) -> None:
