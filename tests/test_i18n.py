@@ -60,7 +60,7 @@ STORED_NOTE_KEYS = (
     "note.parked", "note.soft404_title", "note.to_home", "note.moved", "note.home_forwards", "note.temp_redirect", "note.not_web",
     "note.search_template", "note.dns_trouble", "note.no_answer", "note.unresolvable", "note.no_domain",
     "note.connect_failed", "note.http_error", "note.cert_chain", "note.cert_local", "note.cert_warns",
-    "note.cert", "note.http_only", "note.search_probe", "note.search_lost",
+    "note.cert", "note.http_only", "note.search_probe", "note.search_lost", "note.search_answers",
 )
 
 

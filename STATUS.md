@@ -213,26 +213,20 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Neustart). Mit dem Endstand an einer Kopie von Mads Ordnern nachgeprüft: 9998 Prüfungen,
   16 ignorierte Links, keine Vormerkung; die alten Dateien blieben Byte für Byte gleich.
 - Such-Lesezeichen ziehen mit um (Mad, 2026-12-10: gewünscht, wenn die neue Adresse das `%s`
-  behält; auf `testing`, PR mit Version 1.4.0). `search.py`: Das Tool fragt mit dem Testwort
-  `bookmarkdoctorprobe` und übersetzt das Ziel zurück, nur wenn das Wort dort so oft steht wie
-  `%s` im Lesezeichen. Bei 404/410 fragt es noch mit „wasser“ und „water“ (ein Thesaurus antwortet
-  404 auf ein unbekanntes Wort). 404/410 und „nicht gefunden“ im Titel machen eine Suche nie „tot“.
-  `f` fragt genauso. An Mads 23 Such-Lesezeichen (Wegwerf-Datenbank, Endstand des Codes,
-  2026-12-10): 12 ok, 3 umgezogen mit `%s`-Vorschlag, 7 Botschutz, 1 Fehler; Firefox zeigte von
-  den 8 Botschutz- und Fehler-Links 6 als ok, 2 sperren auch Firefox.
-  `scripts/firefox_oracle.py` zieht ein Such-Lesezeichen um: Firefox 162 behält `%s`,
-  Schlüsselwort und Tags. Das erste Review fand: Ein Rückfallwort, das schon im Lesezeichen steht
-  (z.B. im Rechnernamen), hätte `%s` an die falsche Stelle gesetzt; solche Wörter fragt das Tool
-  jetzt nicht. Ältere Ergebnisse einer Suche (übersprungen oder mit wörtlichem `%s`) zählen nicht
-  mehr (`searched_with_a_word`): Die Suche steht unter „Noch nicht geprüft“. Zwei weitere
-  Reviews fanden Fälle derselben Klassen: das Wort im neuen Rechnernamen oder in einem längeren
-  Wort, Fehlschläge ohne Suchwort-Notiz (galten als ungeprüft), ein Fragment hinter einer
-  Startseite, Seitentitel und Firefox-Notizen mit dem Testwort, und Firefox, das die Seite des
-  Testworts verwarf. Jetzt geht jede Adresse durch `search.template_of` (nur ein prüfbares
-  Ergebnis; ein Rückfallwort nicht als Teil eines längeren Worts, neben `%XX`, Ziffer oder `_`
-  aber schon, sonst brach z.B. eine Suche nach `%22%s%22`), Titel und Notizen ersetzen das Wort
-  überall (`search.back`), jedes Ergebnis einer Suche trägt die Suchwort-Notiz, und Firefox
-  behält die Seite des letzten Worts, die sich beurteilen lässt.
+  behält; auf `testing`, PR mit Version 1.4.0). Regel in `search.py`: Das Tool fragt mit dem
+  Testwort `bookmarkdoctorprobe`; nur dieses Wort wird je in `%s` zurückübersetzt
+  (`search.template_of`: so oft wie `%s`, Ergebnis selbst prüfbar). Bei 404/410 fragt es noch mit
+  „wasser“ und „water“, nur um zu sehen, ob die Suche antwortet (ein Thesaurus antwortet 404 auf
+  ein unbekanntes Wort); daraus entsteht nie ein Vorschlag. `f` fragt genauso. Ältere Ergebnisse
+  einer Suche zählen nicht (`searched_with_a_word`). `scripts/firefox_oracle.py` zieht ein
+  Such-Lesezeichen um: Firefox 162 behält `%s`, Schlüsselwort und Tags. An Mads 23
+  Such-Lesezeichen (Wegwerf-Datenbank, 2026-12-10, Code nach dem Umbau): 14 ok, 2 umgezogen mit
+  `%s`-Vorschlag, 7 Botschutz; Firefox zeigte davon 5 als ok, 2 sperren auch Firefox.
+  Entscheidung (Mad, 2026-12-10): Zuerst übersetzte das Tool auch die Rückfallwörter zurück. Fünf
+  Review-Runden fanden dabei immer neue Sonderfälle (Wort im Rechnernamen, in längeren Wörtern,
+  neben `%XX`-Kodierungen); Mad fand das nicht vertrauenswürdig. Darum der Umbau auf die eine
+  Regel oben; dafür bekommt eine Suche, die nur über ein Rückfallwort antwortet, keinen
+  Umzugsvorschlag.
 - Version 1.3.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #15 gemergt. Der
   signierte Tag `v1.3.0` zeigt auf den Merge-Commit von PR #15; das Release ist angelegt.
 - Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der

@@ -12,8 +12,8 @@ from bookmark_doctor.checker import (
     page_names,
     searched_with_a_word,
 )
-from bookmark_doctor.i18n import msg, render
-from bookmark_doctor.search import FALLBACK_WORDS, PROBE, WORDS
+from bookmark_doctor.i18n import msg
+from bookmark_doctor.search import FALLBACK_WORDS, PROBE
 
 
 def make_checker(handler, resolve=None, **kwargs) -> Checker:
@@ -397,60 +397,47 @@ def test_a_search_that_finds_nothing_with_404_is_not_dead(code: int) -> None:
     assert run(lambda req: html("<title>No results</title>", code), SEARCH).status is Status.SOFT404
 
 
-def test_a_search_that_answers_404_for_the_test_word_is_asked_for_a_real_word() -> None:
+def thesaurus(fallback: httpx.Response | None = None):
+    """A search that finds nothing for the test word (404) and answers the fallback words."""
     asked: list[str] = []
 
     def handler(req):
-        word = req.url.params.get("q") or req.url.path.rsplit("/", 1)[-1]
+        word = req.url.params["q"]
         asked.append(word)
-        if req.url.path == "/search":
-            return httpx.Response(301, headers={"location": f"https://example.com/words/{word}"})
-        return html("<title>Words</title>", 404 if word == PROBE else 200)
-
-    r = run(handler, SEARCH)
-    assert asked[:2] == [PROBE, PROBE]
-    word = asked[2]
-    assert word in FALLBACK_WORDS
-    assert (r.status, r.suggestion) == (Status.REDIRECT, "https://example.com/words/%s")
-    assert msg("note.search_probe", word=word) in r.notes
-
-
-@pytest.mark.parametrize("title", ["Nichts gefunden – Seite nicht gefunden", "Search: not found"])
-def test_a_search_page_that_found_nothing_is_ok(title: str) -> None:
-    assert run(lambda req: html(f"<title>{title}</title>"), SEARCH).status is Status.OK
-
-
-def test_a_fallback_word_inside_the_template_is_not_asked() -> None:
-    asked: list[str] = []
-
-    def handler(req):
-        word = req.url.params.get("q")
-        if word:
-            asked.append(word)
         if word == PROBE:
-            return html("<title>Nothing</title>", 404)
-        if req.url.path == "/suche":
-            return httpx.Response(301, headers={"location": "https://abwasser.example.de/lexikon/h2o"})
-        return html("<title>Lexikon</title>")
+            return html("<title>Unknown word</title>", 404)
+        return fallback or httpx.Response(301, headers={"location": f"https://example.com/words/{word}"})
 
-    r = run(handler, "https://abwasser.example.de/suche?q=%s")
-    assert "wasser" not in asked
-    assert (r.status, r.suggestion) == (Status.SOFT404, None)  # not https://ab%s.example.de/…
+    def words_page(req):
+        return html("<title>Words</title>")
+
+    def route(req):
+        return words_page(req) if req.url.path.startswith("/words/") else handler(req)
+
+    return route, asked
+
+
+def test_a_search_that_answers_a_real_word_but_not_the_test_word_works() -> None:
+    handler, asked = thesaurus()
+    r = run(handler, SEARCH)
+    assert asked == [PROBE, FALLBACK_WORDS[0]]
+    assert (r.status, r.suggestion) == (Status.OK, None)  # a fallback word never makes a suggestion
+    assert msg("note.search_answers", code=404, word=FALLBACK_WORDS[0]) in r.notes
 
 
 def test_a_search_that_finds_no_word_asks_every_word() -> None:
-    asked: list[str] = []
-
-    def handler(req):
-        asked.append(req.url.params["q"])
-        return html("<title>Nothing</title>", 404)
-
+    handler, asked = thesaurus(html("<title>Nothing</title>", 404))
     r = run(handler, SEARCH)
-    assert asked == list(WORDS)
+    assert asked == [PROBE, *FALLBACK_WORDS]
     assert r.status is Status.SOFT404
 
 
-def test_a_dns_hiccup_on_a_later_word_asks_again() -> None:
+def test_a_fallback_word_behind_a_bot_check_leaves_the_test_word_verdict() -> None:
+    handler, _ = thesaurus(html("<title>Just a moment...</title>", 403))
+    assert run(handler, SEARCH).status is Status.SOFT404
+
+
+def test_a_dns_hiccup_on_a_fallback_word_asks_again() -> None:
     asked: list[str] = []
 
     def handler(req):
@@ -462,8 +449,17 @@ def test_a_dns_hiccup_on_a_later_word_asks_again() -> None:
 
     r = run(handler, SEARCH)
     assert r.status is Status.OK
-    assert msg("note.search_probe", word=FALLBACK_WORDS[0]) in r.notes
     assert asked.count(FALLBACK_WORDS[0]) == 2
+
+
+def test_the_test_word_in_the_new_host_name_is_no_move() -> None:
+    r = run(searched(f"https://{PROBE}.example/results"), SEARCH)
+    assert (r.status, r.suggestion) == (Status.SOFT404, None)  # not https://%s.example/results
+
+
+@pytest.mark.parametrize("title", ["Nichts gefunden – Seite nicht gefunden", "Search: not found"])
+def test_a_search_page_that_found_nothing_is_ok(title: str) -> None:
+    assert run(lambda req: html(f"<title>{title}</title>"), SEARCH).status is Status.OK
 
 
 def test_a_search_behind_a_certificate_error_that_answers_404_is_not_dead() -> None:
@@ -483,21 +479,8 @@ def test_a_search_result_shows_where_it_lands_as_a_template() -> None:
     assert r.final_url == "https://search.example.com/find?q=%s"
 
 
-def test_a_fallback_word_in_the_new_host_name_is_no_move() -> None:
-    def handler(req):
-        word = req.url.params.get("q")
-        if word in (PROBE, FALLBACK_WORDS[0]):
-            return html("<title>Nothing</title>", 404)
-        if word:
-            return httpx.Response(301, headers={"location": f"https://{word}.example/results"})
-        return html("<title>Results</title>")
-
-    r = run(handler, "https://old.example/find?q=%s")
-    assert (r.status, r.suggestion) == (Status.SOFT404, None)  # not https://%s.example/results
-
-
-@pytest.mark.parametrize("url", ["https://example.com:%s/", "https://xn--a.example/?q=%s"])
-def test_a_search_that_fails_before_any_page_still_counts_as_asked(url: str) -> None:
+def test_a_search_that_fails_before_any_page_still_counts_as_asked() -> None:
+    url = "https://xn--a.example/?q=%s"
     r = run(lambda req: html("ok"), url)
     assert r.status is Status.ERROR
     assert searched_with_a_word(url, r)
@@ -519,40 +502,6 @@ def test_a_search_in_the_fragment_of_a_home_page_keeps_it_on_a_move() -> None:
     assert (r.status, r.suggestion) == (Status.REDIRECT, "https://example.com/#q=%s")
 
 
-def word_to_host(code: int):
-    """A search whose test word gets 404 and whose last fallback word leads to a host of that name."""
-
-    def handler(req):
-        word = req.url.params.get("q")
-        if word in (PROBE, FALLBACK_WORDS[0]):
-            return html("<title>Nothing</title>", 404)
-        if word:
-            return httpx.Response(code, headers={"location": f"https://{word}.example/results"})
-        return html("<title>Results</title>")
-
-    return handler
-
-
-@pytest.mark.parametrize("code", [301, 302])
-def test_a_word_in_the_new_host_name_is_shown_as_it_is(code: int) -> None:
-    r = run(word_to_host(code), "https://old.example/find?q=%s")
-    assert r.final_url == f"https://{FALLBACK_WORDS[1]}.example/results"
-    assert "%s." not in render(r.notes)
-
-
-def test_a_word_inside_a_longer_word_is_no_move() -> None:
-    def handler(req):
-        word = req.url.params.get("q")
-        if word == PROBE:
-            return html("<title>Nothing</title>", 404)
-        if word:
-            return httpx.Response(301, headers={"location": f"https://example.com/topics/{word}fall"})
-        return html("<title>Topic</title>")
-
-    r = run(handler, SEARCH)
-    assert (r.status, r.suggestion) == (Status.SOFT404, None)  # not https://example.com/topics/%sfall
-
-
 def test_a_phrase_search_that_moved_to_https_keeps_its_quotes() -> None:
     def handler(req):
         if req.url.scheme == "http":
@@ -571,6 +520,22 @@ def test_a_search_page_title_python_cannot_split_does_not_end_the_check() -> Non
 def test_a_search_page_title_shows_the_placeholder() -> None:
     r = run(lambda req: html(f"<title>Results for {PROBE}</title>"), SEARCH)
     assert r.page_title == "Results for %s"
+
+
+def test_an_address_python_cannot_split_does_not_end_the_run() -> None:
+    async def go():
+        async with make_checker(lambda req: html("<title>Fine</title>")) as c:
+            return await c.check_many(["http://[bad/x", "https://example.com/"])
+
+    results = asyncio.run(go())
+    assert [r.status for r in results] == [Status.ERROR, Status.OK]
+
+
+def test_a_search_with_the_placeholder_in_the_port_is_skipped() -> None:
+    def handler(req):
+        raise AssertionError("fetched")
+
+    assert run(handler, "https://example.com:%s/").status is Status.SKIPPED
 
 
 def test_a_search_bookmark_that_mixes_both_placeholders_is_skipped() -> None:

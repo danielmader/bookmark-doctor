@@ -1,22 +1,22 @@
 """Search bookmarks: Firefox keyword searches, where %s (or %S) stands for the search words.
 
-Such a bookmark is checked by asking the site for a test word. Where the search
-ended up tells whether it moved, and the test word in the new address shows
-where the placeholder goes.
+Such a bookmark is checked by asking the site for the test word. Only the test word, which no
+site uses for anything else, ever turns back into the placeholder: a new address is suggested
+only when it stands there exactly where %s stood. The fallback words only tell whether the
+search answers at all.
 """
 
 import re
-from collections.abc import Awaitable, Callable
 from urllib.parse import urlsplit
 
 # Lower-case letters only: no escaping and no case folding of a site changes how it is found again.
 PROBE = "bookmarkdoctorprobe"
 # Asked when the test word gets 404 or 410: a thesaurus answered 404 for a word it does not know
-# and 200 for a real one (2026-12-10). Words of the two languages of the tool.
+# and 200 for a real one (2026-12-10). Never turned back into the placeholder.
 FALLBACK_WORDS = ("wasser", "water")
-WORDS = (PROBE, *FALLBACK_WORDS)
-NOT_FOUND = frozenset({404, 410})  # an answer that sends the check on to the next word
+NOT_FOUND = frozenset({404, 410})
 _PLACEHOLDER = re.compile("%s", re.IGNORECASE)  # never a valid %-escape, so always the placeholder
+_PROBE = re.compile(PROBE, re.IGNORECASE)
 
 
 def is_template(url: str) -> bool:
@@ -24,46 +24,19 @@ def is_template(url: str) -> bool:
 
 
 def checkable(url: str) -> bool:
-    """Links, and search bookmarks that can be asked with a word and told back.
+    """Links, and search bookmarks that can be asked with the test word and told back.
 
-    Not when the placeholder is part of the host name (the word would name a host that does not
-    exist), nor when %s and %S are mixed (no one can tell which goes back where).
+    Not when the placeholder stands before the path, in host name, port or login (the word would
+    name a server that does not exist), nor when %s and %S are mixed (no one can tell which goes
+    back where).
     """
     if not is_template(url):
         return True
     try:
-        host = urlsplit(url).hostname or ""
+        server = urlsplit(url).netloc
     except ValueError:  # e.g. a broken IPv6 host
         return False
-    return not is_template(host) and len(set(_PLACEHOLDER.findall(url))) == 1
-
-
-def words_for(template: str) -> tuple[str, ...]:
-    """The words to ask with, in order: the test word, then each fallback word not in the template.
-
-    A fallback word that already stands in the template could not be told apart from the search
-    words. The test word is always asked, so that there is always an answer.
-    """
-    lowered = template.lower()
-    return (PROBE, *(w for w in FALLBACK_WORDS if w not in lowered))
-
-
-async def first_found[R](
-    template: str, ask: Callable[[str], Awaitable[R | None]], code: Callable[[R], int | None],
-) -> tuple[str, R] | None:
-    """Ask with each word of `words_for` until the answer is not 404 or 410; the word with its answer.
-
-    None as soon as `ask` gives None, so that the caller can retry or give up.
-    """
-    found = None
-    for word in words_for(template):
-        answer = await ask(word)
-        if answer is None:
-            return None
-        found = word, answer
-        if code(answer) not in NOT_FOUND:
-            break
-    return found
+    return not is_template(server) and len(set(_PLACEHOLDER.findall(url))) == 1
 
 
 def address(url: str, word: str = PROBE) -> str:
@@ -71,37 +44,20 @@ def address(url: str, word: str = PROBE) -> str:
     return _PLACEHOLDER.sub(word, url)
 
 
-def template_of(url: str, template: str, word: str = PROBE) -> str | None:
-    """`url` with `word` turned back into the placeholder of `template`.
+def template_of(url: str, template: str) -> str | None:
+    """`url` with the test word turned back into the placeholder of `template`.
 
-    None when nobody can tell where the search words go: `word` does not stand in `url` as a word
-    of its own exactly as often as the placeholder stands in `template`, `template` mixes %s and %S,
-    or the result could not be checked itself (for example the word stood in the host name).
+    None unless the test word stands in `url` exactly as often as the placeholder in `template`
+    and the result is `checkable`.
     """
-    asked = _occurrences(word)
     marks = set(_PLACEHOLDER.findall(template))
-    if len(marks) != 1 or len(asked.findall(url)) != len(_PLACEHOLDER.findall(template)):
+    if len(marks) != 1 or len(_PROBE.findall(url)) != len(_PLACEHOLDER.findall(template)):
         return None
-    mark = marks.pop()
-    told = asked.sub(lambda _: mark, url)
+    told = back(url, template)
     return told if checkable(told) else None
 
 
-def back(text: str, template: str, word: str) -> str:
-    """`text` with the placeholder in place of `word`, to show; an address only where `template_of` can tell."""
-    if text.startswith(("http://", "https://")):
-        return template_of(text, template, word) or text
+def back(text: str, template: str) -> str:
+    """`text` with the placeholder of `template` wherever the test word stands, to show it."""
     mark = _PLACEHOLDER.search(template)
-    return _occurrences(word).sub(lambda _: mark[0], text) if mark else text
-
-
-def _occurrences(word: str) -> re.Pattern[str]:
-    """Where `word` stands in an answer: the test word anywhere, a fallback word only on its own.
-
-    A fallback word next to a letter is part of a longer word ("wasserfall"); a letter that ends a
-    %XX escape ("%3Awasser") or a digit or underscore ("tag_wasser") does not count as one.
-    """
-    if word == PROBE:  # no site uses it for anything else
-        return re.compile(re.escape(word), re.IGNORECASE)
-    alone = r"(?:(?<=%[0-9A-Fa-f]{2})|(?<![^\W\d_]))" + re.escape(word) + r"(?![^\W\d_])"
-    return re.compile(alone, re.IGNORECASE)
+    return _PROBE.sub(lambda _: mark[0], text) if mark else text

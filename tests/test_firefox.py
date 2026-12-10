@@ -205,7 +205,9 @@ def test_firefox_asks_a_real_word_when_the_test_word_is_not_found(tmp_path: Path
     store = Store(tmp_path / "s.sqlite")
     asyncio.run(actions.verify_in_firefox(store, [template], None, open_firefox))
     assert looked == [search.address(template), search.address(template, FALLBACK_WORDS[0])]
-    assert store.verdicts()[template].result.status is Status.OK
+    result = store.verdicts()[template].result
+    assert (result.status, result.suggestion) == (Status.OK, None)
+    assert "note.search_answers" in [n.key for n in result.notes]
 
 
 def test_a_firefox_verdict_on_a_search_tells_the_word_and_where_it_landed(tmp_path: Path) -> None:

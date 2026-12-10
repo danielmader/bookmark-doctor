@@ -407,34 +407,37 @@ def searched_with_a_word(url: str, result: CheckResult) -> bool:
     )
 
 
-def told_for_the_search(template: str, word: str, notes: Notes) -> Notes:
-    """The notes of asking a search bookmark's site for `word`, in the bookmark's terms.
+def told_for_the_search(template: str, notes: Notes) -> Notes:
+    """The notes of asking a search bookmark's site for the test word, in the bookmark's terms.
 
-    Addresses and titles that carry the word show the placeholder instead, and a note names the word.
+    The test word shows as the placeholder, and a note says that the test word was asked.
     """
-    told = (Msg(n.key, tuple((k, search.back(v, template, word)) for k, v in n.args)) for n in notes)
-    return (*told, _asked(word))
+    told = (Msg(n.key, tuple((k, search.back(v, template)) for k, v in n.args)) for n in notes)
+    return (*told, ASKED)
 
 
-def _asked(word: str) -> Msg:
-    return msg("note.search_probe", word=word)
+ASKED = msg("note.search_probe", word=search.PROBE)
 
 
-def _from_probe(template: str, o: Outcome, word: str) -> Outcome:
-    """The outcome of asking a search bookmark's site for `word`, told for the bookmark itself."""
-    asked = _asked(word)
-    notes = told_for_the_search(template, word, o.notes)
+def _from_probe(template: str, o: Outcome) -> Outcome:
+    """The outcome of asking a search bookmark's site for the test word, told for the bookmark itself."""
+    notes = told_for_the_search(template, o.notes)
     o = o._replace(
-        final=o.final and search.back(o.final, template, word), page_title=search.back(o.page_title, template, word),
+        final=o.final and search.back(o.final, template), page_title=search.back(o.page_title, template),
     )
     if o.suggestion is None:
         return o._replace(notes=notes)
-    moved = search.template_of(o.suggestion, template, word)
+    moved = search.template_of(o.suggestion, template)
     if moved is None:
-        return o._replace(status=Status.SOFT404, notes=(msg("note.search_lost", url=o.suggestion), asked), suggestion=None)
+        return o._replace(status=Status.SOFT404, notes=(msg("note.search_lost", url=o.suggestion), ASKED), suggestion=None)
     if moved == template:  # only the spelling of the search words changed
-        return o._replace(status=Status.OK, notes=(asked,), suggestion=None)
+        return o._replace(status=Status.OK, notes=(ASKED,), suggestion=None)
     return o._replace(notes=notes, suggestion=moved)
+
+
+def _answers(o: Outcome) -> bool:
+    """A fallback word found something: the search works, wherever it now lives."""
+    return o.status in (Status.OK, Status.REDIRECT)
 
 
 def _failed(exc: Exception) -> Outcome:
@@ -486,8 +489,12 @@ class Checker:
 
     async def check(self, url: str) -> CheckResult:
         started = time.time()
-        host = urlsplit(url).hostname or ""
-        if urlsplit(url).scheme not in ("http", "https") or not host:
+        try:
+            parts = urlsplit(url)
+            host = parts.hostname or ""
+        except ValueError as exc:  # e.g. a broken IPv6 host; one such bookmark must not end the run
+            return CheckResult(url, Status.ERROR, _failed(exc).notes, checked_at=started)
+        if parts.scheme not in ("http", "https") or not host:
             return CheckResult(url, Status.SKIPPED, (msg("note.not_web"),), checked_at=started)
         if not search.checkable(url):
             return CheckResult(url, Status.SKIPPED, (msg("note.search_template"),), checked_at=started)
@@ -507,9 +514,9 @@ class Checker:
                     self._pause_dns()
             else:
                 outcome = Outcome(Status.ERROR, (msg("note.dns_trouble"),))
-        if search.is_template(url) and not any(n.key == "note.search_probe" for n in outcome.notes):
+        if search.is_template(url) and ASKED not in outcome.notes:
             # failed before any page (no DNS, an address httpx cannot read): it was asked all the same
-            outcome = outcome._replace(notes=(*outcome.notes, _asked(search.PROBE)))
+            outcome = outcome._replace(notes=(*outcome.notes, ASKED))
         return CheckResult(
             url, outcome.status, outcome.notes, outcome.code, outcome.final, outcome.suggestion,
             started, time.time() - started, page_title=outcome.page_title, site_name=outcome.site_name,
@@ -526,16 +533,23 @@ class Checker:
     async def _attempt(self, url: str, host: str) -> Outcome | None:
         """One attempt; None means a temporary DNS failure worth retrying.
 
-        A search bookmark asks for the test word, and for a real word when the test word is not found.
+        A search bookmark asks for the test word. When that gets 404 or 410, a fallback word only
+        tells whether the search answers at all; nothing else is taken from its answer.
         """
         if not search.is_template(url):
             return await self._check(url, host)
-
-        async def ask(word: str) -> Outcome | None:
-            return await self._check(search.address(url, word), host, searching=True)
-
-        found = await search.first_found(url, ask, lambda o: o.code)
-        return None if found is None else _from_probe(url, found[1], found[0])
+        probe = await self._check(search.address(url), host, searching=True)
+        if probe is None:
+            return None
+        if probe.code in search.NOT_FOUND:
+            for word in search.FALLBACK_WORDS:
+                other = await self._check(search.address(url, word), host, searching=True)
+                if other is None:
+                    return None
+                if _answers(other):
+                    note = msg("note.search_answers", code=probe.code, word=word)
+                    return Outcome(Status.OK, (note, ASKED), other.code)
+        return _from_probe(url, probe)
 
     async def _check(self, url: str, host: str, searching: bool = False) -> Outcome | None:
         """One attempt; None means a temporary DNS failure worth retrying."""
