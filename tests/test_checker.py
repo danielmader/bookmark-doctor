@@ -12,7 +12,7 @@ from bookmark_doctor.checker import (
     page_names,
     searched_with_a_word,
 )
-from bookmark_doctor.i18n import msg
+from bookmark_doctor.i18n import msg, render
 from bookmark_doctor.search import FALLBACK_WORDS, PROBE, WORDS
 
 
@@ -517,6 +517,45 @@ def test_a_search_in_the_fragment_of_a_home_page_keeps_it_on_a_move() -> None:
 
     r = run(handler, "http://example.com/#q=%s")
     assert (r.status, r.suggestion) == (Status.REDIRECT, "https://example.com/#q=%s")
+
+
+def word_to_host(code: int):
+    """A search whose test word gets 404 and whose last fallback word leads to a host of that name."""
+
+    def handler(req):
+        word = req.url.params.get("q")
+        if word in (PROBE, FALLBACK_WORDS[0]):
+            return html("<title>Nothing</title>", 404)
+        if word:
+            return httpx.Response(code, headers={"location": f"https://{word}.example/results"})
+        return html("<title>Results</title>")
+
+    return handler
+
+
+@pytest.mark.parametrize("code", [301, 302])
+def test_a_word_in_the_new_host_name_is_shown_as_it_is(code: int) -> None:
+    r = run(word_to_host(code), "https://old.example/find?q=%s")
+    assert r.final_url == f"https://{FALLBACK_WORDS[1]}.example/results"
+    assert "%s." not in render(r.notes)
+
+
+def test_a_word_inside_a_longer_word_is_no_move() -> None:
+    def handler(req):
+        word = req.url.params.get("q")
+        if word == PROBE:
+            return html("<title>Nothing</title>", 404)
+        if word:
+            return httpx.Response(301, headers={"location": f"https://example.com/topics/{word}fall"})
+        return html("<title>Topic</title>")
+
+    r = run(handler, SEARCH)
+    assert (r.status, r.suggestion) == (Status.SOFT404, None)  # not https://example.com/topics/%sfall
+
+
+def test_a_search_page_title_shows_the_placeholder() -> None:
+    r = run(lambda req: html(f"<title>Results for {PROBE}</title>"), SEARCH)
+    assert r.page_title == "Results for %s"
 
 
 def test_a_search_bookmark_that_mixes_both_placeholders_is_skipped() -> None:

@@ -57,6 +57,19 @@ def test_no_template_when_the_test_word_does_not_map_back(url: str, template: st
     assert search.template_of(url, template) is None
 
 
+@pytest.mark.parametrize(("url", "word"), [
+    ("https://example.com/topics/wasserfall", "wasser"),  # part of a longer word
+    ("https://water.example/results?q=water", "water"),  # would put %s in the host name
+])
+def test_no_template_when_the_word_stands_where_no_search_words_go(url: str, word: str) -> None:
+    assert search.template_of(url, TEMPLATE, word) is None
+
+
+def test_text_without_a_template_stays_as_it_is() -> None:
+    assert search.back("https://example.com/topics/wasserfall", TEMPLATE, "wasser") == "https://example.com/topics/wasserfall"
+    assert search.back(f"Results for {PROBE}", TEMPLATE, PROBE) == "Results for %s"
+
+
 def test_a_word_that_already_stands_in_the_template_is_not_asked() -> None:
     assert search.words_for("https://abwasser.example.de/suche?q=%s") == (PROBE, "water")
     assert search.words_for(TEMPLATE) == search.WORDS

@@ -84,8 +84,9 @@ async def verify_in_firefox(
     results = []
     async with open_firefox() as viewer:
         for url in unique:
-            view, word = await _look(viewer, url)
-            result = firefox.judge(url, view, titles=(titles or {}).get(url, ()))
+            bookmark_titles = (titles or {}).get(url, ())
+            view, word = await _look(viewer, url, bookmark_titles)
+            result = firefox.judge(url, view, titles=bookmark_titles)
             if result is not None and word is not None:
                 result = _told_for_the_search(result, word)
             if result is not None:
@@ -96,7 +97,9 @@ async def verify_in_firefox(
     return results
 
 
-async def _look(viewer: firefox.Viewer, url: str) -> tuple[firefox.PageView | None, str | None]:
+async def _look(
+    viewer: firefox.Viewer, url: str, titles: Collection[str],
+) -> tuple[firefox.PageView | None, str | None]:
     """What Firefox shows for the link; a search bookmark asks as the plain check does, with which word."""
     if not search.is_template(url):
         return await viewer.look(url), None
@@ -106,18 +109,24 @@ async def _look(viewer: firefox.Viewer, url: str) -> tuple[firefox.PageView | No
     async def ask(word: str) -> firefox.PageView | None:
         nonlocal shown
         view = await viewer.look(search.address(url, word))
-        if view is not None:
-            shown = word, view
+        if view is None or firefox.judge(url, view, titles=titles) is None:
+            return None
+        shown = word, view
         return view
 
-    # a later word that shows nothing leaves the page of the word before
+    # a later word that shows nothing to judge leaves the page of the word before
     found = await search.first_found(url, ask, lambda view: view.http_status) or shown
     return (None, None) if found is None else (found[1], found[0])
 
 
 def _told_for_the_search(result: CheckResult, word: str) -> CheckResult:
-    notes, final = told_for_the_search(result.url, word, result.notes, result.final_url)
-    return replace(result, notes=notes, final_url=final)
+    def back(text: str) -> str:
+        return search.back(text, result.url, word)
+
+    return replace(
+        result, notes=told_for_the_search(result.url, word, result.notes),
+        final_url=result.final_url and back(result.final_url), page_title=back(result.page_title),
+    )
 
 
 @dataclass

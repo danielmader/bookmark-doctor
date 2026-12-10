@@ -70,12 +70,19 @@ def address(url: str, word: str = PROBE) -> str:
 def template_of(url: str, template: str, word: str = PROBE) -> str | None:
     """`url` with `word` turned back into the placeholder of `template`.
 
-    None when `word` does not stand in `url` exactly as often as the placeholder stands in
-    `template`, or when `template` mixes %s and %S: then nobody can tell where the search words go.
+    None when nobody can tell where the search words go: `word` does not stand in `url` as a word
+    of its own exactly as often as the placeholder stands in `template`, `template` mixes %s and %S,
+    or the result could not be checked itself (for example the word stood in the host name).
     """
-    asked = re.compile(re.escape(word), re.IGNORECASE)
+    asked = re.compile(rf"(?<!\w){re.escape(word)}(?!\w)", re.IGNORECASE)
     marks = set(_PLACEHOLDER.findall(template))
     if len(marks) != 1 or len(asked.findall(url)) != len(_PLACEHOLDER.findall(template)):
         return None
     mark = marks.pop()
-    return asked.sub(lambda _: mark, url)
+    told = asked.sub(lambda _: mark, url)
+    return told if checkable(told) else None
+
+
+def back(text: str, template: str, word: str) -> str:
+    """`text` with the placeholder in place of `word` where `template_of` can tell; else as it is."""
+    return template_of(text, template, word) or text

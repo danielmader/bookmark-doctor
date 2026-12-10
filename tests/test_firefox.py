@@ -239,6 +239,38 @@ def test_firefox_keeps_the_test_word_page_when_a_later_word_shows_nothing(tmp_pa
     assert result.status is Status.SOFT404
 
 
+def test_firefox_keeps_the_test_word_page_when_a_later_word_shows_no_text(tmp_path: Path) -> None:
+    template = "https://example.com/search?q=%s"
+
+    class Viewer:
+        async def look(self, url: str) -> PageView | None:
+            if PROBE in url:
+                return view("Nothing here", final=url, code=404)
+            return view("Loading", "", final=url, code=200)  # nothing to judge yet
+
+    @asynccontextmanager
+    async def open_firefox():
+        yield Viewer()
+
+    (result,) = asyncio.run(actions.verify_in_firefox(Store(tmp_path / "s.sqlite"), [template], None, open_firefox))
+    assert result.status is Status.SOFT404
+
+
+def test_a_firefox_verdict_on_a_search_shows_the_title_with_the_placeholder(tmp_path: Path) -> None:
+    template = "https://example.com/search?q=%s"
+
+    class Viewer:
+        async def look(self, url: str) -> PageView | None:
+            return view(f"Results for {PROBE}", final=url)
+
+    @asynccontextmanager
+    async def open_firefox():
+        yield Viewer()
+
+    (result,) = asyncio.run(actions.verify_in_firefox(Store(tmp_path / "s.sqlite"), [template], None, open_firefox))
+    assert result.page_title == "Results for %s"
+
+
 def test_a_firefox_verdict_on_a_search_names_the_page_as_a_template(tmp_path: Path) -> None:
     template = "https://example.com/search?q=%s"
 

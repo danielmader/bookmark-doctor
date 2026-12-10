@@ -407,19 +407,13 @@ def searched_with_a_word(url: str, result: CheckResult) -> bool:
     )
 
 
-def told_for_the_search(
-    template: str, word: str, notes: Notes, final: str | None,
-) -> tuple[Notes, str | None]:
-    """Notes and landing address of asking a search bookmark's site for `word`, in the bookmark's terms.
+def told_for_the_search(template: str, word: str, notes: Notes) -> Notes:
+    """The notes of asking a search bookmark's site for `word`, in the bookmark's terms.
 
-    Addresses that carry the word show the placeholder instead, and a note names the word.
+    Addresses and titles that carry the word show the placeholder instead, and a note names the word.
     """
-
-    def back(text: str) -> str:
-        return search.template_of(text, template, word) or text
-
-    told = (*(Msg(n.key, tuple((k, back(v)) for k, v in n.args)) for n in notes), _asked(word))
-    return told, back(final) if final else final
+    told = (Msg(n.key, tuple((k, search.back(v, template, word)) for k, v in n.args)) for n in notes)
+    return (*told, _asked(word))
 
 
 def _asked(word: str) -> Msg:
@@ -429,12 +423,14 @@ def _asked(word: str) -> Msg:
 def _from_probe(template: str, o: Outcome, word: str) -> Outcome:
     """The outcome of asking a search bookmark's site for `word`, told for the bookmark itself."""
     asked = _asked(word)
-    notes, final = told_for_the_search(template, word, o.notes, o.final)
-    o = o._replace(final=final)
+    notes = told_for_the_search(template, word, o.notes)
+    o = o._replace(
+        final=o.final and search.back(o.final, template, word), page_title=search.back(o.page_title, template, word),
+    )
     if o.suggestion is None:
         return o._replace(notes=notes)
     moved = search.template_of(o.suggestion, template, word)
-    if moved is None or not search.checkable(moved):  # e.g. the word stood in the new host name
+    if moved is None:
         return o._replace(status=Status.SOFT404, notes=(msg("note.search_lost", url=o.suggestion), asked), suggestion=None)
     if moved == template:  # only the spelling of the search words changed
         return o._replace(status=Status.OK, notes=(asked,), suggestion=None)

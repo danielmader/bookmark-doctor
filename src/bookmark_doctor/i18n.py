@@ -169,7 +169,8 @@ TEXTS: dict[str, dict[str, str]] = {
     "note.temp_redirect": {"en": "temporarily redirected to {url}", "de": "vorübergehend weitergeleitet nach {url}"},
     "note.not_web": {"en": "not an http(s) link", "de": "kein http(s)-Link"},
     "note.search_template": {
-        "en": "search bookmark: %s stands for the search words", "de": "Such-Lesezeichen: %s steht für die Suchwörter",
+        "en": "search bookmark that is not checked: %s stands in the host name, or %s and %S are mixed",
+        "de": "Such-Lesezeichen, nicht geprüft: %s steht im Rechnernamen, oder %s und %S sind gemischt",
     },
     "note.search_probe": {
         "en": "search bookmark: checked with the search word {word}",
