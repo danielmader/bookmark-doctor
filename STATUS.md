@@ -172,7 +172,7 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Auf `testing`, noch nicht gemergt.
 - Tags neu geordnet (Mad, 2026-12-10): Claude hat in Mads Profil 148 Tag-Änderungen vorgemerkt
   (ein Thema-Tag aufgeteilt, ein Art-Tag umbenannt). Noch nicht geschrieben; das macht Mad mit `a`.
-- Firefox prüft auch „Fehler“-Links (Mad, 2026-12-10, für PR #15). Anlass: ein Link einer Behörde,
+- Firefox prüft auch „Fehler“-Links (Mad, 2026-12-10, PR #15 mit Version 1.3.0, noch nicht gemergt). Anlass: ein Link einer Behörde,
   der in Firefox geht und unter „Fehler“ stand. httpx und curl bekamen am selben Abend abwechselnd
   Verbindungsabbruch, 504, Timeout und selten 200; ein Firefox ohne Fenster lud die Seite. `f` und
   `firefox` nehmen jetzt Botschutz und Fehler (`SECOND_OPINION`). Eine Seite ohne sichtbaren Text
