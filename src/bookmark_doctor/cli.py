@@ -16,7 +16,7 @@ from bookmark_doctor.review import (
     urls_to_check,
 )
 from bookmark_doctor.session import Session
-from bookmark_doctor.store import StateBusy
+from bookmark_doctor.store import OldStateError
 
 
 def choose_language(argv: list[str] | None) -> None:
@@ -86,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     assert profile is not None
     try:
         session = Session(profile)
-    except StateBusy as exc:
+    except OldStateError as exc:
         return _failed(exc)
     store = session.store
     if args.command in ("check", "firefox"):

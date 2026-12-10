@@ -226,9 +226,12 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "A write to this profile is already running.",
         "de": "In dieses Profil wird gerade schon geschrieben.",
     },
-    "err.state_busy": {
-        "en": "Another program holds the state file in {folder}. Close it and start again.",
-        "de": "Ein anderes Programm hält die Zustandsdatei in {folder}. Bitte schließen und neu starten.",
+    "err.old_state": {
+        "en": "Cannot take over the state of an older version in {folder} ({error}). Close programs "
+        "that use it, or repair or move the folder, then start again; nothing was changed.",
+        "de": "Der Zustand einer älteren Version in {folder} lässt sich nicht übernehmen ({error}). "
+        "Programme schließen, die ihn benutzen, oder den Ordner reparieren oder verschieben, dann neu "
+        "starten; geändert wurde nichts.",
     },
     "err.firefox_running": {
         "en": "Firefox is still running with this profile. Please close Firefox.",

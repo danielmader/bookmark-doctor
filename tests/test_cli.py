@@ -32,7 +32,7 @@ def test_a_busy_old_state_file_is_a_message(places_path: Path, monkeypatch, caps
     from bookmark_doctor import store
 
     def busy(profile):
-        raise store.StateBusy("busy")
+        raise store.OldStateError("busy")
 
     monkeypatch.setenv("XDG_DATA_HOME", str(places_path.parent / "data"))
     monkeypatch.setattr(store.Store, "profile_dir", staticmethod(busy))

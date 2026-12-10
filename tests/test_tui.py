@@ -710,7 +710,7 @@ def test_a_busy_old_state_file_is_shown_instead_of_a_crash(profile: Profile, mon
     from bookmark_doctor import store
 
     def busy(profile):
-        raise store.StateBusy("busy")
+        raise store.OldStateError("busy")
 
     async def go() -> tuple[list[str], object, str]:
         app = BookmarkDoctor(profile)

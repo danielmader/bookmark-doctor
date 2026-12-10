@@ -265,63 +265,6 @@ def test_a_merge_cut_short_is_done_again(tmp_path: Path, monkeypatch) -> None:
     assert not leftover.exists()
 
 
-def test_a_broken_old_file_is_left_alone(tmp_path: Path, monkeypatch) -> None:
-    data = tmp_path / "data" / "bookmark-doctor"
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-    profile = profile_at(tmp_path)
-    ino = profile.places.stat().st_ino
-    good = old_state(data, f"work-48-{ino}", checked=20, ignored="i", planned="g", mtime=200)
-    broken = data / f"work-49-{ino}"
-    broken.mkdir()
-    (broken / "state.sqlite").write_bytes(b"not a database" * 100)
-    os.utime(broken / "state.sqlite", (300, 300))  # the folder used last
-    with Store.for_profile(profile) as store:
-        assert set(store.verdicts()) == {f"https://work-48-{ino}.example/"}
-        assert store.pending() == {}  # the latest plans are lost with it; older ones are not brought back
-    assert broken.is_dir() and not good.exists()  # left for a look by hand
-
-
-def test_a_file_with_broken_pages_is_left_alone(tmp_path: Path, monkeypatch) -> None:
-    data = tmp_path / "data" / "bookmark-doctor"
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-    profile = profile_at(tmp_path)
-    ino = profile.places.stat().st_ino
-    good = old_state(data, f"work-48-{ino}", checked=20, ignored="i", planned="g", mtime=200)
-    damaged = old_state(data, f"work-49-{ino}", checked=10, ignored="j", planned="h", mtime=100)
-    with Store(damaged / "state.sqlite") as store:  # enough rows for several pages
-        store.record([result(Status.OK, n, url=f"https://{n}.example/") for n in range(2000)])
-    raw = bytearray((damaged / "state.sqlite").read_bytes())
-    raw[4096 * 2:4096 * 3] = b"\xff" * 4096  # the header page stays intact
-    (damaged / "state.sqlite").write_bytes(bytes(raw))
-    os.utime(damaged / "state.sqlite", (100, 100))
-    with Store.for_profile(profile) as store:
-        assert set(store.verdicts()) == {f"https://work-48-{ino}.example/"}
-        assert set(store.pending()) == {"g"}
-    assert damaged.is_dir() and not good.exists()
-
-
-def test_a_busy_old_folder_stops_the_start_and_is_merged_the_next_time(tmp_path: Path, monkeypatch) -> None:
-    from bookmark_doctor import store as store_module
-
-    monkeypatch.setattr(store_module, "_BUSY_WAIT", 0.1)
-    data = tmp_path / "data" / "bookmark-doctor"
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
-    profile = profile_at(tmp_path)
-    ino = profile.places.stat().st_ino
-    old_state(data, f"work-49-{ino}", checked=10, ignored="i", planned="old-delete", mtime=100)
-    busy = old_state(data, f"work-48-{ino}", checked=20, ignored="j", planned="latest", mtime=200)
-    holder = sqlite3.connect(busy / "state.sqlite")
-    holder.execute("BEGIN EXCLUSIVE")
-    with pytest.raises(store_module.StateBusy):
-        Store.profile_dir(profile)
-    assert not state_folder(profile).exists()
-    holder.rollback()
-    holder.close()
-    os.utime(busy / "state.sqlite", (200, 200))
-    with Store.for_profile(profile) as store:
-        assert set(store.pending()) == {"latest"}
-
-
 def test_an_interrupted_merge_keeps_the_order_of_the_old_folders(tmp_path: Path, monkeypatch) -> None:
     from bookmark_doctor import store as store_module
 
@@ -347,7 +290,7 @@ def test_an_interrupted_merge_keeps_the_order_of_the_old_folders(tmp_path: Path,
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(store_module.shutil, "copy2", disk_full)
-    with pytest.raises(OSError):
+    with pytest.raises(store_module.OldStateError):
         Store.profile_dir(profile)
     monkeypatch.undo()
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
@@ -455,20 +398,135 @@ def test_a_folder_left_by_a_crash_is_merged_as_it_was_before_the_crash(tmp_path:
         assert set(store.pending()) == {"latest"}
     kept = newest.with_name(f"{newest.name}.old")
     assert ((kept / "state.sqlite").read_bytes(), (kept / "state.sqlite-journal").read_bytes()) == before
+    assert sorted(p.name for p in state_folder(profile).iterdir()) == ["backups", "state.sqlite"]
 
 
-def test_an_old_file_that_cannot_be_read_is_left_alone(tmp_path: Path, monkeypatch) -> None:
+def test_a_write_protected_file_left_by_a_crash_is_merged_too(tmp_path: Path, monkeypatch) -> None:
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    newest = old_state(data, f"work-48-{profile.places.stat().st_ino}", checked=20, ignored="i", planned="g", mtime=200)
+    crash_while_writing(newest / "state.sqlite")
+    (newest / "state.sqlite").chmod(0o444)
+    with Store.for_profile(profile) as store:
+        assert set(store.pending()) == {"g"}
+
+
+def assert_merge_stops(profile: Profile, *untouched: Path) -> None:
+    """The start fails with a message, no state folder appears, the old folders stay as they were."""
+    from bookmark_doctor import store as store_module
+
+    with pytest.raises(store_module.OldStateError):
+        Store.profile_dir(profile)
+    assert not state_folder(profile).exists()
+    assert all(folder.is_dir() for folder in untouched)
+
+
+def test_a_damaged_old_file_stops_the_start(tmp_path: Path, monkeypatch) -> None:
     data = tmp_path / "data" / "bookmark-doctor"
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     profile = profile_at(tmp_path)
     ino = profile.places.stat().st_ino
-    good = old_state(data, f"work-49-{ino}", checked=10, ignored="i", planned="g", mtime=100)
-    locked = old_state(data, f"work-48-{ino}", checked=20, ignored="j", planned="h", mtime=200)
-    (locked / "state.sqlite").chmod(0)
-    try:
-        with Store.for_profile(profile) as store:
-            assert set(store.verdicts()) == {f"https://work-49-{ino}.example/"}
-            assert store.pending() == {}  # the folder used last could not be read
-    finally:
-        (locked / "state.sqlite").chmod(0o600)
-    assert locked.is_dir() and not good.exists()
+    good = old_state(data, f"work-48-{ino}", checked=20, ignored="i", planned="g", mtime=200)
+    broken = data / f"work-49-{ino}"
+    broken.mkdir()
+    (broken / "state.sqlite").write_bytes(b"not a database" * 100)
+    assert_merge_stops(profile, good, broken)
+
+
+def test_an_old_file_with_damaged_pages_stops_the_start(tmp_path: Path, monkeypatch) -> None:
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    damaged = old_state(data, f"work-49-{profile.places.stat().st_ino}", checked=10, ignored="j", planned="h", mtime=100)
+    with Store(damaged / "state.sqlite") as store:  # enough rows for several pages
+        store.record([result(Status.OK, n, url=f"https://{n}.example/") for n in range(2000)])
+    raw = bytearray((damaged / "state.sqlite").read_bytes())
+    raw[4096 * 2:4096 * 3] = b"\xff" * 4096  # the header page stays intact
+    (damaged / "state.sqlite").write_bytes(bytes(raw))
+    assert_merge_stops(profile, damaged)
+
+
+def test_an_unreadable_old_file_stops_the_start_until_it_can_be_read(tmp_path: Path, monkeypatch) -> None:
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    locked = old_state(data, f"work-48-{profile.places.stat().st_ino}", checked=20, ignored="j", planned="h", mtime=200)
+    for path in (locked / "state.sqlite", locked / "backups" / f"places-{locked.name}.sqlite", locked):
+        path.chmod(0)
+        try:
+            assert_merge_stops(profile)
+        finally:
+            path.chmod(0o700)
+    with Store.for_profile(profile) as store:
+        assert set(store.pending()) == {"h"}
+
+
+def test_a_busy_old_file_stops_the_start_and_is_merged_the_next_time(tmp_path: Path, monkeypatch) -> None:
+    from bookmark_doctor import store as store_module
+
+    monkeypatch.setattr(store_module, "_BUSY_WAIT", 0.1)
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    ino = profile.places.stat().st_ino
+    older = old_state(data, f"work-49-{ino}", checked=10, ignored="i", planned="old-delete", mtime=100)
+    busy = old_state(data, f"work-48-{ino}", checked=20, ignored="j", planned="latest", mtime=200)
+    holder = sqlite3.connect(busy / "state.sqlite")
+    holder.execute("BEGIN EXCLUSIVE")
+    assert_merge_stops(profile, older, busy)
+    holder.rollback()
+    holder.close()
+    os.utime(busy / "state.sqlite", (200, 200))
+    with Store.for_profile(profile) as store:
+        assert set(store.pending()) == {"latest"}
+
+
+def test_nobody_can_write_an_old_file_while_it_is_copied(tmp_path: Path, monkeypatch) -> None:
+    from bookmark_doctor import store as store_module
+
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    folder = old_state(data, f"work-48-{profile.places.stat().st_ino}", checked=20, ignored="i", planned="g", mtime=200)
+    copy = store_module.shutil.copyfile
+    refused: list[str] = []
+
+    def copy_while_someone_writes(src, dst, **kwargs):
+        if Path(src).name != "state.sqlite":
+            return copy(src, dst, **kwargs)
+        writer = sqlite3.connect(folder / "state.sqlite", timeout=0)
+        try:
+            writer.execute("INSERT INTO ignored VALUES ('https://late.example/')")
+            writer.commit()
+        except sqlite3.OperationalError as exc:
+            refused.append(str(exc))
+        finally:
+            writer.close()
+        return copy(src, dst, **kwargs)
+
+    monkeypatch.setattr(store_module.shutil, "copyfile", copy_while_someone_writes)
+    Store.profile_dir(profile)
+    assert refused and all("locked" in r for r in refused)
+
+
+def test_a_full_disk_while_merging_stops_the_start(tmp_path: Path, monkeypatch) -> None:
+    from bookmark_doctor import store as store_module
+
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    folder = old_state(data, f"work-48-{profile.places.stat().st_ino}", checked=20, ignored="i", planned="g", mtime=200)
+    with Store(folder / "state.sqlite") as store:
+        store.record([result(Status.OK, n, url=f"https://{n}.example/" + "y" * 500) for n in range(500)])
+    real = store_module.Store.__init__
+
+    def small_disk(self, path):
+        real(self, path)
+        if path.parent.name.endswith(".merging"):
+            self.conn.execute("PRAGMA max_page_count = 10")
+
+    monkeypatch.setattr(store_module.Store, "__init__", small_disk)
+    assert_merge_stops(profile, folder)
+
+

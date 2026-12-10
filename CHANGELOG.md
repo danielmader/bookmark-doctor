@@ -25,9 +25,10 @@ Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
   anderen, oft älteren Stand an. Der Ordner heißt jetzt nach dem Pfad des Profils. Beim ersten
   Start führt das Tool die alten Ordner eines Profils darin zusammen: Prüf-Verlauf, ignorierte
   Links und Sicherungen aus allen, Vormerkungen nur aus dem zuletzt benutzten. Die alten Dateien
-  liest es nur (über Kopien); ihre Ordner bleiben als `….old` liegen. Ein Ordner mit beschädigter
-  oder unlesbarer Datei bleibt unter seinem Namen liegen; hält ein anderes Programm eine Datei,
-  meldet das Tool das und versucht es beim nächsten Start wieder.
+  liest es nur (über Kopien); ihre Ordner bleiben als `….old` liegen. Lässt sich ein alter Ordner
+  nicht übernehmen (beschädigt, unlesbar, von einem anderen Programm gehalten, Platte voll),
+  meldet das Tool das mit Ordner und Grund, ändert nichts und versucht es beim nächsten Start
+  wieder.
 
 ## 1.2.0 – 2026-12-08
 

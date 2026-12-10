@@ -53,7 +53,7 @@ from bookmark_doctor.review import (
     urls_to_check,
 )
 from bookmark_doctor.session import Session
-from bookmark_doctor.store import Change, StateBusy, Store
+from bookmark_doctor.store import Change, OldStateError, Store
 from bookmark_doctor.urls import host_of
 
 BATCH = 10
@@ -618,7 +618,7 @@ class BookmarkDoctor(App):
             return
         try:
             session = Session(profile)
-        except StateBusy as exc:
+        except OldStateError as exc:
             self.notify(str(exc), severity="error", timeout=15)
             return
         self._profile = profile
