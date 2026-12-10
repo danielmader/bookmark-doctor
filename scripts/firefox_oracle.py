@@ -148,8 +148,9 @@ def main() -> int:
         searched = picked["searched"]
         if searched:
             new_search = by_url.get(NEW_SEARCH, [{}])[0]
-            checks["search bookmark moved with its %s and keyword"] = (
+            checks["search bookmark moved with its %s, keyword and tags"] = (
                 new_search.get("shortcuturl") == searched.keyword and searched.url not in by_url
+                and sorted(t for t in new_search.get("tags", "").split(",") if t) == sorted(searched.tags)
             )
         else:
             print("SKIP search bookmark move: the profile has no search bookmark with a keyword")
