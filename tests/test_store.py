@@ -530,3 +530,92 @@ def test_a_full_disk_while_merging_stops_the_start(tmp_path: Path, monkeypatch) 
     assert_merge_stops(profile, folder)
 
 
+
+
+def test_a_writer_during_the_copy_of_a_crashed_file_stops_the_start(tmp_path: Path, monkeypatch) -> None:
+    """With a crash journal nobody holds a lock, so a change during the copy must be noticed."""
+    from bookmark_doctor import store as store_module
+
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    folder = old_state(data, f"work-48-{profile.places.stat().st_ino}", checked=20, ignored="i", planned="g", mtime=200)
+    crash_while_writing(folder / "state.sqlite")
+    copy = store_module.shutil.copyfile
+    wrote: list[bool] = []
+
+    def copy_while_someone_writes(src, dst, **kwargs):
+        if Path(src).name == "state.sqlite" and not wrote:
+            writer = sqlite3.connect(folder / "state.sqlite", timeout=0)
+            writer.execute("INSERT INTO ignored VALUES ('https://late.example/')")
+            writer.commit()
+            writer.close()
+            wrote.append(True)
+        return copy(src, dst, **kwargs)
+
+    monkeypatch.setattr(store_module.shutil, "copyfile", copy_while_someone_writes)
+    assert_merge_stops(profile, folder)
+    monkeypatch.setattr(store_module.shutil, "copyfile", copy)
+    with Store.for_profile(profile) as store:  # the next start finds a file at rest
+        assert "https://late.example/" in store.ignored()
+
+
+def test_a_failure_to_make_the_merged_file_stops_the_start(tmp_path: Path, monkeypatch) -> None:
+    from bookmark_doctor import store as store_module
+
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    folder = old_state(data, f"work-48-{profile.places.stat().st_ino}", checked=20, ignored="i", planned="g", mtime=200)
+    real = store_module.Store.__init__
+
+    def full(self, path):
+        if path.parent.name.endswith(".merging"):
+            raise sqlite3.OperationalError("database or disk is full")
+        real(self, path)
+
+    monkeypatch.setattr(store_module.Store, "__init__", full)
+    assert_merge_stops(profile, folder)
+
+
+def test_a_rename_that_fails_after_the_merge_does_not_stop_the_start(tmp_path: Path, monkeypatch) -> None:
+    from bookmark_doctor import store as store_module
+
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    ino = profile.places.stat().st_ino
+    first = old_state(data, f"work-49-{ino}", checked=10, ignored="i", planned="h", mtime=100)
+    second = old_state(data, f"work-48-{ino}", checked=20, ignored="j", planned="g", mtime=200)
+    real = store_module._free_name
+
+    def refuse_first(folder, suffix):
+        if folder == first:
+            raise OSError("read-only folder")
+        return real(folder, suffix)
+
+    monkeypatch.setattr(store_module, "_free_name", refuse_first)
+    with Store.for_profile(profile) as store:
+        assert len(store.verdicts()) == 2
+    assert first.is_dir() and not second.exists()
+
+
+def test_a_folder_with_only_backups_gives_its_backups(tmp_path: Path, monkeypatch) -> None:
+    data = tmp_path / "data" / "bookmark-doctor"
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    profile = profile_at(tmp_path)
+    folder = data / f"work-48-{profile.places.stat().st_ino}"
+    (folder / "backups").mkdir(parents=True)
+    (folder / "backups" / "places-1.sqlite").write_bytes(b"backup")
+    with Store.for_profile(profile) as store:
+        assert store.verdicts() == {}
+    assert (state_folder(profile) / "backups" / "places-1.sqlite").read_bytes() == b"backup"
+    assert not folder.exists()
+
+
+def test_a_relative_data_home_is_ignored(monkeypatch, tmp_path: Path) -> None:
+    from bookmark_doctor.store import data_dir
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("XDG_DATA_HOME", "relative/dir")
+    assert data_dir() == tmp_path / ".local/share/bookmark-doctor"

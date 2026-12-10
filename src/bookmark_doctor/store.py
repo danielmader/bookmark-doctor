@@ -1,5 +1,6 @@
 """The tool's own state per profile: check history, ignored links, queued changes."""
 
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -34,7 +35,9 @@ CREATE TABLE IF NOT EXISTS pending (
 
 
 def data_dir() -> Path:
-    base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
+    base = Path(os.environ.get("XDG_DATA_HOME", ""))
+    if not base.is_absolute():  # the XDG rules say to ignore a relative path
+        base = Path.home() / ".local/share"
     return base / "bookmark-doctor"
 
 
@@ -73,8 +76,28 @@ def _old_folders(profile: Profile) -> list[Path]:
     if not data_dir().is_dir() or not profile.places.exists():
         return []
     pattern = re.compile(rf"{re.escape(profile.name)}-\d+-{profile.places.stat().st_ino}")
-    found = [p for p in data_dir().iterdir() if pattern.fullmatch(p.name) and (p / "state.sqlite").is_file()]
-    return sorted(found, key=lambda p: (p / "state.sqlite").stat().st_mtime)
+    found = [p for p in data_dir().iterdir() if pattern.fullmatch(p.name) and p.is_dir()]
+    return sorted(found, key=lambda p: _state_mtime(p) or 0)
+
+
+def _state_mtime(folder: Path) -> float | None:
+    """When the folder's state file last changed; None without one. Raises when it cannot be read."""
+    try:
+        return (folder / "state.sqlite").stat().st_mtime
+    except FileNotFoundError:
+        return None
+
+
+def _signature(state: Path) -> tuple[tuple[int, int, int] | None, ...]:
+    """Size, change time and inode of the state file and its journals, to notice a change."""
+    out = []
+    for suffix in ("", "-journal", "-wal"):
+        try:
+            st = state.with_name(f"state.sqlite{suffix}").stat()
+            out.append((st.st_size, st.st_mtime_ns, st.st_ino))
+        except FileNotFoundError:
+            out.append(None)
+    return tuple(out)
 
 
 class OldStateError(RuntimeError):
@@ -89,7 +112,8 @@ def _open_old(folder: Path, scratch: Path) -> sqlite3.Connection:
     """A checked copy of the old state file, so the original stays as it was.
 
     A read lock keeps writers out while the files are copied. A journal that a crash left
-    behind goes along, and SQLite rolls it back in the copy.
+    behind goes along, and SQLite rolls it back in the copy; no lock is possible then, so a
+    change of the files during the copy stops the merge instead.
     """
     state = folder / "state.sqlite"
     copy = scratch / folder.name
@@ -102,10 +126,13 @@ def _open_old(folder: Path, scratch: Path) -> sqlite3.Connection:
         except sqlite3.DatabaseError as exc:
             if _busy(exc):
                 raise
-            # a journal left by a crash: no one writes, and only the copy can roll it back
+            # a journal left by a crash: only the copy can roll it back
+        before = _signature(state)
         for suffix in ("", "-journal", "-wal"):
             if state.with_name(f"state.sqlite{suffix}").exists():
                 shutil.copyfile(state.with_name(f"state.sqlite{suffix}"), copy / f"state.sqlite{suffix}")
+        if _signature(state) != before:
+            raise OSError(f"{state} changed while it was copied")
     finally:
         probe.close()
     conn = sqlite3.connect(copy / "state.sqlite")
@@ -152,32 +179,36 @@ def _merge_old_folders(profile: Profile, folder: Path) -> None:
     The old files are only read, through copies. When one cannot be taken over (damaged,
     unreadable, busy, a full disk), the merge stops with OldStateError before the new folder
     exists, so nothing is left out for good. At the end the old folders are renamed to
-    `<name>.old` (or `.old2`, … when that is taken).
+    `<name>.old` (or `.old2`, … when that is taken); one that cannot be renamed keeps its name.
     """
     old = _old_folders(profile)
     if not old:
         return
     work = folder.with_name(f"{folder.name}.merging")
-    shutil.rmtree(work, ignore_errors=True)  # what a merge cut short left behind
+    if work.exists():  # what a merge cut short left behind
+        shutil.rmtree(work)
     scratch = work / "old-copies"
     with Store(work / "state.sqlite") as merged:
         for source in old:
             try:
-                conn = _open_old(source, scratch)
-                try:
-                    with merged.conn:
-                        _copy_rows(merged.conn, conn, with_plans=source == old[-1])
-                finally:
-                    conn.close()
+                if _state_mtime(source) is not None:
+                    conn = _open_old(source, scratch)
+                    try:
+                        with merged.conn:
+                            _copy_rows(merged.conn, conn, with_plans=source == old[-1])
+                    finally:
+                        conn.close()
                 for backup in (source / "backups").glob("places-*.sqlite"):
                     (work / "backups").mkdir(exist_ok=True)
                     shutil.copy2(backup, work / "backups" / backup.name)
             except (OSError, sqlite3.DatabaseError) as exc:
                 raise OldStateError(t("err.old_state", folder=source, error=exc)) from exc
-    shutil.rmtree(scratch)
+    if scratch.exists():
+        shutil.rmtree(scratch)
     work.rename(folder)
-    for source in old:
-        source.rename(_free_name(source, ".old"))
+    for source in old:  # all merged now: a folder that keeps its name loses nothing
+        with contextlib.suppress(OSError):
+            source.rename(_free_name(source, ".old"))
 
 
 def _notes(text: str | None) -> tuple[Msg, ...]:
@@ -235,7 +266,7 @@ class Store:
                 if not folder.exists():
                     try:
                         _merge_old_folders(profile, folder)
-                    except OSError as exc:  # e.g. an old folder that cannot even be listed
+                    except (OSError, sqlite3.DatabaseError) as exc:  # e.g. a full disk for the new file
                         raise OldStateError(t("err.old_state", folder=data_dir(), error=exc)) from exc
         return folder
 
