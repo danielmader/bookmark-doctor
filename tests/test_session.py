@@ -184,3 +184,52 @@ def test_undoing_a_plan_needs_no_settings_file(session: Session, monkeypatch) ->
     refuse_saves(monkeypatch)
     assert session.undo() == i18n.t("key.delete")
     assert plans(session) == {} and not settings.path().exists()
+
+
+def another_window(**whitelists) -> None:
+    """Change the settings file as another window, or a hand edit, would."""
+    prefs = settings.load()
+    for name, value in whitelists.items():
+        setattr(prefs, name, value)
+    settings.save(prefs)
+
+
+def test_undoing_a_skip_keeps_the_domains_others_added_since(session: Session) -> None:
+    session.whitelist(session.rows[:1], "skip", "key.whitelist")
+    another_window(skip_domains=[*settings.load().skip_domains, "other.example"])
+    session.undo()
+    assert settings.load().skip_domains == ["other.example"]
+
+
+def test_undoing_an_unskip_keeps_the_domains_others_added_since(session: Session) -> None:
+    session.whitelist(session.rows[:1], "skip", "key.whitelist")
+    session.forget_undo()
+    session.unignore(session.rows[:1])
+    another_window(skip_domains=["other.example"])
+    session.undo()
+    assert sorted(settings.load().skip_domains) == ["a.example", "other.example"]
+
+
+def test_undoing_allowed_parameters_keeps_the_parameters_others_allowed_since(session: Session) -> None:
+    session.whitelist([session.by_guid[guid(session, TRACKED)]], "allow_params", "key.whitelist")
+    another_window(allowed_params={**settings.load().allowed_params, "other.example": ["ref"]})
+    session.undo()
+    assert settings.load().allowed_params == {"other.example": ["ref"]}
+
+
+def test_a_whitelist_step_that_changes_nothing_leaves_the_settings_file_alone(session: Session, monkeypatch) -> None:
+    session.whitelist([session.by_guid[guid(session, A)]], "allow_params", "key.whitelist")  # A has no trackers
+    assert not settings.path().exists()
+    another_window(skip_domains=["other.example"])
+    refuse_saves(monkeypatch)
+    session.undo()
+    assert settings.load().skip_domains == ["other.example"]
+
+
+def test_undoing_the_unignore_of_an_address_needs_no_settings_file(session: Session, monkeypatch) -> None:
+    session.ignore(session.rows[:1])
+    session.forget_undo()
+    session.unignore(session.rows[:1])
+    refuse_saves(monkeypatch)
+    assert session.undo() == i18n.t("key.unignore")
+    assert session.rows[0].ignored and not settings.path().exists()
