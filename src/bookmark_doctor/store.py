@@ -1,7 +1,6 @@
 """The tool's own state per profile: check history, ignored links, queued changes."""
 
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -14,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Self
 
+from bookmark_doctor import system
 from bookmark_doctor.checker import GONE, CheckResult, Status
 from bookmark_doctor.i18n import Msg, notes_from_json, notes_to_json, t
 from bookmark_doctor.profiles import Profile
@@ -23,6 +23,8 @@ _BUSY_WAIT = 5.0  # seconds to wait for an old state file another program holds
 _CHECK_COLUMNS = (
     "url, checked_at, status, detail, http_status, final_url, suggestion, elapsed, notes, page_title, site_name"
 )
+_CHECK_MARKS = ", ".join("?" * len(_CHECK_COLUMNS.split(", ")))
+_PENDING_COLUMNS = "guid, action, title, url, tags"
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS checks (
   url TEXT NOT NULL, checked_at REAL NOT NULL, status TEXT NOT NULL, detail TEXT,
@@ -33,13 +35,6 @@ CREATE TABLE IF NOT EXISTS ignored (url TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS pending (
   guid TEXT PRIMARY KEY, action TEXT NOT NULL, title TEXT, url TEXT, tags TEXT);
 """
-
-
-def data_dir() -> Path:
-    base = Path(os.environ.get("XDG_DATA_HOME", ""))
-    if not base.is_absolute():  # the XDG rules say to ignore a relative path
-        base = Path.home() / ".local/share"
-    return base / "bookmark-doctor"
 
 
 @dataclass(frozen=True)
@@ -69,7 +64,7 @@ class Verdict:
 def state_folder(profile: Profile) -> Path:
     """The profile's own folder, from the real path of the profile (links resolved)."""
     digest = hashlib.sha256(str(profile.path.resolve()).encode()).hexdigest()[:12]
-    return data_dir() / f"{profile.name}-{digest}"
+    return system.data_dir() / f"{system.folder_name(profile.name)}-{digest}"
 
 
 def _old_folders(profile: Profile) -> list[Path]:
@@ -78,7 +73,7 @@ def _old_folders(profile: Profile) -> list[Path]:
     # permission error, and an unreadable folder would be left out without a word
     try:
         inode = profile.places.stat().st_ino
-        entries = list(data_dir().iterdir())
+        entries = list(system.data_dir().iterdir())
     except FileNotFoundError:
         return []
     pattern = re.compile(rf"{re.escape(profile.name)}-\d+-{inode}")
@@ -133,7 +128,7 @@ def _open_old(folder: Path, scratch: Path) -> sqlite3.Connection:
     state = folder / "state.sqlite"
     copy = scratch / folder.name
     copy.mkdir(parents=True)
-    probe = sqlite3.connect(f"{state.as_uri()}?mode=ro", uri=True, timeout=_BUSY_WAIT, isolation_level=None)
+    probe = sqlite3.connect(system.read_only_uri(state), uri=True, timeout=_BUSY_WAIT, isolation_level=None)
     try:
         try:
             probe.execute("BEGIN")
@@ -168,14 +163,13 @@ def _copy_rows(merged: sqlite3.Connection, old: sqlite3.Connection, with_plans: 
         columns = ", ".join(c if c in have else "NULL" for c in _CHECK_COLUMNS.split(", "))
         known = {(u, at) for u, at in merged.execute("SELECT url, checked_at FROM checks")}
         rows = [r for r in old.execute(f"SELECT {columns} FROM checks") if (r[0], r[1]) not in known]
-        marks = ", ".join("?" * len(_CHECK_COLUMNS.split(", ")))
-        merged.executemany(f"INSERT INTO checks ({_CHECK_COLUMNS}) VALUES ({marks})", rows)
+        merged.executemany(f"INSERT INTO checks ({_CHECK_COLUMNS}) VALUES ({_CHECK_MARKS})", rows)
     if "ignored" in tables:
         merged.executemany("INSERT OR IGNORE INTO ignored (url) VALUES (?)", old.execute("SELECT url FROM ignored"))
     if with_plans and "pending" in tables:
         merged.executemany(
-            "INSERT INTO pending (guid, action, title, url, tags) VALUES (?, ?, ?, ?, ?)",
-            old.execute("SELECT guid, action, title, url, tags FROM pending"),
+            f"INSERT INTO pending ({_PENDING_COLUMNS}) VALUES (?, ?, ?, ?, ?)",
+            old.execute(f"SELECT {_PENDING_COLUMNS} FROM pending"),
         )
 
 
@@ -227,6 +221,27 @@ def _merge_old_folders(profile: Profile, folder: Path) -> None:
             source.rename(_free_name(source, ".old"))
 
 
+def ensure_state_folder(profile: Profile) -> Path:
+    """The profile's own folder, named after the real path of the profile.
+
+    Up to 1.2.0 the name held the device number of places.sqlite, which btrfs changes from
+    one boot to the next; the first call merges those folders into this one. A profile that
+    moves to another path starts with an empty state. Raises OldStateError while an old
+    folder cannot be taken over; the next call tries again.
+    """
+    folder = state_folder(profile)
+    if not folder.exists():
+        data = system.data_dir()
+        data.mkdir(parents=True, exist_ok=True)
+        with system.exclusive(data / ".merge.lock"):  # two first starts at once merge once
+            if not folder.exists():
+                try:
+                    _merge_old_folders(profile, folder)
+                except (OSError, sqlite3.DatabaseError) as exc:  # e.g. a full disk for the new file
+                    raise OldStateError(t("err.old_state", folder=data, error=exc)) from exc
+    return folder
+
+
 def _notes(text: str | None) -> tuple[Msg, ...]:
     """Notes of a stored check; unreadable ones give way to the stored detail text."""
     try:
@@ -263,34 +278,17 @@ class Store:
 
     @classmethod
     def for_profile(cls, profile: Profile) -> "Store":
-        return cls(cls.profile_dir(profile) / "state.sqlite")
+        return cls(ensure_state_folder(profile) / "state.sqlite")
 
-    @staticmethod
-    def profile_dir(profile: Profile) -> Path:
-        """The profile's own folder, named after the real path of the profile.
-
-        Up to 1.2.0 the name held the device number of places.sqlite, which btrfs changes from
-        one boot to the next; the first call merges those folders into this one. A profile that
-        moves to another path starts with an empty state. Raises OldStateError while an old
-        folder cannot be taken over; the next call tries again.
-        """
-        folder = state_folder(profile)
-        if not folder.exists():
-            data_dir().mkdir(parents=True, exist_ok=True)
-            with open(data_dir() / ".merge.lock", "w") as lock:  # two first starts at once merge once
-                fcntl.flock(lock, fcntl.LOCK_EX)
-                if not folder.exists():
-                    try:
-                        _merge_old_folders(profile, folder)
-                    except (OSError, sqlite3.DatabaseError) as exc:  # e.g. a full disk for the new file
-                        raise OldStateError(t("err.old_state", folder=data_dir(), error=exc)) from exc
-        return folder
+    @property
+    def folder(self) -> Path:
+        """Where the state file lies; the backups of places.sqlite go beside it."""
+        return self.path.parent
 
     def record(self, results: Iterable[CheckResult]) -> None:
         with self.conn:
             self.conn.executemany(
-                "INSERT INTO checks (url, checked_at, status, detail, http_status, final_url, suggestion,"
-                " elapsed, notes, page_title, site_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                f"INSERT INTO checks ({_CHECK_COLUMNS}) VALUES ({_CHECK_MARKS})",
                 [
                     (r.url, r.checked_at, r.status.value, r.detail, r.http_status,
                      r.final_url, r.suggestion, r.elapsed, notes_to_json(r.notes), r.page_title, r.site_name)
@@ -301,10 +299,7 @@ class Store:
     def verdicts(self) -> dict[str, Verdict]:
         out: dict[str, Verdict] = {}
         streak_ended: set[str] = set()
-        rows = self.conn.execute(
-            "SELECT url, checked_at, status, detail, http_status, final_url, suggestion, elapsed, notes,"
-            " page_title, site_name FROM checks ORDER BY url, checked_at DESC"
-        )
+        rows = self.conn.execute(f"SELECT {_CHECK_COLUMNS} FROM checks ORDER BY url, checked_at DESC")
         for url, at, status, detail, code, final, suggestion, elapsed, notes, page_title, site_name in rows:
             current = out.get(url)
             if current is None:
@@ -339,11 +334,18 @@ class Store:
 
     def queue(self, change: Change) -> None:
         with self.conn:
-            self.conn.execute("INSERT OR REPLACE INTO pending VALUES (?, ?, ?, ?, ?)", _pending_row(change))
+            self.conn.execute(f"INSERT OR REPLACE INTO pending ({_PENDING_COLUMNS}) VALUES (?, ?, ?, ?, ?)", _pending_row(change))
 
     def unqueue(self, guids: Iterable[str]) -> None:
         with self.conn:
             self.conn.executemany("DELETE FROM pending WHERE guid = ?", [(g,) for g in guids])
+
+    def unqueue_done(self, done: Iterable[Change]) -> None:
+        """Drop the plans that were carried out, unless one was changed meanwhile."""
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")  # no other program changes the plans between look and drop
+            now = self.pending()
+            self.conn.executemany("DELETE FROM pending WHERE guid = ?", [(c.guid,) for c in done if now.get(c.guid) == c])
 
     def restore(self, ignored: set[str], pending: dict[str, Change]) -> None:
         """Set the ignored links and planned changes back to an earlier state, in one transaction."""
@@ -351,10 +353,12 @@ class Store:
             self.conn.execute("DELETE FROM ignored")
             self.conn.execute("DELETE FROM pending")
             self.conn.executemany("INSERT INTO ignored VALUES (?)", [(u,) for u in ignored])
-            self.conn.executemany("INSERT INTO pending VALUES (?, ?, ?, ?, ?)", map(_pending_row, pending.values()))
+            self.conn.executemany(
+                f"INSERT INTO pending ({_PENDING_COLUMNS}) VALUES (?, ?, ?, ?, ?)", map(_pending_row, pending.values())
+            )
 
     def pending(self) -> dict[str, Change]:
         return {
             guid: Change(guid, action, title, url, tuple(json.loads(tags)) if tags is not None else None)
-            for guid, action, title, url, tags in self.conn.execute("SELECT * FROM pending")
+            for guid, action, title, url, tags in self.conn.execute(f"SELECT {_PENDING_COLUMNS} FROM pending")
         }

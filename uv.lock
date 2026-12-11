@@ -52,11 +52,12 @@ wheels = [
 
 [[package]]
 name = "bookmark-doctor"
-version = "1.4.0"
+version = "1.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "ada-url" },
     { name = "httpx", extra = ["http2"] },
+    { name = "platformdirs" },
     { name = "textual" },
 ]
 
@@ -71,7 +72,8 @@ dev = [
 requires-dist = [
     { name = "ada-url", specifier = ">=4.1.1" },
     { name = "httpx", extras = ["http2"], specifier = ">=0.28.1" },
-    { name = "textual", specifier = ">=8.2.8" },
+    { name = "platformdirs", specifier = ">=4.14.9" },
+    { name = "textual", specifier = ">=8.2.8,<9" },
 ]
 
 [package.metadata.requires-dev]

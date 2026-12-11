@@ -35,6 +35,7 @@ BROWSER_HEADERS = {
 }
 _BODY_LIMIT = 64 * 1024
 REFUSED = frozenset({403, 429, 999})  # 999: LinkedIn's "no bots"; 401 asks for a login
+NOT_FOUND = frozenset({404, 410})
 _BOT_HEADERS = ("cf-mitigated", "x-datadome", "x-amzn-waf-action", "x-sucuri-block")
 _BOT_BODY = (
     "just a moment...", "challenge-platform", "cf-browser-verification", "attention required! | cloudflare",
@@ -85,7 +86,7 @@ _OWN_DOMAIN = (
     r"{own}\s+wird\s+[^\n]{{0,60}}?\b(geparkt)\b",
 )
 _PARKED_HOSTS = ("sedo.com", "dan.com", "hugedomains.com", "afternic.com", "parkingcrew.net", "bodis.com")
-_SOFT404_TITLE = re.compile(r"404|not found|nicht gefunden")
+NOT_FOUND_TITLE = re.compile(r"\b404\b|not found|nicht gefunden")
 ONLINE_PROBES = ("https://www.mozilla.org/", "https://www.wikipedia.org/", "https://www.debian.org/")
 _LOCAL_SUFFIXES = (".local", ".lan", ".home", ".internal", ".fritz.box", ".localdomain")
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")  # Tailscale and carrier NAT
@@ -106,9 +107,8 @@ class Status(StrEnum):
 
 
 GONE = {Status.DEAD, Status.PARKED}
-FIXABLE = {Status.REDIRECT, Status.HTTP_ONLY}
-UNCLEAR = {Status.SOFT404, Status.ERROR, Status.TIMEOUT, Status.BLOCKED, Status.LOCAL}
 SECOND_OPINION = frozenset({Status.BLOCKED, Status.ERROR})  # a headless Firefox may judge these again
+ANSWERED = frozenset({Status.OK, Status.REDIRECT})  # a page answered: a fallback word shows the search works
 
 
 @dataclass(frozen=True)
@@ -219,6 +219,11 @@ def page_names(body: str, limit: int | None = _NAME_MAX) -> tuple[str, str]:
     return one_line(parser.title or "", limit), one_line(parser.site, limit)
 
 
+def bot_marker(text: str) -> str | None:
+    """What marks an error page as a bot check's, if anything."""
+    return next((m for m in _BOT_BODY if m in text), None)
+
+
 def challenge_phrase(text: str, phrases: tuple[str, ...] = CHALLENGE_PHRASES) -> str | None:
     text = text.replace("’", "'")  # a typographic apostrophe, as in "you’re"
     return next((p for p in phrases if p in text), None)
@@ -234,7 +239,11 @@ def _challenge(lowered: str, title: str) -> str | None:
 
 
 def parked_marker(url: str, lowered: str) -> str | None:
-    """What marks the page as a parked domain or one for sale, if anything."""
+    """What marks the page as a parked domain or one for sale, if anything.
+
+    `lowered`: the page in lower case, as HTML or as the text a reader sees (Firefox). The size
+    limits below are meant for HTML; a page's visible text is always small enough for them.
+    """
     if len(lowered) < _LANDER_MAX and _PARKING_LANDER.search(lowered):
         return "/lander"
     host = host_of(url)
@@ -283,6 +292,23 @@ def sent_home(url: str, final_url: str) -> bool:
     return deep and final.path in ("", "/") and not final.query
 
 
+def _home_forwarded(url: str, final_url: str) -> tuple[Status, Notes, str | None] | None:
+    """The verdict on a home page that sends visitors on within its own site, if it is one.
+
+    It stays the bookmark: language or start pages are not wanted in bookmarks (Mad, 2026-12-08).
+    A new scheme or www. is suggested.
+    """
+    if not _is_home(url):
+        return None
+    link, final = _origin(url), _origin(final_url)
+    if link[1].removeprefix("www.") != final[1].removeprefix("www."):
+        return None
+    if link == final:
+        return Status.OK, (msg("note.home_forwards", url=final_url),), None
+    home = _home_of(final_url)
+    return Status.REDIRECT, (msg("note.moved", url=home),), home
+
+
 def classify(url: str, f: Fetched, searching: bool = False) -> tuple[Status, Notes, str | None]:
     """Decide status, detail and suggested URL from one completed GET.
 
@@ -291,10 +317,10 @@ def classify(url: str, f: Fetched, searching: bool = False) -> tuple[Status, Not
     """
     code = f.status_code
     body = f.body.lower()
-    if code in (404, 410):
+    if code in NOT_FOUND:
         return Status.SOFT404 if searching else Status.DEAD, (msg("note.http", code=code),), None
     bot_header = next((h for h in _BOT_HEADERS if h in f.headers), None)
-    bot_body = next((m for m in _BOT_BODY if m in body), None) if code >= 400 else None
+    bot_body = bot_marker(body) if code >= 400 else None
     if code == 401:
         return Status.BLOCKED, (msg("note.login"),), None
     if code in REFUSED or (code >= 400 and (bot_header or bot_body)):
@@ -311,19 +337,14 @@ def classify(url: str, f: Fetched, searching: bool = False) -> tuple[Status, Not
     parked = parked_marker(url, body)
     if parked or any(within(final_host, h) for h in _PARKED_HOSTS):
         return Status.PARKED, (msg("note.parked", marker=parked or final_host),), None
-    if not searching and _SOFT404_TITLE.search(title):
+    if not searching and NOT_FOUND_TITLE.search(title):
         return Status.SOFT404, (msg("note.soft404_title"),), None
     if not f.history or _same_page(url, f.final_url):
         return Status.OK, (), None
     if sent_home(url, f.final_url):
         return Status.SOFT404, (msg("note.to_home", url=f.final_url),), None
-    if not searching and _is_home(url) and _origin(url)[1].removeprefix("www.") == _origin(f.final_url)[1].removeprefix("www."):
-        # A home page that sends visitors on to a language or start page of its own site stays the
-        # bookmark; such paths are not wanted in bookmarks (Mad, 2026-12-08). A new scheme or www is.
-        if _origin(url) == _origin(f.final_url):
-            return Status.OK, (msg("note.home_forwards", url=f.final_url),), None
-        home = _home_of(f.final_url)
-        return Status.REDIRECT, (msg("note.moved", url=home),), home
+    if not searching and (forwarded := _home_forwarded(url, f.final_url)):
+        return forwarded
     permanent = all(hop in (301, 308) for hop, _ in f.history)
     if permanent or _canonical(url) == _canonical(f.final_url):
         return Status.REDIRECT, (msg("note.moved", url=f.final_url),), f.final_url
@@ -397,31 +418,9 @@ class Outcome(NamedTuple):
     site_name: str = ""
 
 
-def searched_with_a_word(url: str, result: CheckResult) -> bool:
-    """False for a search bookmark's result from before such bookmarks were asked with a word.
-
-    Those were skipped, or opened with a literal %s; they say nothing about the search now.
-    """
-    return not (search.is_template(url) and search.checkable(url)) or any(
-        n.key == "note.search_probe" for n in result.notes
-    )
-
-
-def told_for_the_search(template: str, notes: Notes) -> Notes:
-    """The notes of asking a search bookmark's site for the test word, in the bookmark's terms.
-
-    The test word shows as the placeholder, and a note says that the test word was asked.
-    """
-    told = (Msg(n.key, tuple((k, search.back(v, template)) for k, v in n.args)) for n in notes)
-    return (*told, ASKED)
-
-
-ASKED = msg("note.search_probe", word=search.PROBE)
-
-
 def _from_probe(template: str, o: Outcome) -> Outcome:
     """The outcome of asking a search bookmark's site for the test word, told for the bookmark itself."""
-    notes = told_for_the_search(template, o.notes)
+    notes = search.told(template, o.notes)
     o = o._replace(
         final=o.final and search.back(o.final, template), page_title=search.back(o.page_title, template),
     )
@@ -429,15 +428,21 @@ def _from_probe(template: str, o: Outcome) -> Outcome:
         return o._replace(notes=notes)
     moved = search.template_of(o.suggestion, template)
     if moved is None:
-        return o._replace(status=Status.SOFT404, notes=(msg("note.search_lost", url=o.suggestion), ASKED), suggestion=None)
+        lost = (msg("note.search_lost", url=o.suggestion), search.ASKED)
+        return o._replace(status=Status.SOFT404, notes=lost, suggestion=None)
     if moved == template:  # only the spelling of the search words changed
-        return o._replace(status=Status.OK, notes=(ASKED,), suggestion=None)
+        return o._replace(status=Status.OK, notes=(search.ASKED,), suggestion=None)
     return o._replace(notes=notes, suggestion=moved)
 
 
-def _answers(o: Outcome) -> bool:
-    """A fallback word found something: the search works, wherever it now lives."""
-    return o.status in (Status.OK, Status.REDIRECT)
+def _judged(url: str, fetched: Fetched, searching: bool) -> Outcome:
+    """The verdict on one completed GET, with the names the page gives itself."""
+    status, notes, suggestion = classify(url, fetched, searching)
+    return Outcome(status, notes, fetched.status_code, fetched.final_url, suggestion, *page_names(fetched.body))
+
+
+class _TryAgain(Exception):
+    """A temporary DNS failure while a search is asked: the whole attempt is worth retrying."""
 
 
 def _failed(exc: Exception) -> Outcome:
@@ -514,9 +519,9 @@ class Checker:
                     self._pause_dns()
             else:
                 outcome = Outcome(Status.ERROR, (msg("note.dns_trouble"),))
-        if search.is_template(url) and ASKED not in outcome.notes:
+        if search.is_template(url) and search.ASKED not in outcome.notes:
             # failed before any page (no DNS, an address httpx cannot read): it was asked all the same
-            outcome = outcome._replace(notes=(*outcome.notes, ASKED))
+            outcome = outcome._replace(notes=(*outcome.notes, search.ASKED))
         return CheckResult(
             url, outcome.status, outcome.notes, outcome.code, outcome.final, outcome.suggestion,
             started, time.time() - started, page_title=outcome.page_title, site_name=outcome.site_name,
@@ -538,17 +543,19 @@ class Checker:
         """
         if not search.is_template(url):
             return await self._check(url, host)
-        probe = await self._check(search.address(url), host, searching=True)
-        if probe is None:
+
+        async def look(address: str) -> Outcome:
+            outcome = await self._check(address, host, searching=True)
+            if outcome is None:
+                raise _TryAgain
+            return outcome
+
+        try:
+            probe, word = await search.ask(url, look, lambda o: o.code in NOT_FOUND, lambda o: o.status in ANSWERED)
+        except _TryAgain:
             return None
-        if probe.code in search.NOT_FOUND:
-            for word in search.FALLBACK_WORDS:
-                other = await self._check(search.address(url, word), host, searching=True)
-                if other is None:
-                    return None
-                if _answers(other):
-                    note = msg("note.search_answers", code=probe.code, word=word)
-                    return Outcome(Status.OK, (note, ASKED), probe.code)
+        if word:
+            return Outcome(Status.OK, (msg("note.search_answers", code=probe.code, word=word), search.ASKED), probe.code)
         return _from_probe(url, probe)
 
     async def _check(self, url: str, host: str, searching: bool = False) -> Outcome | None:
@@ -578,8 +585,7 @@ class Checker:
             return Outcome(status, (msg("note.connect_failed", error=exc),))
         except httpx.HTTPError as exc:
             return _failed(exc)
-        status, detail, suggestion = classify(url, fetched, searching)
-        return Outcome(status, detail, fetched.status_code, fetched.final_url, suggestion, *page_names(fetched.body))
+        return _judged(url, fetched, searching)
 
     async def _behind_cert_error(self, url: str, host: str, error: str, searching: bool) -> Outcome | None:
         """Judge the page itself; Firefox completes chains the server leaves out."""
@@ -587,17 +593,17 @@ class Checker:
             fetched = await self._fetch(url, self.timeout, client=self._unverified)
         except httpx.HTTPError:
             return None
-        status, notes, suggestion = classify(url, fetched, searching)
+        judged = _judged(url, fetched, searching)
         reason = error.split("certificate verify failed:")[-1].split("(_ssl")[0].strip()
         if "unable to get local issuer" in reason:
             note = msg("note.cert_chain")
         elif _is_local(host):
             note = msg("note.cert_local", reason=reason)
-        elif status is Status.OK:
-            return Outcome(Status.ERROR, (msg("note.cert_warns", reason=reason),), fetched.status_code, fetched.final_url)
+        elif judged.status is Status.OK:
+            return judged._replace(status=Status.ERROR, notes=(msg("note.cert_warns", reason=reason),), suggestion=None)
         else:
             note = msg("note.cert", reason=reason)
-        return Outcome(status, (*notes, note), fetched.status_code, fetched.final_url, suggestion)
+        return judged._replace(notes=(*judged.notes, note))
 
     async def _local(self, host: str) -> bool:
         """Only asked after a failure, to keep DNS traffic low."""
@@ -614,10 +620,10 @@ class Checker:
             fetched = await self._fetch(plain, self.timeout)
         except httpx.HTTPError:
             return None
-        status, _, _ = classify(plain, fetched, searching)
-        if status is not Status.OK:
+        judged = _judged(plain, fetched, searching)
+        if judged.status is not Status.OK:
             return None
-        return Outcome(Status.HTTP_ONLY, (msg("note.http_only"),), fetched.status_code, fetched.final_url, plain)
+        return judged._replace(status=Status.HTTP_ONLY, notes=(msg("note.http_only"),), suggestion=plain)
 
     async def _fetch_with_retry(self, url: str) -> Fetched:
         try:

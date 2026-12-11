@@ -8,7 +8,6 @@ Firefox's own remote protocol: length-prefixed JSON over a local TCP socket.
 import asyncio
 import contextlib
 import json
-import re
 import shutil
 import socket
 import tempfile
@@ -18,20 +17,22 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, Self
 
-from bookmark_doctor import search
-from bookmark_doctor.browser import FLATPAK_APP, flatpak_available
+from bookmark_doctor import search, system
 from bookmark_doctor.checker import (
+    NOT_FOUND,
+    NOT_FOUND_TITLE,
     READER_HEAD,
     REFUSED,
     CheckResult,
     Status,
+    bot_marker,
     challenge_phrase,
     one_line,
     parked_marker,
     sent_home,
 )
 from bookmark_doctor.i18n import msg, t
-from bookmark_doctor.topic import shares_word
+from bookmark_doctor.topic import LOGIN_TITLE, shares_word
 
 SETTLE = 8.0  # seconds after loading, for bot checks and parking pages to run their scripts
 _PAGE_LOAD_MS = 30_000
@@ -48,10 +49,6 @@ return {
   status: nav ? nav.responseStatus : 0,
 };
 """
-_NOT_FOUND_TITLE = re.compile(r"\b404\b|not found|nicht gefunden")
-_LOGIN_TITLE = re.compile(r"\b(anmelden|anmeldung|sign in|log in|login)\b")
-# "Seite weg?" rather than "tot", as for a "not found" title: dead takes two plain checks a day apart.
-_GONE_CODES = frozenset({404, 410})
 
 
 @dataclass(frozen=True)
@@ -84,21 +81,21 @@ def judge(
     head = f"{title}\n{' '.join(view.text.split())[:READER_HEAD].lower()}"
     shown = view.title.strip() or view.final_url
     note = None
-    if challenge_phrase(head):  # before the HTTP status: bot checks often answer with 503
+    if challenge_phrase(head) or (code >= 400 and bot_marker(head)):  # before the status: bot checks send 503
         status, key = Status.BLOCKED, "note.firefox_blocked"
     elif code == 401:
         status, key = Status.BLOCKED, "note.firefox_login"
     elif code in REFUSED:
         status, note = Status.BLOCKED, msg("note.firefox_refused", code=code)
-    elif code in _GONE_CODES:
+    elif code in NOT_FOUND:  # "Seite weg?", not "tot": dead takes two plain checks a day apart
         status, key = Status.SOFT404, "note.firefox_not_found"
     elif code >= 400:
         status, note = Status.ERROR, msg("note.firefox_http_error", code=code)
     elif parked_marker(url, head):
         status, key = Status.PARKED, "note.firefox_parked"
-    elif _NOT_FOUND_TITLE.search(title) and not search.is_template(url):  # a search may just find nothing
+    elif NOT_FOUND_TITLE.search(title) and not search.is_template(url):  # a search may just find nothing
         status, key = Status.SOFT404, "note.firefox_not_found"
-    elif _LOGIN_TITLE.search(title):  # before the home page: the link may live behind the login
+    elif LOGIN_TITLE.search(title):  # before the home page: the link may live behind the login
         status, key = Status.BLOCKED, "note.firefox_login"
     elif view.final_url and sent_home(url, view.final_url):
         status, note = Status.SOFT404, msg("note.firefox_to_home", url=view.final_url)
@@ -201,31 +198,37 @@ class Marionette:
             await self._writer.wait_closed()
 
 
-def _install() -> str:
+def install_kind() -> str:
     """Flatpak first: a `firefox` on PATH may be a wrapper around it, which cannot see a profile in /tmp."""
-    if flatpak_available():
+    if system.flatpak_available():
         return "flatpak"
-    if shutil.which("firefox"):
+    if system.firefox_executable():
         return "native"
     raise RuntimeError(t("err.no_firefox"))
 
 
 def firefox_command(profile_dir: Path, install: str | None = None) -> list[str]:
     # --die-with-parent: ending `flatpak run` alone leaves the Firefox in the sandbox running
-    base = ["firefox"] if (install or _install()) == "native" else ["flatpak", "run", "--die-with-parent", FLATPAK_APP]
+    if (install or install_kind()) == "native":
+        base = [system.firefox_executable() or "firefox"]
+    else:
+        base = ["flatpak", "run", "--die-with-parent", system.FLATPAK_APP]
     return [*base, "--headless", "--new-instance", "--marionette", "--profile", str(profile_dir), "about:blank"]
 
 
-def _profile_parent(install: str) -> Path | None:
-    """Flatpak's Firefox has its own /tmp, so its throwaway profile goes into its data folder."""
+def profile_parent(install: str) -> Path | None:
+    """Where a throwaway profile goes; None: the system's temp folder.
+
+    Flatpak's Firefox has its own /tmp, so there it is the Flatpak's folder, made if missing.
+    """
     if install == "flatpak":
-        parent = Path.home() / ".var/app" / FLATPAK_APP
+        parent = system.flatpak_home()
         parent.mkdir(parents=True, exist_ok=True)
         return parent
     return None
 
 
-def _free_port() -> int:
+def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
@@ -285,26 +288,42 @@ async def _stop(proc: asyncio.subprocess.Process, client: Marionette | None) -> 
             raise
 
 
+def write_prefs(profile: Path, port: int, extra: dict[str, object] | None = None) -> None:
+    """The user.js of a throwaway profile: Marionette on `port`, no first-run questions, and `extra`."""
+    prefs: dict[str, object] = {
+        "marionette.port": port,
+        "browser.shell.checkDefaultBrowser": False,
+        "datareporting.policy.dataSubmissionEnabled": False,
+        **(extra or {}),
+    }
+    (profile / "user.js").write_text(
+        "".join(f"user_pref({json.dumps(name)}, {json.dumps(value)});\n" for name, value in prefs.items()),
+        encoding="utf-8",
+    )
+
+
+@contextlib.asynccontextmanager
+async def firefox_on(profile: Path, install: str, port: int, settle: float = SETTLE) -> AsyncGenerator[Marionette]:
+    """A headless Firefox on `profile` (its user.js names `port`); it quits, or is ended, on leaving."""
+    proc = await asyncio.create_subprocess_exec(
+        *firefox_command(profile, install), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+    )
+    client: Marionette | None = None
+    try:
+        client = await _start(proc, port, settle)
+        yield client
+    finally:
+        await _stop(proc, client)
+
+
 @contextlib.asynccontextmanager
 async def headless_firefox(settle: float = SETTLE) -> AsyncGenerator[Viewer]:
     """A headless Firefox in an empty profile that is deleted afterwards; the user's profiles stay untouched."""
-    install, port = _install(), _free_port()
-    profile = Path(tempfile.mkdtemp(prefix="bookmark-doctor-firefox-", dir=_profile_parent(install)))
+    install, port = install_kind(), free_port()
+    profile = Path(tempfile.mkdtemp(prefix="bookmark-doctor-firefox-", dir=profile_parent(install)))
     try:
-        (profile / "user.js").write_text(
-            f'user_pref("marionette.port", {port});\n'
-            'user_pref("browser.shell.checkDefaultBrowser", false);\n'
-            'user_pref("datareporting.policy.dataSubmissionEnabled", false);\n',
-            encoding="utf-8",
-        )
-        proc = await asyncio.create_subprocess_exec(
-            *firefox_command(profile, install), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
-        )
-        client: Marionette | None = None
-        try:
-            client = await _start(proc, port, settle)
+        write_prefs(profile, port)
+        async with firefox_on(profile, install, port, settle) as client:
             yield client
-        finally:
-            await _stop(proc, client)
     finally:
         shutil.rmtree(profile, ignore_errors=True)

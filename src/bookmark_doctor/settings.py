@@ -1,12 +1,11 @@
 """User settings shared by all profiles: language and whitelists, kept in a JSON file."""
 
 import json
-import os
-import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from bookmark_doctor.i18n import LANGUAGES, t
+from bookmark_doctor import system
+from bookmark_doctor.i18n import LANGUAGES, Msg, msg
 from bookmark_doctor.tracking import tracker_params
 from bookmark_doctor.urls import host_of, within
 
@@ -41,8 +40,7 @@ class Settings:
 
 
 def path() -> Path:
-    base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-    return base / "bookmark-doctor" / "settings.json"
+    return system.config_dir() / "settings.json"
 
 
 def _strings(value: object) -> list[str]:
@@ -64,25 +62,34 @@ def _parse(data: object) -> Settings:
     )
 
 
-def load() -> Settings:
+def _read() -> tuple[Settings, Msg | None]:
     try:
-        return _parse(json.loads(path().read_text(encoding="utf-8")))
+        return _parse(json.loads(path().read_text(encoding="utf-8"))), None
     except FileNotFoundError:
-        return Settings()
-    except (ValueError, TypeError) as exc:
-        print(t("err.settings", path=path(), error=exc), file=sys.stderr)
-        return Settings()
+        return Settings(), None
+    except (OSError, ValueError, TypeError) as exc:
+        return Settings(), msg("err.settings", path=path(), error=exc)
+
+
+def load() -> Settings:
+    return _read()[0]
+
+
+def problem() -> Msg | None:
+    """Why the file cannot be read; load() then gives the defaults, and save() copies it to .bak first."""
+    return _read()[1]
 
 
 def save(s: Settings) -> None:
+    """Write the settings; raises OSError, and keeps the file as it is, when it cannot be written or copied."""
     target = path()
     target.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        json.loads(target.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        pass
-    except ValueError:  # unreadable by us, maybe still worth something to the user
+    if problem() is not None:  # unreadable by us, maybe still worth something to the user
         target.with_suffix(".json.bak").write_bytes(target.read_bytes())
     tmp = target.with_suffix(".tmp")
-    tmp.write_text(json.dumps(asdict(s), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp.replace(target)
+    try:
+        tmp.write_text(json.dumps(asdict(s), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        tmp.replace(target)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise

@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 
 from bookmark_doctor import search
@@ -77,3 +79,42 @@ def test_no_template_when_the_test_word_does_not_stand_in_place_of_the_placehold
 ])
 def test_a_text_shows_the_placeholder_wherever_the_test_word_stands(text: str, expected: str) -> None:
     assert search.back(text, TEMPLATE) == expected
+
+
+def ask(answers: dict[str, int]) -> tuple[int, str | None, list[str]]:
+    """Ask a site whose status code per address is `answers` (200 when not listed)."""
+    asked = []
+
+    async def look(address: str) -> int:
+        asked.append(address)
+        return answers.get(address, 200)
+
+    code, word = asyncio.run(search.ask(TEMPLATE, look, lambda c: c in (404, 410), lambda c: c == 200))
+    return code, word, asked
+
+
+def test_a_search_that_finds_the_test_word_asks_nothing_else() -> None:
+    assert ask({}) == (200, None, [search.address(TEMPLATE)])
+
+
+def test_a_test_word_not_found_asks_the_fallback_words_until_one_answers() -> None:
+    probe, first, second = (search.address(TEMPLATE, w) for w in (PROBE, *search.FALLBACK_WORDS))
+    assert ask({probe: 404, first: 404}) == (404, search.FALLBACK_WORDS[1], [probe, first, second])
+    assert ask({probe: 410}) == (410, search.FALLBACK_WORDS[0], [probe, first])
+
+
+def test_a_search_that_answers_no_word_keeps_what_the_test_word_got() -> None:
+    probe, first, second = (search.address(TEMPLATE, w) for w in (PROBE, *search.FALLBACK_WORDS))
+    assert ask({probe: 404, first: 404, second: 500}) == (404, None, [probe, first, second])
+
+
+def test_an_error_other_than_not_found_asks_no_fallback_word() -> None:
+    probe = search.address(TEMPLATE)
+    assert ask({probe: 500}) == (500, None, [probe])
+
+
+def test_a_result_of_the_old_skipped_kind_says_nothing_about_the_search_now() -> None:
+    assert not search.searched_with_a_word(TEMPLATE, ())
+    assert search.searched_with_a_word(TEMPLATE, (search.ASKED,))
+    assert search.searched_with_a_word("https://example.com/", ())
+    assert search.searched_with_a_word("https://%s.example.com/", ())  # never checked, so never stale

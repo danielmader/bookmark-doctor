@@ -1,17 +1,73 @@
 import sqlite3
+import subprocess
+import sys
 from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
-from bookmark_doctor import i18n, placesfn
+from bookmark_doctor import i18n, placesfn, settings, system
+
+_HOLD = """
+import sys
+from pathlib import Path
+from bookmark_doctor import system
+fd = system.lock_alone(Path(sys.argv[1]), create=True)
+print("held" if fd is not None else "busy", flush=True)
+sys.stdin.read()
+"""
+
+
+@contextmanager
+def held_elsewhere(path: Path) -> Generator[None]:
+    """Another process holds the file as Firefox holds its profile lock, until the block ends."""
+    proc = subprocess.Popen(
+        [sys.executable, "-c", _HOLD, str(path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    )
+    assert proc.stdin is not None and proc.stdout is not None  # both are pipes
+    try:
+        assert proc.stdout.readline().strip() == "held"
+        yield
+    finally:
+        proc.stdin.close()
+        proc.wait(timeout=30)
+
+
+def can_lock_from_another_process(path: Path) -> bool:
+    out = subprocess.run(
+        [sys.executable, "-c", _HOLD, str(path)], input="", capture_output=True, text=True, check=True, timeout=30,
+    )
+    return out.stdout.strip() == "held"
+
+
+def refuse_saves(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every settings.save fails, as in a folder without write rights."""
+
+    def refuse(_prefs) -> None:
+        raise PermissionError("read-only folder")
+
+    monkeypatch.setattr(settings, "save", refuse)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def never_the_users_folders(tmp_path_factory):
+    """A second fence for the whole run: undoing a test's monkeypatch drops the fence below as well."""
+    fence = pytest.MonkeyPatch()
+    fence.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("session-config")))
+    fence.setenv("XDG_DATA_HOME", str(tmp_path_factory.mktemp("session-data")))
+    fence.setattr(system, "profile_roots", dict)
+    yield
+    fence.undo()
 
 
 @pytest.fixture(autouse=True)
 def english_and_private_config(tmp_path_factory, monkeypatch):
-    """Each test starts in the default language and never sees the user's settings."""
+    """Each test starts in the default language and never sees the user's settings, state or profiles."""
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("config")))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path_factory.mktemp("data")))
+    monkeypatch.setattr(system, "profile_roots", dict)  # a CI runner has no profiles, a developer's PC has real ones
     i18n.set_language(i18n.DEFAULT)
     yield
     i18n.set_language(i18n.DEFAULT)

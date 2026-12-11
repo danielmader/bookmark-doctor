@@ -1,15 +1,14 @@
 import asyncio
-import fcntl
-import os
 from pathlib import Path
 
 import pytest
+from conftest import held_elsewhere
 
-from bookmark_doctor import actions
+from bookmark_doctor import actions, system
 from bookmark_doctor.actions import apply_pending
 from bookmark_doctor.checker import CheckResult, Status
-from bookmark_doctor.profiles import Profile, firefox_running, hold_profile_lock
-from bookmark_doctor.store import Change, Store
+from bookmark_doctor.profiles import Profile, firefox_running
+from bookmark_doctor.store import Change, Store, state_folder
 
 
 @pytest.fixture
@@ -35,6 +34,7 @@ def test_apply_writes_changes_backs_up_and_clears_queue(db, profile) -> None:
     assert report.gone == ["vanished1234"]
     assert len(report.invalid) == 1
     assert set(store.pending()) == {bad}
+    assert Path(report.backup_dir) == state_folder(profile) / "backups"
     assert list(Path(report.backup_dir).glob("places-*.sqlite"))
     import sqlite3
 
@@ -48,30 +48,15 @@ def test_apply_refuses_while_firefox_holds_the_lock(db, profile) -> None:
     db.bookmark("https://a.example/")
     store = Store.for_profile(profile)
     store.queue(Change("whatever", "delete"))
-    fd = os.open(profile.path / ".parentlock", os.O_RDWR | os.O_CREAT)
-    # Another process holds the lock; simulate with a child that keeps it.
-    pid = os.fork()
-    if pid == 0:
-        fcntl.lockf(fd, fcntl.LOCK_EX)
-        os.write(w_fd := os.open(profile.path / "ready", os.O_CREAT | os.O_WRONLY), b"1")
-        os.close(w_fd)
-        import time
-        time.sleep(5)
-        os._exit(0)
-    try:
-        import time
-        while not (profile.path / "ready").exists():
-            time.sleep(0.01)
+    with held_elsewhere(profile.path / system.PROFILE_LOCK):
+        assert firefox_running(profile)
         with pytest.raises(RuntimeError, match="Firefox is still running"):
             apply_pending(profile, store)
-        assert set(store.pending()) == {"whatever"}
-    finally:
-        os.kill(pid, 9)
-        os.waitpid(pid, 0)
-        os.close(fd)
+    assert set(store.pending()) == {"whatever"}
+    assert not firefox_running(profile)
 
 
-def fake_checker(status: Status) -> type:
+def fake_checker(status: Status, online: bool = True) -> type:
     class Fake:
         async def __aenter__(self):
             return self
@@ -80,7 +65,7 @@ def fake_checker(status: Status) -> type:
             return None
 
         async def online(self) -> bool:
-            return True
+            return online
 
         async def check_many(self, urls, on_result=None):
             return [CheckResult(u, status, checked_at=1) for u in urls]
@@ -104,30 +89,38 @@ def test_a_run_where_most_links_fail_to_connect_is_discarded(tmp_path: Path) -> 
     assert store.verdicts() == {}
 
 
-def can_lock_from_another_process(profile: Profile) -> bool:
-    read, write = os.pipe()
-    pid = os.fork()
-    if pid == 0:
-        fd = os.open(profile.path / ".parentlock", os.O_RDWR)
-        try:
-            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            os.write(write, b"1")
-        except OSError:
-            os.write(write, b"0")
-        os._exit(0)
-    os.waitpid(pid, 0)
-    return os.read(read, 1) == b"1"
+def test_an_offline_run_stops_before_any_link_and_records_nothing(tmp_path: Path) -> None:
+    store = Store(tmp_path / "state.sqlite")
+    with pytest.raises(RuntimeError, match="No internet connection"):
+        asyncio.run(actions.check_and_record(store, URLS, open_checker=fake_checker(Status.OK, online=False)))
+    assert store.verdicts() == {}
 
 
-def test_asking_for_firefox_during_a_write_keeps_the_profile_locked(profile) -> None:
-    with hold_profile_lock(profile):
-        assert not firefox_running(profile)  # we hold the lock ourselves
-        assert not can_lock_from_another_process(profile)
+def test_a_short_run_whose_links_all_fail_is_recorded(tmp_path: Path) -> None:
+    """Too few links to blame the network: a handful of broken links is an answer."""
+    store = Store(tmp_path / "state.sqlite")
+    asyncio.run(actions.check_and_record(store, URLS[:19], open_checker=fake_checker(Status.ERROR)))
+    assert len(store.verdicts()) == 19
 
 
-def test_a_second_write_in_the_same_process_is_refused(profile) -> None:
-    with hold_profile_lock(profile):
-        with pytest.raises(RuntimeError), hold_profile_lock(profile):
-            pass
-        assert not can_lock_from_another_process(profile)
-    assert can_lock_from_another_process(profile)
+def test_a_plan_changed_while_the_write_runs_stays_planned(db, profile, monkeypatch) -> None:
+    """Another program (a second TUI, the CLI) may plan for the same bookmark during the write."""
+    from contextlib import contextmanager
+
+    keep = db.bookmark("https://keep.example/", "Alt")
+    db.conn.close()
+    store = Store.for_profile(profile)
+    store.queue(Change(keep, "update", title="Erst"))
+    real = actions.open_for_write
+
+    @contextmanager
+    def meanwhile(profile, backup_dir):
+        with real(profile, backup_dir) as writer:
+            with Store.for_profile(profile) as other:
+                other.queue(Change(keep, "update", title="Dann"))
+            yield writer
+
+    monkeypatch.setattr(actions, "open_for_write", meanwhile)
+    report = apply_pending(profile, store)
+    assert report.applied == [keep]
+    assert store.pending() == {keep: Change(keep, "update", title="Dann")}

@@ -16,7 +16,8 @@ _FILLER = frozenset({
     "start", "welcome", "top", "redirecting", "language", "select",
     "der", "die", "das", "und", "von", "für", "fur", "mit", "seite", "startseite", "willkommen",
 })
-_LOGIN = re.compile(r"\b(?:log ?in|sign ?in|anmelden|anmeldung|einloggen)\b", re.IGNORECASE)
+# A login page says nothing about the topic, and Firefox counts it as one that turns visitors away.
+LOGIN_TITLE = re.compile(r"\b(?:log ?in|sign ?in|anmelden|anmeldung|einloggen)\b", re.IGNORECASE)
 _MIN_WORD = 3
 _MIN_PREFIX = 4  # a word may grow or shrink (version numbers, suffixes) from this length on
 _SHORT_NAME = 3  # site names this short (uv, PSI) count only as a whole word
@@ -51,7 +52,7 @@ def shares_word(bookmark_title: str, page_text: str) -> bool:
 
 def topic_changed(bookmark_title: str, page_title: str, site_name: str = "") -> bool:
     """True when the page shares no word with the bookmark title; False also when there is too little to judge."""
-    if _LOGIN.search(page_title) or len(_words(page_title)) < 2:
+    if LOGIN_TITLE.search(page_title) or len(_words(page_title)) < 2:
         return False
     if not _words(bookmark_title) or shares_word(bookmark_title, f"{page_title} {site_name}"):
         return False

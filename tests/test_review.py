@@ -13,9 +13,15 @@ from bookmark_doctor.review import (
     build_rows,
     category,
     count,
+    edited,
     firefox_candidates,
+    planned_tags,
+    same_edit,
     summary_lines,
+    unignores,
     urls_to_check,
+    wants_firefox,
+    web_page,
 )
 from bookmark_doctor.settings import Settings
 from bookmark_doctor.store import Change, Store, Verdict
@@ -39,6 +45,17 @@ def mixed_rows():
     verdicts["https://ign.example/"] = verdict("https://ign.example/", Status.DEAD)
     pending = {"DEAD": Change("DEAD", "delete")}
     return build_rows(marks, verdicts, {"https://ign.example/"}, pending)
+
+
+@pytest.mark.parametrize(
+    ("streak", "since", "checked_at", "label"),
+    [(1, 1, 1, "dead"), (2, 1, 3600, "dead 2×"), (2, 1, 1 + 20 * 3600, "dead ✔")],
+)
+def test_the_status_label_tells_a_confirmed_dead_link(streak: int, since: float, checked_at: float, label: str) -> None:
+    url = "https://gone.example/"
+    v = Verdict(CheckResult(url, Status.DEAD, checked_at=checked_at), streak, since)
+    (row,) = build_rows([bm("g", url)], {url: v}, set(), {})
+    assert row.status_label == label
 
 
 def test_link_status_categories_split_all_bookmarks_without_overlap() -> None:
@@ -260,3 +277,78 @@ def test_a_working_page_about_something_else_is_a_changed_topic() -> None:
 
 def test_an_ignored_link_is_no_changed_topic() -> None:
     assert not topic_rows(ignored=frozenset({"https://other.example/"}))["other"]
+
+
+def test_an_address_python_cannot_split_still_makes_a_row() -> None:
+    url = "http://[::1/x?utm_source=a"
+    (row,) = build_rows([bm("b", url)], {}, set(), {}, Settings(skip_domains=["example.com"]))
+    assert (row.ignored, row.tracker, row.suggestion) == (False, False, None)
+
+
+def test_the_topic_rule_runs_once_per_row(monkeypatch) -> None:
+    from bookmark_doctor import review
+
+    calls = []
+    monkeypatch.setattr(review, "topic_changed", lambda *args: calls.append(args) or True)
+    url = "https://example.com/"
+    v = Verdict(CheckResult(url, Status.OK, checked_at=1, page_title="Casino Slots"), 1, 1)
+    (row,) = build_rows([bm("b", url)], {url: v}, set(), {})
+    assert row.topic_changed and row.topic_changed and review.CATEGORIES[0].pred(row)
+    assert len(calls) == 1
+
+
+def test_every_care_category_counts_as_a_problem() -> None:
+    from bookmark_doctor import review
+
+    care = {c.key for c in review.CATEGORIES if c.group == "care"}
+    assert care == {"topic", "tracker", "untagged", "duplicate"}
+    url = "https://example.com/?utm_source=x"
+    (row,) = build_rows([bm("b", url, tags=())], {}, set(), {})
+    assert review.CATEGORIES[0].pred(row)
+
+
+def test_the_firefox_key_is_offered_for_exactly_the_rows_it_checks() -> None:
+    rows = mixed_rows()
+    offered = {r.bookmark.url for r in rows if wants_firefox(r)}
+    assert offered == set(firefox_candidates(rows)) == {"https://blocked.example/", "https://error.example/"}
+
+
+def test_i_takes_back_only_when_every_row_is_ignored() -> None:
+    rows = mixed_rows()
+    ignored = [r for r in rows if r.ignored]
+    assert ignored and unignores(ignored)
+    assert not unignores(rows) and not unignores([])
+
+
+def test_only_web_pages_go_into_a_batch_of_tabs() -> None:
+    rows = build_rows(
+        [bm("w", "https://example.com/"), bm("p", "http://example.com/"), bm("j", "javascript:void(0)"),
+         bm("f", "file:///tmp/x.html"), bm("s", "https://example.com/?q=%s")],
+        {}, set(), {},
+    )
+    assert [r.bookmark.guid for r in rows if web_page(r)] == ["w", "p", "s"]
+
+
+def test_an_edit_plans_what_differs_from_the_bookmark() -> None:
+    b = Bookmark("g", "Example ", "https://example.com/", "Menu", ("Work", "docs"), None, 0)
+    assert edited(b, "Example ", " https://example.com/ ", ["docs", "Work"]) == Change("g", "update")
+    assert edited(b, "Example", "https://example.com/", ["docs", "work"]) == Change(
+        "g", "update", title="Example", tags=("docs", "work")
+    )  # the title may lose its spaces on purpose; a tag in other case is another tag
+    assert edited(b, "New title", "https://example.org/", ["docs"]) == Change(
+        "g", "update", "New title", "https://example.org/", ("docs",)
+    )
+
+
+def test_tags_in_another_order_are_the_same_edit() -> None:
+    assert same_edit(Change("g", "update", tags=("a", "b")), Change("g", "update", tags=("b", "a")))
+    assert not same_edit(Change("g", "update", tags=("a",)), Change("g", "update", tags=("a", "b")))
+    assert not same_edit(Change("g", "update", "T", tags=("a",)), Change("g", "update", tags=("a",)))
+
+
+def test_the_tags_a_bookmark_will_have_count_a_planned_change() -> None:
+    b = bm("g", "https://example.com/", tags=("a",))
+    (plain,) = build_rows([b], {}, set(), {})
+    (planned,) = build_rows([b], {}, set(), {"g": Change("g", "update", tags=("b",))})
+    (title_only,) = build_rows([b], {}, set(), {"g": Change("g", "update", title="T")})
+    assert (planned_tags(plain), planned_tags(planned), planned_tags(title_only)) == (("a",), ("b",), ("a",))

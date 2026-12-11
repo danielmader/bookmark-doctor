@@ -1,6 +1,6 @@
 # Status
 
-Stand 2026-12-10.
+Stand 2026-12-11.
 
 Arbeit läuft auf `testing`; `main` bekommt Änderungen nur per Pull Request (auf GitHub
 erzwungen).
@@ -213,7 +213,7 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Neustart). Mit dem Endstand an einer Kopie von Mads Ordnern nachgeprüft: 9998 Prüfungen,
   16 ignorierte Links, keine Vormerkung; die alten Dateien blieben Byte für Byte gleich.
 - Such-Lesezeichen ziehen mit um (Mad, 2026-12-10: gewünscht, wenn die neue Adresse das `%s`
-  behält; auf `testing`, PR mit Version 1.4.0). Regel in `search.py`: Das Tool fragt mit dem
+  behält; mit PR #16 in Version 1.4.0 gemergt). Regel in `search.py`: Das Tool fragt mit dem
   Testwort `bookmarkdoctorprobe`; nur dieses Wort wird je in `%s` zurückübersetzt
   (`search.template_of`: so oft wie `%s`, Antwort ohne eigenes `%s`, Ergebnis selbst
   prüfbar). Bei 404/410 fragt es noch mit
@@ -228,6 +228,36 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   neben `%XX`-Kodierungen); Mad fand das nicht vertrauenswürdig. Darum der Umbau auf die eine
   Regel oben; dafür bekommt eine Suche, die nur über ein Rückfallwort antwortet, keinen
   Umzugsvorschlag.
+- Windows und macOS (Mad, 2026-12-11: „zumindest auch unter Windows“; macOS auf Claudes Empfehlung
+  dazu, weil es Firefox' Sperre wie Linux nutzt). Für Version 1.5.0 in PR #17 (CI auf allen drei Systemen grün).
+  Alles, was je nach System anders ist, steht in `src/bookmark_doctor/system.py`: Profilordner,
+  Profilsperre (Windows: `parent.lock` ohne Freigabe geöffnet, nachgelesen in
+  `toolkit/profile/nsProfileLock.cpp`), Firefox-Programm (Windows: Registry „App Paths“, die der
+  Installer schreibt, `browser/installer/windows/nsis/installer.nsi`), eigene Ordner über
+  `platformdirs` (Linux unverändert). Die CI (`.github/workflows/tests.yml`) läuft auf Linux,
+  Windows und macOS, mit `tests/test_real_firefox.py` gegen den Firefox der Runner. Lokal
+  (Flatpak-Firefox 162) liefen diese Tests und `scripts/firefox_oracle.py` grün.
+  Offen dabei: Mad testet auf seinem Windows-PC mit einem echten Profil; Firefox aus dem Microsoft
+  Store (Profilordner unbekannt, Mozilla nennt keinen); auf einem echten Mac hat es niemand
+  ausprobiert, auch nicht das Öffnen von Links im laufenden Firefox (`o`, `b`).
+- Code-Review des ganzen Pakets (Mad, 2026-12-11: Architektur, Trennung, Testbarkeit,
+  Wartbarkeit; zwei Reviewer mit frischem Kontext). Alle Punkte gehen in PR #17 (Mad: „Alles in
+  eine PR“). Umgesetzt: gemeinsame Regeln der beiden Prüfungen, Suche an einer Stelle, Regeln der
+  TUI in `review.py`, Dialoge/Fußzeile/Farben als eigene Module, eine Funktion pro CLI-Befehl,
+  Meldungen statt Abstürzen (unlesbare Lesezeichen, kaputte Einstellungen, Fehler des
+  Betriebssystems), Tests des Schreibwegs. Zurückgezogen: Die Annahme, ein zweiter Versuch von
+  `places.snapshot` nehme das WAL des gescheiterten mit, stimmt nicht; SQLite löscht es beim
+  Schließen (nachgeprüft, Test `test_a_snapshot_retry_does_not_reuse_the_wal_of_the_failed_attempt`).
+  So gelassen: Tests, die private Namen ersetzen; ruff C901 bleibt aus (sieben Funktionen knapp
+  über 10, meist Regeltabellen wie `classify`).
+- Panne 2026-12-11 (Claude): Ein neuer Test rief `monkeypatch.undo()` auf. Das nahm auch die
+  Umleitung auf Testordner zurück, und ein Testlauf schrieb Mads echte
+  `~/.config/bookmark-doctor/settings.json` neu (10:44): Sprache blieb, `skip_domains` und
+  `allowed_params` sind leer. Am 2026-12-08 standen dort 4 Domains in `skip_domains`; eine Kopie
+  gibt es nicht (keine `.bak`, `/home` ohne Snapshots). Seitdem zäunt `tests/conftest.py` die
+  Ordner für den ganzen Lauf ein, und `tests/test_system.py` verbietet `monkeypatch.undo()`.
+- Version 1.4.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #16 gemergt. Der
+  signierte Tag `v1.4.0` zeigt auf den Merge-Commit von PR #16; das Release ist angelegt.
 - Version 1.3.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #15 gemergt. Der
   signierte Tag `v1.3.0` zeigt auf den Merge-Commit von PR #15; das Release ist angelegt.
 - Version 1.2.0 (Mad, 2026-12-08): Nummer und CHANGELOG-Eintrag mit PR #14 gemergt. Der
@@ -256,13 +286,6 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
 
 ## Offen
 
-- Windows-Unterstützung (Mad, 2026-12-10: „Wir fixen das bei nächster Gelegenheit“). Das Tool
-  läuft nur unter Linux; das README sagt es oben. Gründe im Code: `store.py` und `profiles.py`
-  importieren `fcntl` beim Laden (Python-Doku: „Availability: Unix, not WASI.“);
-  `profiles.PROFILE_ROOTS` kennt nur Linux-Ordner (wo Firefox unter Windows Profile ablegt, ist
-  noch nachzulesen); `firefox_running` liest `.parentlock`; `firefox.py`
-  und `browser.py` starten Firefox als `firefox` oder über `flatpak`. Zu prüfen auch:
-  `scripts/firefox_oracle.py` (Flatpak-Pfade).
 - Tracker-Vorschlag kann eine Suche zerstören (gefunden im Review 2026-12-10, älter als 1.4.0; Mad:
   unter Offen). Steht `%s` in einem Tracker-Parameter, z.B. `https://example.com/s?utm_term=%s&x=1`,
   schlägt `review._suggestion` über `strip_trackers` `https://example.com/s?x=1` vor (nachgeprüft

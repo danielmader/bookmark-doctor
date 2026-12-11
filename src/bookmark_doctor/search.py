@@ -7,16 +7,19 @@ search as moved, the new address is suggested with %s where the test word stands
 """
 
 import re
+from collections.abc import Awaitable, Callable, Iterable
 from urllib.parse import urlsplit
+
+from bookmark_doctor.i18n import Msg, msg
 
 # Lower-case letters only: no escaping and no case folding of a site changes how it is found again.
 PROBE = "bookmarkdoctorprobe"
 # Asked when the test word gets 404 or 410: a thesaurus answered 404 for a word it does not know
 # and 200 for a real one (2026-12-10). Never turned back into the placeholder.
 FALLBACK_WORDS = ("wasser", "water")
-NOT_FOUND = frozenset({404, 410})
 _PLACEHOLDER = re.compile("%s", re.IGNORECASE)  # never a valid %-escape, so always the placeholder
 _PROBE = re.compile(PROBE, re.IGNORECASE)
+ASKED = msg("note.search_probe", word=PROBE)  # every verdict on a search carries it
 
 
 def is_template(url: str) -> bool:
@@ -64,3 +67,35 @@ def back(text: str, template: str) -> str:
     """
     mark = _PLACEHOLDER.search(template)
     return _PROBE.sub(lambda _: mark[0], text) if mark and not is_template(text) else text
+
+
+async def ask[T](
+    template: str, look: Callable[[str], Awaitable[T]], not_found: Callable[[T], bool], answers: Callable[[T], bool],
+) -> tuple[T, str | None]:
+    """Ask the site of a search bookmark: the test word first, the fallback words when it is not found.
+
+    Returns what the test word got, and the fallback word the search answered, if any. The plain
+    check and Firefox both ask this way; each judges the answers by its own rules (`not_found`,
+    `answers`).
+    """
+    probe = await look(address(template))
+    if not_found(probe):
+        for word in FALLBACK_WORDS:
+            if answers(await look(address(template, word))):
+                return probe, word
+    return probe, None
+
+
+def told(template: str, notes: Iterable[Msg]) -> tuple[Msg, ...]:
+    """The notes of asking for the test word, in the bookmark's terms: the test word shows as the
+    placeholder, and a note says that the test word was asked."""
+    shown = (Msg(n.key, tuple((k, back(v, template)) for k, v in n.args)) for n in notes)
+    return (*shown, ASKED)
+
+
+def searched_with_a_word(url: str, notes: Iterable[Msg]) -> bool:
+    """False for a search bookmark's result from before such bookmarks were asked with a word.
+
+    Those were skipped, or opened with a literal %s; they say nothing about the search now.
+    """
+    return not (is_template(url) and checkable(url)) or ASKED in notes

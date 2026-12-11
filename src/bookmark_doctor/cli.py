@@ -3,12 +3,18 @@
 import argparse
 import asyncio
 import sys
+from collections.abc import Callable
 from importlib import metadata
 
 from bookmark_doctor import actions, i18n, settings
 from bookmark_doctor.checker import Status
-from bookmark_doctor.i18n import t
-from bookmark_doctor.profiles import discover_profiles, find_profile, firefox_running
+from bookmark_doctor.i18n import Msg, msg, t
+from bookmark_doctor.profiles import (
+    ProfileNotFound,
+    discover_profiles,
+    find_profile,
+    firefox_running,
+)
 from bookmark_doctor.review import (
     explained,
     firefox_candidates,
@@ -16,19 +22,30 @@ from bookmark_doctor.review import (
     urls_to_check,
 )
 from bookmark_doctor.session import Session
-from bookmark_doctor.store import OldStateError
 
 
-def choose_language(argv: list[str] | None) -> None:
-    """--lang wins and is remembered; otherwise the saved choice; otherwise English."""
-    pre = argparse.ArgumentParser(add_help=False)
+def choose_language(argv: list[str] | None) -> list[Msg]:
+    """--lang wins and is remembered; otherwise the saved choice; otherwise English.
+
+    Returns what went wrong with the settings file: why it cannot be read (found before
+    remembering --lang replaces it), and why --lang could not be remembered.
+    """
+    pre = argparse.ArgumentParser(add_help=False, exit_on_error=False)
     pre.add_argument("--lang", choices=i18n.LANGUAGES)
-    lang = pre.parse_known_args(argv)[0].lang
+    try:
+        lang = pre.parse_known_args(argv)[0].lang
+    except argparse.ArgumentError:  # the full parser reports it, with the whole usage
+        lang = None
+    problems = [p for p in [settings.problem()] if p]
     saved = settings.load()
     if lang and lang != saved.language:
         saved.language = lang
-        settings.save(saved)
+        try:
+            settings.save(saved)
+        except OSError as exc:
+            problems.append(msg("err.settings_write", path=settings.path(), error=exc))
     i18n.set_language(lang or saved.language or i18n.DEFAULT)
+    return problems
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -58,66 +75,79 @@ def _failed(reason: Exception) -> int:
     return 2
 
 
-def main(argv: list[str] | None = None) -> int:
-    choose_language(argv)
-    args = build_parser().parse_args(argv)
+def _categories(_args: argparse.Namespace) -> int:
+    for heading, entries in explained():
+        print(f"\n{heading}")
+        for c, text in entries:
+            print(f"  {c.symbol} {c.label}: {text}")
+    return 0
 
-    if args.command == "categories":
-        for heading, entries in explained():
-            print(f"\n{heading}")
-            for c, text in entries:
-                print(f"  {c.symbol} {c.label}: {text}")
-        return 0
-    if args.command == "profiles":
-        for p in discover_profiles():
-            print(p.label(), t("profile.running") if firefox_running(p) else "")
-        return 0
-    wants_tui = args.command in (None, "tui")
+
+def _profiles(_args: argparse.Namespace) -> int:
+    for p in discover_profiles():
+        print(p.label(), t("profile.running") if firefox_running(p) else "")
+    return 0
+
+
+def _check(args: argparse.Namespace) -> int:
+    """`check` asks every link (or only the problems), `firefox` lets Firefox judge the doubtful ones."""
+    session = Session(find_profile(args.profile))
+    session.reload()
+    store, name = session.store, session.profile.name
+    if args.command == "firefox":
+        links = firefox_candidates(session.rows)
+        print(t("cli.firefox_checking", name=name, links=len(links)), file=sys.stderr)
+        run = actions.verify_in_firefox(store, list(links), titles=links)
+    else:
+        urls = urls_to_check(r for r in session.rows if not (args.problems_only and r.status in (None, Status.OK)))
+        print(t("cli.checking", name=name, links=len(urls), bookmarks=len(session.rows)), file=sys.stderr)
+        run = actions.check_and_record(store, urls)
+    asyncio.run(run)
+    session.refresh()
+    print("\n".join(summary_lines(session.rows)))
+    return 0
+
+
+def _apply(args: argparse.Namespace) -> int:
+    profile = find_profile(args.profile)
+    report = actions.apply_pending(profile, Session(profile).store)
+    print(t("cli.applied", applied=len(report.applied), gone=len(report.gone),
+            invalid=len(report.invalid), backup=report.backup_dir))
+    return 0 if not report.invalid else 1
+
+
+_COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
+    "categories": _categories, "profiles": _profiles, "check": _check, "firefox": _check, "apply": _apply,
+}
+
+
+def _report(problems: list[Msg]) -> None:
+    for problem in problems:
+        print(problem.render(), file=sys.stderr)
+
+
+def main(argv: list[str] | None = None) -> int:
+    problems = choose_language(argv)
     try:
-        profile = None if wants_tui and not args.profile else find_profile(args.profile)
-    except LookupError as exc:
-        return _failed(exc)
-    if wants_tui:
+        args = build_parser().parse_args(argv)
+    except SystemExit:  # a usage error, --help or --version
+        _report(problems)
+        raise
+    if args.command in (None, "tui"):
+        try:
+            profile = find_profile(args.profile) if args.profile else None
+        except ProfileNotFound as exc:
+            _report(problems)
+            return _failed(exc)
         from bookmark_doctor.tui import run
 
-        run(profile, getattr(args, "category", "problems"))
+        run(profile, getattr(args, "category", "problems"), problems)
         return 0
-
-    assert profile is not None
+    _report(problems)
     try:
-        session = Session(profile)
-    except OldStateError as exc:
+        return _COMMANDS[args.command](args)
+    except (ProfileNotFound, RuntimeError, OSError) as exc:  # e.g. a busy state file, Firefox running, no access
         return _failed(exc)
-    store = session.store
-    if args.command in ("check", "firefox"):
-        try:
-            session.reload()
-        except RuntimeError as exc:
-            return _failed(exc)
-        if args.command == "firefox":
-            links = firefox_candidates(session.rows)
-            print(t("cli.firefox_checking", name=profile.name, links=len(links)), file=sys.stderr)
-            run = actions.verify_in_firefox(store, list(links), titles=links)
-        else:
-            urls = urls_to_check(r for r in session.rows if not (args.problems_only and r.status in (None, Status.OK)))
-            print(t("cli.checking", name=profile.name, links=len(urls), bookmarks=len(session.rows)), file=sys.stderr)
-            run = actions.check_and_record(store, urls)
-        try:
-            asyncio.run(run)
-        except RuntimeError as exc:
-            return _failed(exc)
-        session.refresh()
-        print("\n".join(summary_lines(session.rows)))
-        return 0
-    if args.command == "apply":
-        try:
-            report = actions.apply_pending(profile, store)
-        except RuntimeError as exc:
-            return _failed(exc)
-        print(t("cli.applied", applied=len(report.applied), gone=len(report.gone),
-                invalid=len(report.invalid), backup=report.backup_dir))
-        return 0 if not report.invalid else 1
-    return 0
 
 
 if __name__ == "__main__":

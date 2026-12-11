@@ -3,8 +3,8 @@
 Copies places.sqlite of a profile (nothing else: no Sync login) into a
 throwaway profile, applies a URL move, a search bookmark's move to another
 search address (when the profile has one), a tag change and a delete with
-PlacesWriter, starts the Flatpak Firefox headless on the copy, quits it through
-Marionette and reads the bookmarks.html that Firefox exports on shutdown.
+PlacesWriter, starts the installed Firefox (the Flatpak first) headless on the copy, quits it through
+Marionette (or ends it, should it not quit) and reads the bookmarks.html that Firefox exports on shutdown.
 
 Run after a Firefox update that changes the Places schema, then add the
 schema to VERIFIED_SCHEMAS in places.py:
@@ -13,22 +13,18 @@ schema to VERIFIED_SCHEMAS in places.py:
 """
 
 import argparse
-import json
+import asyncio
 import shutil
-import socket
 import sqlite3
-import subprocess
 import sys
-import time
+import tempfile
 from html.parser import HTMLParser
 from pathlib import Path
 
-from bookmark_doctor import search
+from bookmark_doctor import firefox, search, system
 from bookmark_doctor.places import PlacesWriter, load_bookmarks, snapshot
 from bookmark_doctor.profiles import find_profile
 
-FLATPAK_HOME = Path.home() / ".var/app/org.mozilla.firefox"  # visible inside the sandbox
-MARIONETTE_PORT = 28282
 NEW_URL = "https://example.org/bookmark-doctor-oracle?x=1"
 NEW_SEARCH = "https://example.org/bookmark-doctor-oracle-search?q=%s"
 
@@ -53,7 +49,7 @@ class _Links(HTMLParser):
             self._cur = None
 
 
-def prepare(profile_name: str, dest: Path) -> dict:
+def prepare(profile_name: str, dest: Path, port: int) -> dict:
     with snapshot(find_profile(profile_name)) as conn:
         out = sqlite3.connect(dest / "places.sqlite")
         conn.backup(out)
@@ -76,42 +72,16 @@ def prepare(profile_name: str, dest: Path) -> dict:
     writer.commit()
     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     conn.close()
-    (dest / "user.js").write_text(
-        'user_pref("browser.bookmarks.autoExportHTML", true);\n'
-        f'user_pref("browser.bookmarks.file", "{dest}/export.html");\n'
-        f'user_pref("marionette.port", {MARIONETTE_PORT});\n'
-        'user_pref("browser.shell.checkDefaultBrowser", false);\n'
-        'user_pref("datareporting.policy.dataSubmissionEnabled", false);\n'
+    firefox.write_prefs(
+        dest, port, {"browser.bookmarks.autoExportHTML": True, "browser.bookmarks.file": str(dest / "export.html")},
     )
     return {"moved": moved, "retagged": retagged, "victim": victim, "searched": searched}
 
 
-def marionette_quit(port: int) -> None:
-    for _ in range(60):
-        try:
-            sock = socket.create_connection(("127.0.0.1", port), timeout=5)
-            break
-        except OSError:
-            time.sleep(1)
-    else:
-        raise RuntimeError("Marionette not reachable")
-    stream = sock.makefile("rb")
-
-    def read() -> object:
-        size = b""
-        while (c := stream.read(1)) != b":":
-            size += c
-        return json.loads(stream.read(int(size)))
-
-    def send(msg_id: int, command: str, params: dict) -> object:
-        data = json.dumps([0, msg_id, command, params]).encode()
-        sock.sendall(str(len(data)).encode() + b":" + data)
-        return read()
-
-    read()
-    send(1, "WebDriver:NewSession", {})
-    time.sleep(3)
-    send(2, "Marionette:Quit", {"flags": ["eAttemptQuit"]})
+async def open_and_quit(dest: Path, install: str, port: int) -> None:
+    """Let Firefox open the copy, then quit, which exports the bookmarks."""
+    async with firefox.firefox_on(dest, install, port):
+        await asyncio.sleep(3)
 
 
 def main() -> int:
@@ -119,17 +89,15 @@ def main() -> int:
     parser.add_argument("--profile", default=None)
     parser.add_argument("--keep", action="store_true", help="keep the throwaway profile")
     args = parser.parse_args()
-    dest = FLATPAK_HOME / f"bookmark-doctor-oracle-{int(time.time())}"
-    dest.mkdir(parents=True)
+    install = firefox.install_kind()
+    dest = Path(tempfile.mkdtemp(prefix="bookmark-doctor-oracle-", dir=firefox.profile_parent(install)))
     try:
-        picked = prepare(args.profile, dest)
-        firefox = subprocess.Popen(
-            ["flatpak", "run", "org.mozilla.firefox", "--headless", "--new-instance", "--marionette",
-             "--profile", str(dest), "about:blank"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        marionette_quit(MARIONETTE_PORT)
-        firefox.wait(timeout=60)
+        port = firefox.free_port()
+        picked = prepare(args.profile, dest, port)
+        asyncio.run(open_and_quit(dest, install, port))
+        if not (dest / "export.html").exists():
+            print("FAIL Firefox wrote no export.html while quitting")
+            return 1
         parser_ = _Links()
         parser_.feed((dest / "export.html").read_text(encoding="utf-8"))
         by_url: dict[str, list[dict[str, str]]] = {}
@@ -142,7 +110,7 @@ def main() -> int:
             "tags moved along": sorted(new.get("tags", "").split(",")) == sorted(moved.tags),
             "keyword moved along": (new.get("shortcuturl") or None) == moved.keyword,
             "old URL gone": moved.url not in by_url,
-            "tags replaced": by_url[retagged.url][0].get("tags") == "oracle-tag",
+            "tags replaced": by_url.get(retagged.url, [{}])[0].get("tags") == "oracle-tag",
             "deleted bookmark gone": victim.url not in by_url,
         }
         searched = picked["searched"]
@@ -154,7 +122,7 @@ def main() -> int:
             )
         else:
             print("SKIP search bookmark move: the profile has no search bookmark with a keyword")
-        db = sqlite3.connect(f"file:{dest}/places.sqlite?mode=ro", uri=True)
+        db = sqlite3.connect(system.read_only_uri(dest / "places.sqlite"), uri=True)
         checks["integrity ok"] = db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         checks["tombstone written"] = db.execute(
             "SELECT count(*) FROM moz_bookmarks_deleted WHERE guid = ?", (victim.guid,)

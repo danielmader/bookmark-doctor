@@ -1,7 +1,6 @@
-"""Find Firefox profiles (native and Flatpak) and tell whether Firefox holds one."""
+"""Find Firefox profiles (native, and Flatpak on Linux) and tell whether Firefox holds one."""
 
 import configparser
-import fcntl
 import os
 import threading
 from collections.abc import Generator
@@ -9,16 +8,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from bookmark_doctor import system
 from bookmark_doctor.i18n import t
-
-HOME = Path.home()
-PROFILE_ROOTS: dict[str, tuple[Path, ...]] = {
-    "native": (HOME / ".mozilla/firefox", HOME / ".config/mozilla/firefox"),
-    "flatpak": (
-        HOME / ".var/app/org.mozilla.firefox/.mozilla/firefox",
-        HOME / ".var/app/org.mozilla.firefox/config/mozilla/firefox",
-    ),
-}
 
 
 @dataclass
@@ -59,10 +50,10 @@ def _read_ini(root: Path) -> list[tuple[str, Path, bool]]:
     return found
 
 
-def discover_profiles(roots: dict[str, tuple[Path, ...]] = PROFILE_ROOTS) -> list[Profile]:
+def discover_profiles() -> list[Profile]:
     """All profiles with a places.sqlite; one entry per database file."""
     by_key: dict[str, Profile] = {}
-    for install, dirs in roots.items():
+    for install, dirs in system.profile_roots().items():
         for root in dirs:
             for name, path, is_default in _read_ini(root):
                 profile = Profile(name, path.resolve(), is_default)
@@ -75,23 +66,28 @@ def discover_profiles(roots: dict[str, tuple[Path, ...]] = PROFILE_ROOTS) -> lis
     return sorted(by_key.values(), key=lambda p: (not p.is_default, -p.places.stat().st_mtime))
 
 
+class ProfileNotFound(LookupError):
+    """No profile of that name or folder, or none at all."""
+
+
 def find_profile(name_or_path: str | None) -> Profile:
+    """The profile with this name or folder; the default one for None."""
     profiles = discover_profiles()
-    if not profiles:
-        raise LookupError(t("err.no_profiles"))
     if name_or_path is None:
+        if not profiles:
+            raise ProfileNotFound(t("err.no_profiles"))
         return profiles[0]
     for p in profiles:
         if name_or_path in (p.name, str(p.path), p.path.name):
             return p
     path = Path(name_or_path).expanduser()
-    if (path / "places.sqlite").exists():
+    if (path / "places.sqlite").exists():  # also a profile the folders above do not hold
         return Profile(path.name, path.resolve(), installs=["path"])
-    raise LookupError(t("err.profile_not_found", name=repr(name_or_path)))
+    raise ProfileNotFound(t("err.profile_not_found", name=repr(name_or_path)))
 
 
 def _parentlock(profile: Profile) -> Path:
-    return profile.path / ".parentlock"
+    return profile.path / system.PROFILE_LOCK
 
 
 # Locks this process holds. A POSIX lock never conflicts inside one process, and closing any
@@ -110,18 +106,14 @@ def firefox_running(profile: Profile) -> bool:
 
 
 def _locked_by_another_process(lock: Path) -> bool:
-    if not lock.exists():
-        return False
-    fd = os.open(lock, os.O_RDWR)
     try:
-        fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        return True
-    else:
-        fcntl.lockf(fd, fcntl.LOCK_UN)
+        fd = system.lock_alone(lock)
+    except FileNotFoundError:
         return False
-    finally:
-        os.close(fd)
+    if fd is None:
+        return True
+    os.close(fd)
+    return False
 
 
 @contextmanager
@@ -131,12 +123,9 @@ def hold_profile_lock(profile: Profile) -> Generator[None]:
     with _held_guard:
         if lock in _held:
             raise RuntimeError(t("err.write_running"))
-        fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o644)
-        try:
-            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            os.close(fd)
-            raise RuntimeError(t("err.firefox_running")) from None
+        fd = system.lock_alone(lock, create=True)
+        if fd is None:
+            raise RuntimeError(t("err.firefox_running"))
         _held.add(lock)
     try:
         yield

@@ -316,13 +316,15 @@ def fake_process(monkeypatch, tmp_path: Path, command: list[str]) -> Path:
     """Start `command` instead of Firefox; throwaway profiles go below the returned folder."""
     parent = tmp_path / "profiles"
     parent.mkdir()
-    monkeypatch.setattr(firefox, "_install", lambda: "native")
-    monkeypatch.setattr(firefox, "_profile_parent", lambda install: parent)
+    monkeypatch.setattr(firefox, "install_kind", lambda: "native")
+    monkeypatch.setattr(firefox, "profile_parent", lambda install: parent)
     monkeypatch.setattr(firefox, "firefox_command", lambda profile, install=None: [*command, "--profile", str(profile)])
     return parent
 
 
 FAKE = [sys.executable, str(Path(__file__).with_name("fake_firefox.py"))]
+# Windows has no SIGKILL: os.kill(pid, sig) calls TerminateProcess with exit code sig, Process.kill with 1.
+KILL, KILLED = (signal.SIGTERM, 1) if sys.platform == "win32" else (signal.SIGKILL, -signal.SIGKILL)
 
 
 @pytest.fixture
@@ -338,8 +340,9 @@ def procs(monkeypatch):
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spy)
     yield started_procs
     for proc in started_procs:
-        with contextlib.suppress(ProcessLookupError):
-            os.kill(proc.pid, signal.SIGKILL)  # the stubborn fake ignores SIGTERM
+        # the stubborn fake ignores SIGTERM; Windows raises PermissionError or OSError for one that is gone
+        with contextlib.suppress(OSError):
+            os.kill(proc.pid, KILL)
 
 
 def test_headless_firefox_starts_reads_and_cleans_up(monkeypatch, tmp_path: Path) -> None:
@@ -429,24 +432,24 @@ def test_firefox_is_killed_when_its_shutdown_is_cancelled(monkeypatch, tmp_path:
         return procs[0].returncode
 
     started_at = time.monotonic()
-    assert asyncio.run(go()) == -signal.SIGKILL
+    assert asyncio.run(go()) == KILLED
     assert time.monotonic() - started_at < 10
     assert list(parent.iterdir()) == []
 
 
 def test_flatpak_firefox_is_preferred_and_native_is_the_fallback(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(firefox.shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(firefox, "flatpak_available", lambda: True)
+    monkeypatch.setattr(firefox.system, "firefox_executable", lambda: "/usr/bin/firefox")
+    monkeypatch.setattr(firefox.system, "flatpak_available", lambda: True)
     cmd = firefox.firefox_command(tmp_path)
     # --die-with-parent: ending `flatpak run` alone leaves the Firefox in the sandbox running
-    assert cmd[:4] == ["flatpak", "run", "--die-with-parent", firefox.FLATPAK_APP]
+    assert cmd[:4] == ["flatpak", "run", "--die-with-parent", firefox.system.FLATPAK_APP]
     assert "--headless" in cmd and str(tmp_path) in cmd
 
-    monkeypatch.setattr(firefox, "flatpak_available", lambda: False)
+    monkeypatch.setattr(firefox.system, "flatpak_available", lambda: False)
     cmd = firefox.firefox_command(tmp_path)
-    assert cmd[0] == "firefox" and "--headless" in cmd
+    assert cmd[0] == "/usr/bin/firefox" and "--headless" in cmd
 
-    monkeypatch.setattr(firefox.shutil, "which", lambda name: None)
+    monkeypatch.setattr(firefox.system, "firefox_executable", lambda: None)
     with pytest.raises(RuntimeError):
         firefox.firefox_command(tmp_path)
 
@@ -609,11 +612,14 @@ def test_a_new_run_keeps_its_progress_bar_when_the_old_one_is_cancelled(blocked_
 
     from bookmark_doctor.tui import BookmarkDoctor
 
+    ended = []
+
     async def never_done(store, urls, on_result=None, titles=None):
         try:
             await asyncio.Event().wait()
         finally:
             await asyncio.sleep(0.2)  # Firefox takes a moment to quit
+            ended.append(urls)
         return []
 
     monkeypatch.setattr(actions, "verify_in_firefox", never_done)
@@ -624,9 +630,12 @@ def test_a_new_run_keeps_its_progress_bar_when_the_old_one_is_cancelled(blocked_
             await pilot.pause()
             await pilot.press("f")
             await pilot.pause()
-            await pilot.press("f")  # the first run is cancelled, the second one goes on
-            await pilot.pause(0.5)
-            return app.query_one("#progress", ProgressBar).has_class("running")
+            await pilot.press("f", "y")  # asked, the user stops the first run; the second one goes on
+            for _ in range(100):
+                await pilot.pause(0.1)
+                if ended:  # the first run has quit its Firefox
+                    break
+            return len(ended) == 1 and app.query_one("#progress", ProgressBar).has_class("running")
 
     assert asyncio.run(go())
 

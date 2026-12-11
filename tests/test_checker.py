@@ -5,12 +5,12 @@ import time
 import httpx
 import pytest
 
+from bookmark_doctor import search
 from bookmark_doctor.checker import (
     Checker,
     CheckResult,
     Status,
     page_names,
-    searched_with_a_word,
 )
 from bookmark_doctor.i18n import msg
 from bookmark_doctor.search import FALLBACK_WORDS, PROBE
@@ -494,13 +494,13 @@ def test_a_search_that_fails_before_any_page_still_counts_as_asked() -> None:
     url = "https://xn--a.example/?q=%s"
     r = run(lambda req: html("ok"), url)
     assert r.status is Status.ERROR
-    assert searched_with_a_word(url, r)
+    assert search.searched_with_a_word(url, r.notes)
 
 
 def test_a_search_that_runs_out_of_dns_retries_still_counts_as_asked() -> None:
     r = run(dns_failure(socket.EAI_AGAIN), SEARCH)
     assert r.status is Status.ERROR
-    assert searched_with_a_word(SEARCH, r)
+    assert search.searched_with_a_word(SEARCH, r.notes)
 
 
 def test_a_search_in_the_fragment_of_a_home_page_keeps_it_on_a_move() -> None:
@@ -587,7 +587,7 @@ def test_local_host_failure_is_local_not_dead() -> None:
     def handler(req):
         raise httpx.ConnectError("refused", request=req)
 
-    r = run(handler, "https://mynas:5000/files/", lambda host: ["192.168.0.10"])
+    r = run(handler, "https://nas.example.org:5000/files/", lambda host: ["192.168.0.10"])
     assert r.status is Status.LOCAL
 
 
@@ -600,7 +600,7 @@ def test_soft_404_by_title() -> None:
     assert r.status is Status.SOFT404
 
 
-def cert_error_once(reason: str):
+def cert_error_once(reason: str, page: str = "ok"):
     """Fail the first (verified) request like ssl does, then serve the page."""
     calls = []
 
@@ -608,9 +608,36 @@ def cert_error_once(reason: str):
         calls.append(req.url)
         if len(calls) == 1:
             raise httpx.ConnectError(f"[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: {reason}", request=req)
-        return html("ok")
+        return html(page)
 
     return handler
+
+
+NAMED = '<title>Casino Royale Online Slots</title><meta property="og:site_name" content="Slots">'
+
+
+def test_a_page_behind_a_certificate_error_keeps_its_title() -> None:
+    r = run(cert_error_once("unable to get local issuer certificate (_ssl.c:1032)", NAMED), "https://example.com/")
+    assert (r.status, r.page_title, r.site_name) == (Status.OK, "Casino Royale Online Slots", "Slots")
+
+
+def test_a_page_only_on_http_keeps_its_title() -> None:
+    def handler(req):
+        if req.url.scheme == "https":
+            raise httpx.ConnectError("refused", request=req)
+        return html(NAMED)
+
+    r = run(handler, "https://example.com/x")
+    assert (r.status, r.page_title, r.site_name) == (Status.HTTP_ONLY, "Casino Royale Online Slots", "Slots")
+
+
+def test_an_http_page_that_is_gone_too_is_no_way_out() -> None:
+    def handler(req):
+        if req.url.scheme == "https":
+            raise httpx.ConnectError("refused", request=req)
+        return html("gone", status=404)
+
+    assert run(handler, "https://example.com/x").status is Status.ERROR
 
 
 def test_incomplete_chain_is_ok_because_firefox_fills_it_in() -> None:
@@ -628,6 +655,30 @@ def test_real_certificate_problem_is_error_but_reachable() -> None:
 def test_self_signed_local_device_is_fine() -> None:
     r = run(cert_error_once("self-signed certificate"), "https://mynas:5000/")
     assert r.status is Status.OK
+
+
+@pytest.mark.parametrize(("answering", "online"), [({"www.debian.org"}, True), (set(), False)])
+def test_online_means_one_well_known_site_answers(answering: set[str], online: bool) -> None:
+    def handler(req):
+        if req.url.host in answering:
+            return html("ok")
+        raise httpx.ConnectError("refused", request=req)
+
+    async def go():
+        async with make_checker(handler) as c:
+            return await c.online()
+
+    assert asyncio.run(go()) is online
+
+
+def test_a_resolver_that_fails_leaves_a_failure_an_error() -> None:
+    def handler(req):
+        raise httpx.ConnectError("refused", request=req)
+
+    def resolve(host):
+        raise OSError("resolver gone")
+
+    assert run(handler, "https://example.com/", resolve).status is Status.ERROR
 
 
 def test_dns_refusal_halves_the_pace() -> None:

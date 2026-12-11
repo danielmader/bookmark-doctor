@@ -1,4 +1,5 @@
 import sqlite3
+import sys
 
 import pytest
 
@@ -133,6 +134,51 @@ def test_verify_catches_broken_foreign_count(db) -> None:
     with pytest.raises(RuntimeError, match="foreign_count"):
         writer.commit()
     assert db.row(guid)["title"] == "t"
+
+
+@pytest.mark.parametrize(
+    ("damage", "problem"),
+    [
+        ("UPDATE moz_places SET url_hash = 0 WHERE url = :url", "url_hash"),
+        ("UPDATE moz_places SET origin_id = NULL WHERE url = :url", "origin"),
+    ],
+)
+def test_verify_catches_what_firefox_would_trip_over(db, damage: str, problem: str) -> None:
+    guid = db.bookmark(OLD)
+    writer = PlacesWriter(db.conn)
+    writer.update_bookmark(guid, title="x")
+    db.conn.execute(damage, {"url": OLD, "guid": guid})
+    with pytest.raises(RuntimeError, match=problem):
+        writer.commit()
+    assert db.row(guid)["title"] == "t"  # rolled back
+
+
+def test_verify_catches_a_gap_in_the_positions_of_a_folder_it_changed(db) -> None:
+    gone, stays = db.bookmark(OLD), db.bookmark(NEW)
+    writer = PlacesWriter(db.conn)
+    writer.delete_bookmark(gone)
+    db.conn.execute("UPDATE moz_bookmarks SET position = 5 WHERE guid = ?", (stays,))
+    with pytest.raises(RuntimeError, match="positions"):
+        writer.commit()
+    assert db.row(gone) is not None  # rolled back
+
+
+def test_a_failure_inside_the_write_rolls_everything_back(db, places_path, tmp_path) -> None:
+    guid = db.bookmark(OLD)
+    db.conn.close()
+    with pytest.raises(KeyError), places.open_for_write(Profile("work", places_path.parent), tmp_path / "b") as writer:
+        writer.update_bookmark(guid, title="x")
+        raise KeyError("stop")
+    conn = sqlite3.connect(places_path)
+    assert conn.execute("SELECT title FROM moz_bookmarks WHERE guid = ?", (guid,)).fetchone() == ("t",)
+    conn.close()
+
+
+def test_backups_keep_the_newest_and_never_overwrite_one_another(places_path, tmp_path) -> None:
+    profile = Profile("work", places_path.parent)
+    made = [places.backup_places(profile, tmp_path / "b", keep=2) for _ in range(3)]  # within one second
+    assert len(set(made)) == 3
+    assert sorted((tmp_path / "b").iterdir()) == made[1:]
 
 
 def test_bookmark_is_frozen_dataclass() -> None:
@@ -286,8 +332,35 @@ def test_the_snapshot_error_follows_the_language(places_path) -> None:
     assert texts[0] != texts[1]
 
 
+def test_a_snapshot_retry_does_not_reuse_the_wal_of_the_failed_attempt(tmp_path, monkeypatch) -> None:
+    folder = tmp_path / "work"
+    folder.mkdir()
+    db, wal = folder / "places.sqlite", folder / "places.sqlite-wal"
+    conn = sqlite3.connect(db)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("CREATE TABLE t(x)")
+    conn.commit()
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    checkpointed = db.read_bytes()
+    conn.execute("PRAGMA wal_autocheckpoint=0")
+    conn.execute("PRAGMA user_version=7")
+    conn.commit()
+    old_wal = wal.read_bytes()
+    conn.close()
+    db.write_bytes(b"not a database")  # the first attempt fails
+    wal.write_bytes(old_wal)
+
+    def firefox_checkpoints_meanwhile(_seconds) -> None:
+        db.write_bytes(checkpointed)
+        wal.unlink()
+
+    monkeypatch.setattr(places.time, "sleep", firefox_checkpoints_meanwhile)
+    with places.snapshot(Profile("work", folder), attempts=2) as snap:
+        assert snap.execute("PRAGMA user_version").fetchone()[0] == 0
+
+
 def test_backup_works_for_a_profile_path_with_uri_characters(places_path, tmp_path) -> None:
-    odd = tmp_path / "fx#1?a%20b"
+    odd = tmp_path / ("fx#1 a%20b" if sys.platform == "win32" else "fx#1?a%20b")  # Windows refuses "?"
     odd.mkdir()
     (odd / "places.sqlite").write_bytes(places_path.read_bytes())
     backup = places.backup_places(Profile("work", odd), tmp_path / "backups")

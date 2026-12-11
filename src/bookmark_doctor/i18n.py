@@ -203,8 +203,10 @@ TEXTS: dict[str, dict[str, str]] = {
     "note.http_only": {"en": "https fails, http works", "de": "https geht nicht, http schon"},
     # -- errors outside the TUI --
     "err.no_firefox": {
-        "en": "No Firefox found: neither the Flatpak org.mozilla.firefox nor a 'firefox' command on PATH.",
-        "de": "Kein Firefox gefunden: weder das Flatpak org.mozilla.firefox noch ein Befehl 'firefox' im PATH.",
+        "en": "No Firefox found: neither an installed Firefox, the Flatpak org.mozilla.firefox nor a 'firefox'"
+        " command on PATH.",
+        "de": "Kein Firefox gefunden: weder ein installierter Firefox noch das Flatpak org.mozilla.firefox noch"
+        " ein Befehl 'firefox' im PATH.",
     },
     "err.firefox_start": {
         "en": "Firefox did not start or did not answer: {error}",
@@ -226,11 +228,29 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "{path} cannot be read ({error}); using the defaults.",
         "de": "{path} ist nicht lesbar ({error}); verwende die Standardwerte.",
     },
+    "err.settings_write": {
+        "en": "{path} cannot be saved ({error}); the language holds for this run only.",
+        "de": "{path} lässt sich nicht speichern ({error}); die Sprache gilt nur für diesen Lauf.",
+    },
+    "err.settings_not_saved": {
+        "en": "{path} cannot be saved ({error}); nothing changed.",
+        "de": "{path} lässt sich nicht speichern ({error}); nichts geändert.",
+    },
     "err.no_profiles": {
         "en": "No Firefox profile with places.sqlite found.",
         "de": "Kein Firefox-Profil mit places.sqlite gefunden.",
     },
     "err.profile_not_found": {"en": "Profile {name} not found.", "de": "Profil {name} nicht gefunden."},
+    "ui.confirm_new_check": {
+        "en": "A check is still running. Stop it and start the new one? A plain check loses what it found so far;"
+              " a check in Firefox keeps it.",
+        "de": "Eine Prüfung läuft noch. Abbrechen und die neue starten? Eine normale Prüfung verliert, was sie"
+              " bisher gefunden hat; eine Prüfung in Firefox behält es.",
+    },
+    "err.places_unreadable": {
+        "en": "Could not read the bookmarks from places.sqlite: {error}",
+        "de": "Konnte die Lesezeichen nicht aus places.sqlite lesen: {error}",
+    },
     "err.snapshot": {
         "en": "Could not read a clean copy of places.sqlite.",
         "de": "Konnte keine saubere Kopie von places.sqlite lesen.",
@@ -362,7 +382,6 @@ TEXTS: dict[str, dict[str, str]] = {
     "ui.page_title": {"en": "Page title: {title}", "de": "Seitentitel: {title}"},
     "ui.folder": {"en": "Folder", "de": "Ordner"},
     "ui.status": {"en": "Status", "de": "Status"},
-    "ui.info": {"en": "Info", "de": "Info"},
     "ui.use_suggestion": {"en": "Use suggestion", "de": "Vorschlag übernehmen"},
     "ui.wayback": {"en": "Wayback archive", "de": "Wayback-Archiv"},
     "ui.check_url": {"en": "Check URL", "de": "URL prüfen"},

@@ -1,12 +1,19 @@
 # Bookmark Doctor
 
 Prüft Firefox-Lesezeichen auf kaputte Links und repariert sie, **ohne Tags zu verlieren**.
-Läuft als Textoberfläche (TUI) im Terminal, für Firefox nativ und als Flatpak.
+Läuft als Textoberfläche (TUI) im Terminal, unter Linux, Windows und macOS.
 
-> **Nur Linux.** Unter Windows startet das Tool nicht, auch nicht mit uv: Es sperrt Dateien mit
-> `fcntl` (gibt es nur unter Unix), sucht Profile nur in den Linux-Ordnern (`~/.mozilla/firefox`,
-> `~/.config/mozilla/firefox`, Flatpak), erkennt ein laufendes Firefox an `.parentlock` und startet
-> den Firefox ohne Fenster als `firefox` oder über `flatpak`. Windows-Unterstützung ist geplant.
+| System | Profile von Firefox | Prüfung |
+|---|---|---|
+| Linux | `~/.mozilla/firefox`, `~/.config/mozilla/firefox` und das Flatpak (`~/.var/app/org.mozilla.firefox/`) | von Hand und in der CI |
+| Windows | `%APPDATA%\Mozilla\Firefox` | in der CI |
+| macOS | `~/Library/Application Support/Firefox` | nur in der CI, noch nie auf einem echten Mac |
+
+Die CI (GitHub Actions) startet bei jedem Push auf `testing` und `main` und bei jeder Pull Request
+auf allen drei Systemen den echten Firefox der Runner und prüft damit die Profilsperre, das Lesen
+bei laufendem Firefox und die Prüfung ohne Fenster. Ob Firefox aus dem Microsoft Store seine Profile am selben Ort ablegt, ist nicht geprüft.
+Findet das Tool ein Profil nicht, das Profil mit seinem Pfad angeben: `-p <Pfad>` (der Pfad steht
+in Firefox unter `about:support`).
 
 Was es anders macht als Browser-Erweiterungen:
 
@@ -89,7 +96,7 @@ geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
 | Taste | Wirkung |
 |---|---|
 | `?` | Hilfe: alle Kategorien und Tasten |
-| `C` / `c` / `r` | alle Links / die angezeigte Liste / Auswahl prüfen |
+| `C` / `c` / `r` | alle Links / die angezeigte Liste (sind Zeilen markiert: nur diese) / Auswahl prüfen |
 | `f` | Links mit Botschutz oder Fehler in der angezeigten Liste in einem Firefox ohne Fenster prüfen |
 | `o` | Auswahl im Browser öffnen |
 | `b` | die nächsten 10 Links der Liste als Tabs öffnen (nochmal `b`: die nächsten 10) |
@@ -101,18 +108,24 @@ geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
 | `w` | Whitelist: Tracker-Parameter der Domain erlauben oder Domain nicht mehr prüfen |
 | `x` | vorgemerkte Änderung verwerfen |
 | `z` | letzten Schritt rückgängig machen (`i`, `w`, `e`, `u`, `d`, `x`; nur in dieser Sitzung, nicht nach `a`) |
-| `a` | Änderungen in Firefox schreiben |
+| `a` | Änderungen in Firefox schreiben; solange es schreibt, ändert keine Taste die Vormerkungen |
 | `p` | Profil wechseln |
 | `/` | suchen |
 | `L` | Sprache wechseln (startet die Oberfläche neu; Markierungen und Suche gehen verloren) |
 
 Die Fußzeile zeigt die häufigen Tasten, bei Bedarf auf mehreren Zeilen. `f`, `u` und `x`
 erscheinen nur, wenn ein Link der angezeigten Liste sie brauchen kann, `z` nur, wenn es etwas zurückzunehmen gibt. Alle Tasten stehen in der Hilfe (`?`).
+Läuft schon eine Prüfung, fragt eine neue erst, ob sie die laufende abbrechen soll.
 
 ## Einstellungen
 
-Sprache und Whitelist stehen in `~/.config/bookmark-doctor/settings.json` und gelten für
-alle Profile. Die TUI schreibt sie mit `L`, `i` und `w`; die Datei lässt sich auch von Hand ändern:
+Sprache und Whitelist stehen in `settings.json` und gelten für alle Profile. Die Datei liegt unter
+Linux in `~/.config/bookmark-doctor/`, unter Windows in `%APPDATA%\bookmark-doctor\`, unter macOS
+in `~/Library/Application Support/bookmark-doctor/`. Ist `XDG_CONFIG_HOME` auf einen absoluten
+Pfad gesetzt, gilt auf jedem System `$XDG_CONFIG_HOME/bookmark-doctor/`. Die TUI schreibt sie mit `L` und mit jedem Schritt, der die Whitelist ändert: `w`, `i` für eine
+Domain, „Wieder beachten“ einer Domain und `z` eines solchen Schritts; `z` nimmt dabei nur zurück,
+was der Schritt geändert hat. Lässt sich die Datei nicht speichern, sagt die TUI das: Diese
+Schritte ändern dann nichts, `L` wechselt die Sprache nur für diesen Lauf. Die Datei lässt sich auch von Hand ändern:
 
 ```json
 {
@@ -122,16 +135,20 @@ alle Profile. Die TUI schreibt sie mit `L`, `i` und `w`; die Datei lässt sich a
 }
 ```
 
-Eine Domain in `skip_domains` gilt mit allen Subdomains.
+Eine Domain in `skip_domains` gilt mit allen Subdomains. Ist die Datei nicht lesbar, nimmt das
+Tool die Standardwerte und sagt es (CLI auf stderr, TUI als Meldung). Das nächste Speichern legt
+die alte Datei dann als `settings.json.bak` ab; lässt sie sich nicht öffnen, ersetzt das Tool sie nicht.
 
-Das Tool öffnet Links im laufenden Firefox (Flatpak oder nativ) mit dem gewählten Profil.
-Anderer Browser: `BOOKMARK_DOCTOR_BROWSER="xdg-open"`.
+Das Tool öffnet Links im laufenden Firefox (unter Linux Flatpak oder nativ) mit dem gewählten
+Profil. Anderer Browser: `BOOKMARK_DOCTOR_BROWSER="xdg-open"` (Linux).
 
 ## Sicherheit
 
 - Vor jedem Schreiben legt das Tool eine Kopie von `places.sqlite` an:
-  `~/.local/share/bookmark-doctor/<profil>-<id>/backups/` (die letzten 20; `<id>` hängt am
-  Pfad des Profils). Ordner älterer Versionen bleiben mit ihren Sicherungen als `….old` liegen
+  `<daten>/<profil>-<id>/backups/` (die letzten 20; `<id>` hängt am Pfad des Profils). `<daten>`
+  ist unter Linux `~/.local/share/bookmark-doctor`, unter Windows
+  `%LOCALAPPDATA%\bookmark-doctor`, unter macOS `~/Library/Application Support/bookmark-doctor`;
+  ein absolutes `XDG_DATA_HOME` gilt auf jedem System. Ordner älterer Versionen bleiben mit ihren Sicherungen als `….old` liegen
   (oder unter altem Namen, wenn das Umbenennen scheitert) und können von Hand gelöscht werden.
 - Während des Schreibens hält das Tool Firefox' eigene Profilsperre. Firefox kann also
   nicht gleichzeitig starten.
@@ -164,7 +181,12 @@ portiert; `places.py` bildet die Schreibwege von Firefox nach.
 uv run python -m pytest
 uv run ruff check     # Lint
 uv run ty check       # Typen
+BOOKMARK_DOCTOR_REAL_FIREFOX=1 uv run python -m pytest tests/test_real_firefox.py  # mit dem echten Firefox
 ```
+
+Was je nach System anders ist (Profilordner, Profilsperre, Firefox-Programm, eigene Ordner),
+steht in `src/bookmark_doctor/system.py`. `ty check` prüft nur das System, auf dem es läuft; die
+anderen prüft die CI (oder `uv run ty check --python-platform win32` bzw. `darwin`).
 
 Die Schreiblogik bildet Firefox' Quellcode nach. Die Herkunft jeder Funktion steht in den
 Docstrings von `places.py` und `placesfn.py`.

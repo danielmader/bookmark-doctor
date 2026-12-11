@@ -1,26 +1,27 @@
 import asyncio
+import sqlite3
+import time
 from pathlib import Path
 
 import pytest
+from conftest import refuse_saves
 from textual.geometry import Region
 from textual.widgets import DataTable, Input, Markdown, OptionList
 
 from bookmark_doctor import i18n, settings
 from bookmark_doctor.checker import CheckResult, Status
+from bookmark_doctor.dialogs import _help_markdown, tag_suggestions, with_tag
+from bookmark_doctor.palette import COLORS, RED, YELLOW
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.profiles import Profile
 from bookmark_doctor.review import CATEGORIES, build_rows
 from bookmark_doctor.store import Change, Store, Verdict
 from bookmark_doctor.tui import (
-    COLORS,
-    RED,
     SIDEBAR_TEXT,
-    YELLOW,
     BookmarkDoctor,
     _care_cell,
     _category_prompt,
     _columns,
-    _help_markdown,
     _status_cell,
 )
 
@@ -45,10 +46,48 @@ def drive(app: BookmarkDoctor, keys: list[str], size: tuple[int, int] = (80, 24)
     return asyncio.run(go())
 
 
-def test_language_key_saves_the_switch_and_restarts_where_we_were(profile: Profile) -> None:
+def test_language_key_restarts_where_we_were_in_the_other_language(profile: Profile) -> None:
     result = drive(BookmarkDoctor(profile, "all"), ["L"])
-    assert settings.load().language == "de"
-    assert result == ["-p", str(profile.path), "tui", "--category", "all"]
+    assert result == ["--lang", "de", "-p", str(profile.path), "tui", "--category", "all"]
+
+
+@pytest.mark.parametrize(
+    ("category", "keys", "button", "then_undo"),
+    [
+        ("all", ["w"], "#skip", False),  # whitelist the domain
+        ("all", ["i"], "#domain", False),  # ignore the domain
+        ("ignored", ["m", "i"], None, False),  # take the domain off the whitelist
+        ("all", ["i"], "#domain", True),  # saved; its undo is not
+    ],
+    ids=["whitelist", "ignore-domain", "unignore", "undo"],
+)
+def test_settings_that_cannot_be_saved_are_a_message_in_the_tui(
+    profile: Profile, category: str, keys: list[str], button: str | None, then_undo: bool
+) -> None:
+    if category == "ignored":
+        settings.save(settings.Settings(skip_domains=["example.com"]))
+
+    async def go() -> tuple[list[str], settings.Settings]:
+        app = BookmarkDoctor(profile, category)
+        with pytest.MonkeyPatch.context() as refusing:  # a scoped patch: undoing monkeypatch would drop the test folders too
+            async with app.run_test(size=(140, 30)) as pilot:
+                await pilot.pause()
+                if not then_undo:
+                    refuse_saves(refusing)
+                before = settings.load()
+                await press_each(pilot, keys)
+                if button:
+                    await pilot.click(button)
+                    await pilot.pause()
+                if then_undo:
+                    refuse_saves(refusing)
+                    before = settings.load()
+                    await press_each(pilot, ["z"])
+                return [n.message for n in app._notifications], before
+
+    messages, before = asyncio.run(go())
+    assert any("read-only folder" in m for m in messages)
+    assert settings.load() == before
 
 
 def test_sidebar_shows_groups_and_counts(profile: Profile) -> None:
@@ -163,19 +202,20 @@ def test_language_switch_restarts_into_a_command_line_cli_understands(profile: P
     from bookmark_doctor import cli, tui
 
     calls = []
-    monkeypatch.setattr(tui.BookmarkDoctor, "run", lambda self: ["-p", str(profile.path), "tui", "--category", "all"])
-    monkeypatch.setattr(tui.os, "execv", lambda exe, argv: calls.append(argv))
+    monkeypatch.setattr(tui.BookmarkDoctor, "run", lambda self: drive(BookmarkDoctor(profile, "all"), ["L"]))
+    monkeypatch.setattr(tui.system, "restart", calls.append)
     tui.run(profile, "all")
     (argv,) = calls
-    assert argv[1:3] == ["-m", "bookmark_doctor.cli"]
-    args = cli.build_parser().parse_args(argv[3:])
-    assert (args.profile, args.command, args.category) == (str(profile.path), "tui", "all")
+    assert argv[:2] == ["-m", "bookmark_doctor.cli"]
+    args = cli.build_parser().parse_args(argv[2:])
+    assert (args.lang, args.profile, args.command, args.category) == ("de", str(profile.path), "tui", "all")
+    assert cli.choose_language(argv[2:]) == [] and settings.load().language == "de"  # the restart remembers it
 
 
 def test_language_switch_before_a_profile_is_chosen(monkeypatch) -> None:
     monkeypatch.setattr("bookmark_doctor.tui.discover_profiles", list)
     result = drive(BookmarkDoctor(None, "all"), ["L"])
-    assert result == ["tui", "--category", "all"]
+    assert result == ["--lang", "de", "tui", "--category", "all"]
 
 
 def test_moving_through_the_sidebar_skips_headings_and_blank_lines(profile: Profile) -> None:
@@ -349,7 +389,7 @@ def test_the_footer_offers_the_keys_that_fit_the_list(profile: Profile) -> None:
 
 @pytest.mark.parametrize("width", [40, 80, 120])
 def test_the_footer_shows_every_offered_key_in_full(profile: Profile, width: int) -> None:
-    from bookmark_doctor.tui import KeyBar
+    from bookmark_doctor.keybar import KeyBar
 
     async def go():
         app = BookmarkDoctor(profile, "tracker")
@@ -389,7 +429,6 @@ def test_dropping_a_change_where_there_is_none_says_so(profile: Profile) -> None
 def test_tag_suggestions_match_the_word_being_typed() -> None:
     from collections import Counter
 
-    from bookmark_doctor.tui import tag_suggestions, with_tag
 
     known = Counter({"python": 5, "Pyramids": 1, "happy": 3, "news": 2})
     assert tag_suggestions("news, py", known) == ["python", "Pyramids", "happy"]  # start first, by use
@@ -717,7 +756,7 @@ def test_a_busy_old_state_file_is_shown_instead_of_a_crash(profile: Profile, mon
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
             before = app.session, app.sub_title
-            monkeypatch.setattr(store.Store, "profile_dir", staticmethod(busy))
+            monkeypatch.setattr(store, "ensure_state_folder", busy)
             app.load_profile(Profile("other", profile.path))
             await pilot.pause()
             assert (app.session, app.sub_title) == before  # the profile shown before stays
@@ -725,3 +764,160 @@ def test_a_busy_old_state_file_is_shown_instead_of_a_crash(profile: Profile, mon
 
     messages, session, _ = asyncio.run(go())
     assert "busy" in messages and session is not None
+
+
+@pytest.mark.parametrize("failure", [RuntimeError("no clean copy"), sqlite3.DatabaseError("no such table: moz_bookmarks")])
+def test_bookmarks_that_cannot_be_read_are_a_message_not_a_crash(profile: Profile, monkeypatch, failure) -> None:
+    from bookmark_doctor import session
+
+    def broken(_profile):
+        raise failure
+
+    monkeypatch.setattr(session, "snapshot", broken)
+
+    async def go() -> list[str]:
+        app = BookmarkDoctor(profile)
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            return [n.message for n in app._notifications]
+
+    (message,) = asyncio.run(go())
+    assert str(failure) in message
+
+
+def test_a_broken_settings_file_is_shown_as_a_message(profile: Profile) -> None:
+    settings.path().parent.mkdir(parents=True, exist_ok=True)
+    settings.path().write_text("{not json")
+
+    async def go() -> list[str]:
+        problem = settings.problem()
+        assert problem is not None
+        app = BookmarkDoctor(profile, problems=[problem])
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            return [n.message for n in app._notifications]
+
+    assert any("settings.json" in m for m in asyncio.run(go()))
+
+
+def test_c_checks_only_the_marked_rows_when_some_are_marked(profile: Profile, monkeypatch) -> None:
+    """Mad, 2026-12-11: with marks, c checks those, not the whole list."""
+    checked = []
+
+    async def fake_check(store, urls, on_result=None):
+        checked.append(list(urls))
+        return []
+
+    monkeypatch.setattr("bookmark_doctor.actions.check_and_record", fake_check)
+    drive(BookmarkDoctor(profile, "all"), ["space", "c"])
+    drive(BookmarkDoctor(profile, "all"), ["c"])
+    marked, whole = checked
+    assert len(marked) == 1 and sorted(whole) == ["https://example.com/a", "https://example.com/b?utm_source=mail"]
+
+
+@pytest.mark.parametrize(("answer", "runs"), [("escape", 1), ("y", 2)])
+def test_a_new_check_while_one_runs_asks_before_it_stops_that_one(
+    profile: Profile, monkeypatch, answer: str, runs: int,
+) -> None:
+    started, stopped = [], []
+
+    async def never_done(store, urls, on_result=None):
+        started.append(urls)
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.append(urls)
+        return []
+
+    monkeypatch.setattr("bookmark_doctor.actions.check_and_record", never_done)
+
+    async def go() -> str:
+        app = BookmarkDoctor(profile, "all")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await pilot.press("C")
+            await pilot.pause()
+            await pilot.press("c")
+            await pilot.pause()
+            asked = type(app.screen).__name__
+            await pilot.press(answer)
+            await pilot.pause()
+            assert (len(started), len(stopped)) == (runs, runs - 1)
+            return asked
+
+    assert asyncio.run(go()) == "ConfirmScreen"
+
+
+async def press_each(pilot, keys) -> None:
+    """One key at a time: a key that opens a dialog must have it open before the next key."""
+    for key in keys:
+        await pilot.press(key)
+        await pilot.pause()
+
+
+def run_until(app: BookmarkDoctor, keys: list[str], done):
+    """Press keys, wait (up to 10 s) until done(app) holds; returns the app."""
+
+    async def go():
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await press_each(pilot, keys)
+            for _ in range(100):
+                await pilot.pause(0.1)
+                if done(app):
+                    break
+
+    asyncio.run(go())
+    return app
+
+
+def test_a_with_yes_writes_the_plans_into_firefox(profile: Profile) -> None:
+    def written(app: BookmarkDoctor) -> bool:  # the plans empty before the write ends
+        return not app._writing and any("changes written" in n.message for n in app._notifications)
+
+    app = run_until(BookmarkDoctor(profile, "all"), ["d", "y", "a", "y"], written)
+    from bookmark_doctor.places import load_bookmarks
+
+    conn = sqlite3.connect(profile.places)
+    assert len(load_bookmarks(conn)) == 1
+    conn.close()
+    assert any("changes written" in n.message for n in app._notifications)
+
+
+def test_no_plan_changes_while_the_write_runs(profile: Profile, monkeypatch) -> None:
+    import threading
+
+    from bookmark_doctor import actions
+
+    release, writing = threading.Event(), threading.Event()
+    real = actions.apply_pending
+
+    def slow(profile, store):
+        writing.set()
+        release.wait(10)
+        report = real(profile, store)
+        time.sleep(0.5)  # the plans are gone, but the write has not ended yet (as on a slow machine)
+        return report
+
+    monkeypatch.setattr(actions, "apply_pending", slow)
+
+    async def go():
+        app = BookmarkDoctor(profile, "all")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await press_each(pilot, ["d", "y", "a", "y"])
+            while not writing.is_set():
+                await pilot.pause(0.05)
+            await press_each(pilot, ["down", "d", "y", "x", "z"])  # plans, drops and undo all wait
+            store = app.store
+            assert store is not None
+            planned_meanwhile = dict(store.pending())
+            release.set()
+            for _ in range(100):
+                await pilot.pause(0.1)
+                if app.check_action("delete", ()):  # the write has ended
+                    break
+            return planned_meanwhile, app.check_action("delete", ()), store.pending()
+
+    meanwhile, can_delete_after, left = asyncio.run(go())
+    assert len(meanwhile) == 1 and can_delete_after and left == {}

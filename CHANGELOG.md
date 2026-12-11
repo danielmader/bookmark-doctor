@@ -3,6 +3,63 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## 1.5.0 – 2026-12-11
+
+- Läuft jetzt auch unter Windows und macOS, nicht mehr nur unter Linux. Das Tool findet die
+  Profile in `%APPDATA%\Mozilla\Firefox` (Windows) und `~/Library/Application Support/Firefox`
+  (macOS), hält Firefox' Profilsperre so wie Firefox selbst (Windows: `parent.lock`, ohne Freigabe
+  geöffnet; sonst `.parentlock` mit `fcntl`) und findet das Firefox-Programm (Windows: über den
+  Registry-Eintrag „App Paths“ des Installers, dann `Program Files`; macOS: `Firefox.app`).
+  Einstellungen und Daten liegen unter Windows in `%APPDATA%\bookmark-doctor` und
+  `%LOCALAPPDATA%\bookmark-doctor`, unter macOS in `~/Library/Application Support/bookmark-doctor`;
+  unter Linux bleibt alles, wo es war. macOS ist nur in der CI geprüft.
+- Neue CI (GitHub Actions) für Linux, Windows und macOS: ruff, ty und alle Tests, dazu Tests mit dem
+  echten Firefox der Runner (Profilsperre, Lesen bei laufendem Firefox, Prüfung ohne Fenster).
+- Ein relatives `XDG_CONFIG_HOME` gilt nicht mehr (wie schon bei `XDG_DATA_HOME`); die
+  XDG-Regeln sagen, es zu übergehen.
+- `scripts/firefox_oracle.py` nimmt den installierten Firefox, nicht nur das Flatpak, und beendet
+  ihn auch, wenn etwas schiefgeht.
+- `c` prüft nur die markierten Zeilen, wenn welche markiert sind; sonst wie bisher die angezeigte
+  Liste (Wunsch von Mad).
+- Läuft schon eine Prüfung, fragt eine neue (`c`, `C`, `r`, `f`) erst, ob sie die laufende
+  abbrechen soll. Bisher brach die neue sie ohne Frage ab.
+- Während `a` schreibt, ändert keine Taste die Vormerkungen. Eine Vormerkung, die ein anderes
+  Programm in dieser Zeit ändert, bleibt vorgemerkt, statt mit der alten zu verschwinden.
+- Sicherungen von `places.sqlite` tragen die Mikrosekunde im Namen: Zwei Schreibvorgänge in
+  derselben Sekunde überschreiben einander nicht mehr.
+- Lassen sich die Lesezeichen nicht lesen (keine saubere Kopie, fehlende Tabelle), zeigen TUI und
+  CLI eine Meldung statt abzustürzen.
+- Eine kaputte `settings.json` meldet jetzt auch die TUI, und zwar in der gewählten Sprache.
+  Bisher stand die Meldung nur auf stderr, in der TUI also nicht sichtbar. Eine Datei, die sich
+  nicht öffnen lässt, ist beim Lesen eine Meldung statt eines Absturzes; das Tool ersetzt sie nicht.
+  Kann `--lang` die Datei nicht speichern, sagt die CLI das, und die Sprache gilt nur für diesen
+  Lauf. Gültiges JSON, das kein Objekt ist, sichert das nächste Speichern jetzt auch als
+  `settings.json.bak`.
+- Lässt sich `settings.json` nicht speichern, stürzt die TUI nicht mehr ab. Ein Schritt, der die
+  Whitelist ändert (`w`, `i` für eine Domain, „Wieder beachten“ einer Domain, `z` eines solchen
+  Schritts), meldet es und ändert dann nichts; `L` wechselt die Sprache trotzdem, für diesen Lauf.
+- `z` nimmt an der Whitelist nur zurück, was der Schritt selbst geändert hat; was ein anderes
+  Fenster oder eine Änderung von Hand inzwischen eingetragen hat, bleibt. Andere Schritte nimmt `z`
+  zurück, ohne die Einstellungen zu schreiben, ebenso einen Schritt, den schon jemand anders
+  zurückgenommen hat; und ein Schritt, der an der Whitelist nichts ändert, schreibt sie nicht.
+- In der CLI ist ein Fehler des Betriebssystems (z.B. eine Profilsperre ohne Zugriffsrecht) eine
+  Meldung mit Exit-Code 2, kein Traceback.
+- `-p <Pfad>` nimmt jeden Ordner mit `places.sqlite`, auch wenn das Tool kein Firefox-Profil
+  findet.
+- Die normale Prüfung und die Firefox-Nachprüfung lesen eine Seite nach denselben Regeln: Eine
+  Zahl wie 14045 im Seitentitel heißt nicht mehr „Seite weg?“; die Firefox-Nachprüfung erkennt
+  Botschutz auf einer Fehlerseite an denselben Merkmalen wie die normale Prüfung, und
+  Anmeldeseiten an denselben Wörtern wie die Regel für „Themawechsel?“ (auch „einloggen“,
+  „Signin“).
+- Seitentitel und Seitenname gehen nicht mehr verloren, wenn die Seite hinter einem
+  Zertifikatsfehler liegt oder nur unter http antwortet.
+- Ein Lesezeichen, dessen Adresse Python nicht zerlegen kann (z.B. `http://[::1/x`), hält den
+  Aufbau der Liste nicht mehr an.
+- Intern, nach einem Code-Review: Die Regeln der TUI für Zeilen (wann `f` und `i` gelten, was
+  ein Bearbeiten vormerkt) stehen in `review.py`; Dialoge, Fußzeile und Farben haben eigene
+  Module; die CLI hat eine Funktion pro Befehl. Textual ist auf Version 8 begrenzt, ruff prüft
+  auch die Bugbear-Regeln.
+
 ## 1.4.0 – 2026-12-10
 
 - Such-Lesezeichen (mit `%s`) werden wieder geprüft. Das Tool fragt die Suche mit dem Testwort
