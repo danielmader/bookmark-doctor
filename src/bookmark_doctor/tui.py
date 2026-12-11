@@ -538,7 +538,7 @@ class BookmarkDoctor(App):
         self._start_check(list(links), firefox_titles=links)
 
     def _start_check(self, urls: list[str], firefox_titles: dict[str, tuple[str, ...]] | None = None) -> None:
-        """Start a check; one that still runs stops only when the user says so, as its results go with it."""
+        """Start a check; one that still runs stops only when the user says so (a plain one loses its results)."""
         if not urls:
             return
         if not any(w.group == "check" and w.is_running for w in self.workers):

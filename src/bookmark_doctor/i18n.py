@@ -238,8 +238,10 @@ TEXTS: dict[str, dict[str, str]] = {
     },
     "err.profile_not_found": {"en": "Profile {name} not found.", "de": "Profil {name} nicht gefunden."},
     "ui.confirm_new_check": {
-        "en": "A check is still running. Stop it and start the new one? What it found so far is lost.",
-        "de": "Eine Prüfung läuft noch. Abbrechen und die neue starten? Was sie bisher gefunden hat, geht verloren.",
+        "en": "A check is still running. Stop it and start the new one? A plain check loses what it found so far;"
+              " a check in Firefox keeps it.",
+        "de": "Eine Prüfung läuft noch. Abbrechen und die neue starten? Eine normale Prüfung verliert, was sie"
+              " bisher gefunden hat; eine Prüfung in Firefox behält es.",
     },
     "err.places_unreadable": {
         "en": "Could not read the bookmarks from places.sqlite: {error}",
