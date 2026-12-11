@@ -42,6 +42,17 @@ def can_lock_from_another_process(path: Path) -> bool:
     return out.stdout.strip() == "held"
 
 
+@pytest.fixture(autouse=True, scope="session")
+def never_the_users_folders(tmp_path_factory):
+    """A second fence for the whole run: a test's monkeypatch.undo() drops the fence below as well."""
+    fence = pytest.MonkeyPatch()
+    fence.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("session-config")))
+    fence.setenv("XDG_DATA_HOME", str(tmp_path_factory.mktemp("session-data")))
+    fence.setattr(system, "profile_roots", dict)
+    yield
+    fence.undo()
+
+
 @pytest.fixture(autouse=True)
 def english_and_private_config(tmp_path_factory, monkeypatch):
     """Each test starts in the default language and never sees the user's settings, state or profiles."""

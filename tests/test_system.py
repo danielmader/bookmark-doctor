@@ -176,3 +176,10 @@ def test_a_restart_runs_python_again_and_passes_its_exit_code_on() -> None:
     script = "from bookmark_doctor import system; system.restart(['-c', 'import sys; sys.exit(7)'])"
     done = subprocess.run([sys.executable, "-c", script], check=False, timeout=60)
     assert done.returncode == 7
+
+
+def test_no_test_drops_every_patch_at_once() -> None:
+    """Undoing every patch also drops the private folders; on 2026-12-11 that let a test write the user's settings."""
+    tests = Path(__file__).parent
+    offenders = [p.name for p in tests.glob("test_*.py") if "monkeypatch." + "undo()" in p.read_text(encoding="utf-8")]
+    assert offenders == []

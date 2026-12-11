@@ -289,11 +289,10 @@ def test_an_interrupted_merge_keeps_the_order_of_the_old_folders(tmp_path: Path,
     def disk_full(*args):
         raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr(store_module.shutil, "copy2", disk_full)
-    with pytest.raises(store_module.OldStateError):
-        ensure_state_folder(profile)
-    monkeypatch.undo()
-    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    with pytest.MonkeyPatch.context() as full:
+        full.setattr(store_module.shutil, "copy2", disk_full)
+        with pytest.raises(store_module.OldStateError):
+            ensure_state_folder(profile)
     with Store.for_profile(profile) as store:
         assert set(store.pending()) == {"latest"}
 
