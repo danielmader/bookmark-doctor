@@ -3,6 +3,7 @@
 from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from functools import cached_property
 
 from bookmark_doctor import search
 from bookmark_doctor.checker import SECOND_OPINION, Status
@@ -11,7 +12,7 @@ from bookmark_doctor.places import Bookmark
 from bookmark_doctor.settings import Settings
 from bookmark_doctor.store import Change, Store, Verdict
 from bookmark_doctor.topic import topic_changed
-from bookmark_doctor.tracking import strip_trackers
+from bookmark_doctor.tracking import strip_trackers, tracker_params
 
 
 @dataclass(frozen=True)
@@ -37,7 +38,7 @@ class Row:
     def tracker(self) -> bool:
         return self.tracked and not self.ignored
 
-    @property
+    @cached_property  # asked for every row on each redraw, and the word rules take their time
     def topic_changed(self) -> bool:
         """The link works, but the page seems to be about something else now.
 
@@ -114,9 +115,7 @@ STATUS_SYMBOLS = {
     Status.OK: "✓",
 }
 CATEGORIES: list[Category] = [
-    Category(
-        "problems", "work", "◆", lambda r: r.link_problem or r.topic_changed or r.untagged or r.duplicate or r.tracker,
-    ),
+    Category("problems", "work", "◆", lambda r: r.link_problem or any(c.pred(r) for c in _CARE)),
     Category("pending", "work", "✎", lambda r: r.change is not None),
     Category("all", "work", "∑", lambda r: True),
     *(Category(status_key(s), "status", sym, _status_is(s)) for s, sym in STATUS_SYMBOLS.items()),
@@ -127,6 +126,9 @@ CATEGORIES: list[Category] = [
     Category("untagged", "care", "#", lambda r: r.untagged),
     Category("duplicate", "care", "≡", lambda r: r.duplicate),
 ]
+
+
+_CARE = [c for c in CATEGORIES if c.group == "care"]
 
 
 def _suggestion(url: str, verdict: Verdict | None, prefs: Settings) -> str | None:
@@ -152,7 +154,7 @@ def build_rows(
         skipped = prefs.skips(b.url)
         rows.append(Row(
             b, verdict, skipped or b.url in ignored, per_url[b.url] > 1, pending.get(b.guid),
-            tracked=strip_trackers(b.url, prefs.allowed_params_for(b.url)) != b.url,
+            tracked=bool(tracker_params(b.url, prefs.allowed_params_for(b.url))),
             suggestion=_suggestion(b.url, verdict, prefs),
             domain_skipped=skipped,
         ))

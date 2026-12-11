@@ -271,3 +271,31 @@ def test_a_working_page_about_something_else_is_a_changed_topic() -> None:
 
 def test_an_ignored_link_is_no_changed_topic() -> None:
     assert not topic_rows(ignored=frozenset({"https://other.example/"}))["other"]
+
+
+def test_an_address_python_cannot_split_still_makes_a_row() -> None:
+    url = "http://[::1/x?utm_source=a"
+    (row,) = build_rows([bm("b", url)], {}, set(), {}, Settings(skip_domains=["example.com"]))
+    assert (row.ignored, row.tracker, row.suggestion) == (False, False, None)
+
+
+def test_the_topic_rule_runs_once_per_row(monkeypatch) -> None:
+    from bookmark_doctor import review
+
+    calls = []
+    monkeypatch.setattr(review, "topic_changed", lambda *args: calls.append(args) or True)
+    url = "https://example.com/"
+    v = Verdict(CheckResult(url, Status.OK, checked_at=1, page_title="Casino Slots"), 1, 1)
+    (row,) = build_rows([bm("b", url)], {url: v}, set(), {})
+    assert row.topic_changed and row.topic_changed and review.CATEGORIES[0].pred(row)
+    assert len(calls) == 1
+
+
+def test_every_care_category_counts_as_a_problem() -> None:
+    from bookmark_doctor import review
+
+    care = {c.key for c in review.CATEGORIES if c.group == "care"}
+    assert care == {"topic", "tracker", "untagged", "duplicate"}
+    url = "https://example.com/?utm_source=x"
+    (row,) = build_rows([bm("b", url, tags=())], {}, set(), {})
+    assert review.CATEGORIES[0].pred(row)

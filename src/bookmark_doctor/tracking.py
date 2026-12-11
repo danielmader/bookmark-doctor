@@ -14,20 +14,26 @@ def _name(part: str) -> str:
     return unquote(part.split("=", 1)[0]).lower()
 
 
-def _is_tracker(name: str) -> bool:
-    return name in TRACKER_NAMES or name.startswith(TRACKER_PREFIXES)
+def _is_tracker(name: str, allowed: Collection[str]) -> bool:
+    return (name in TRACKER_NAMES or name.startswith(TRACKER_PREFIXES)) and name not in allowed
+
+
+def _query(url: str) -> list[str]:
+    """The parts of the query; none for an address Python cannot split (e.g. a broken IPv6 host)."""
+    try:
+        return [p for p in urlsplit(url).query.split("&") if p]
+    except ValueError:
+        return []
 
 
 def tracker_params(url: str, allowed: Collection[str] = ()) -> list[str]:
     """Names of the tracking parameters in the query, in their order."""
-    names = (_name(p) for p in urlsplit(url).query.split("&") if p)
-    return [n for n in names if _is_tracker(n) and n not in allowed]
+    return [n for n in map(_name, _query(url)) if _is_tracker(n, allowed)]
 
 
 def strip_trackers(url: str, allowed: Collection[str] = ()) -> str:
     """The URL without tracking parameters; the rest of the query keeps its order and encoding."""
-    parts = urlsplit(url)
     if not tracker_params(url, allowed):
         return url
-    kept = [p for p in parts.query.split("&") if p and not (_is_tracker(_name(p)) and _name(p) not in allowed)]
-    return urlunsplit(parts._replace(query="&".join(kept)))
+    kept = [p for p in _query(url) if not _is_tracker(_name(p), allowed)]
+    return urlunsplit(urlsplit(url)._replace(query="&".join(kept)))
