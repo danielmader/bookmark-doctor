@@ -851,13 +851,14 @@ class BookmarkDoctor(App):
         )
 
     def action_check_all(self) -> None:
-        self._check(urls_to_check(self.rows))
+        self._start_check(urls_to_check(self.rows))
 
     def action_check_visible(self) -> None:
-        self._check(urls_to_check(self.visible_rows()))
+        """The list on screen; only its marked rows when some are marked (Mad, 2026-12-11)."""
+        self._start_check(urls_to_check(self.targets() if self.marked else self.visible_rows()))
 
     def action_check_selected(self) -> None:
-        self._check(urls_to_check(self.targets()))
+        self._start_check(urls_to_check(self.targets()))
 
     def action_check_firefox(self) -> None:
         """Let a headless Firefox look at the visible links that turn programs away or fail."""
@@ -865,7 +866,21 @@ class BookmarkDoctor(App):
         if not links:
             self.notify(t("ui.firefox_none"))
             return
-        self._check(list(links), firefox_titles=links)
+        self._start_check(list(links), firefox_titles=links)
+
+    def _start_check(self, urls: list[str], firefox_titles: dict[str, tuple[str, ...]] | None = None) -> None:
+        """Start a check; one that still runs stops only when the user says so, as its results go with it."""
+        if not urls:
+            return
+        if not any(w.group == "check" and w.is_running for w in self.workers):
+            self._check(urls, firefox_titles)
+            return
+
+        def done(stop: bool | None) -> None:
+            if stop:
+                self._check(urls, firefox_titles)
+
+        self.push_screen(ConfirmScreen(t("ui.confirm_new_check")), done)
 
     @work(exclusive=True, group="check")
     async def _check(self, urls: list[str], firefox_titles: dict[str, tuple[str, ...]] | None = None) -> None:

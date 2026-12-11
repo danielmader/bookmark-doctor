@@ -745,3 +745,51 @@ def test_bookmarks_that_cannot_be_read_are_a_message_not_a_crash(profile: Profil
 
     (message,) = asyncio.run(go())
     assert str(failure) in message
+
+
+def test_c_checks_only_the_marked_rows_when_some_are_marked(profile: Profile, monkeypatch) -> None:
+    """Mad, 2026-12-11: with marks, c checks those, not the whole list."""
+    checked = []
+
+    async def fake_check(store, urls, on_result=None):
+        checked.append(list(urls))
+        return []
+
+    monkeypatch.setattr("bookmark_doctor.actions.check_and_record", fake_check)
+    drive(BookmarkDoctor(profile, "all"), ["space", "c"])
+    drive(BookmarkDoctor(profile, "all"), ["c"])
+    marked, whole = checked
+    assert len(marked) == 1 and sorted(whole) == ["https://example.com/a", "https://example.com/b?utm_source=mail"]
+
+
+@pytest.mark.parametrize(("answer", "runs"), [("escape", 1), ("y", 2)])
+def test_a_new_check_while_one_runs_asks_before_it_stops_that_one(
+    profile: Profile, monkeypatch, answer: str, runs: int,
+) -> None:
+    started, stopped = [], []
+
+    async def never_done(store, urls, on_result=None):
+        started.append(urls)
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.append(urls)
+        return []
+
+    monkeypatch.setattr("bookmark_doctor.actions.check_and_record", never_done)
+
+    async def go() -> str:
+        app = BookmarkDoctor(profile, "all")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await pilot.press("C")
+            await pilot.pause()
+            await pilot.press("c")
+            await pilot.pause()
+            asked = type(app.screen).__name__
+            await pilot.press(answer)
+            await pilot.pause()
+            assert (len(started), len(stopped)) == (runs, runs - 1)
+            return asked
+
+    assert asyncio.run(go()) == "ConfirmScreen"

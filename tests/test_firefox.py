@@ -627,7 +627,7 @@ def test_a_new_run_keeps_its_progress_bar_when_the_old_one_is_cancelled(blocked_
             await pilot.pause()
             await pilot.press("f")
             await pilot.pause()
-            await pilot.press("f")  # the first run is cancelled, the second one goes on
+            await pilot.press("f", "y")  # asked, the user stops the first run; the second one goes on
             await pilot.pause(0.5)
             return app.query_one("#progress", ProgressBar).has_class("running")
 

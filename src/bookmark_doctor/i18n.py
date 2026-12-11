@@ -233,6 +233,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "de": "Kein Firefox-Profil mit places.sqlite gefunden.",
     },
     "err.profile_not_found": {"en": "Profile {name} not found.", "de": "Profil {name} nicht gefunden."},
+    "ui.confirm_new_check": {
+        "en": "A check is still running. Stop it and start the new one? What it found so far is lost.",
+        "de": "Eine Prüfung läuft noch. Abbrechen und die neue starten? Was sie bisher gefunden hat, geht verloren.",
+    },
     "err.places_unreadable": {
         "en": "Could not read the bookmarks from places.sqlite: {error}",
         "de": "Konnte die Lesezeichen nicht aus places.sqlite lesen: {error}",
