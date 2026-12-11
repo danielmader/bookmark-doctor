@@ -8,20 +8,18 @@ from textual.widgets import DataTable, Input, Markdown, OptionList
 
 from bookmark_doctor import i18n, settings
 from bookmark_doctor.checker import CheckResult, Status
+from bookmark_doctor.dialogs import _help_markdown, tag_suggestions, with_tag
+from bookmark_doctor.palette import COLORS, RED, YELLOW
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.profiles import Profile
 from bookmark_doctor.review import CATEGORIES, build_rows
 from bookmark_doctor.store import Change, Store, Verdict
 from bookmark_doctor.tui import (
-    COLORS,
-    RED,
     SIDEBAR_TEXT,
-    YELLOW,
     BookmarkDoctor,
     _care_cell,
     _category_prompt,
     _columns,
-    _help_markdown,
     _status_cell,
 )
 
@@ -350,7 +348,7 @@ def test_the_footer_offers_the_keys_that_fit_the_list(profile: Profile) -> None:
 
 @pytest.mark.parametrize("width", [40, 80, 120])
 def test_the_footer_shows_every_offered_key_in_full(profile: Profile, width: int) -> None:
-    from bookmark_doctor.tui import KeyBar
+    from bookmark_doctor.keybar import KeyBar
 
     async def go():
         app = BookmarkDoctor(profile, "tracker")
@@ -390,7 +388,6 @@ def test_dropping_a_change_where_there_is_none_says_so(profile: Profile) -> None
 def test_tag_suggestions_match_the_word_being_typed() -> None:
     from collections import Counter
 
-    from bookmark_doctor.tui import tag_suggestions, with_tag
 
     known = Counter({"python": 5, "Pyramids": 1, "happy": 3, "news": 2})
     assert tag_suggestions("news, py", known) == ["python", "Pyramids", "happy"]  # start first, by use

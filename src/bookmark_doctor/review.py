@@ -115,7 +115,7 @@ STATUS_SYMBOLS = {
     Status.OK: "✓",
 }
 CATEGORIES: list[Category] = [
-    Category("problems", "work", "◆", lambda r: r.link_problem or any(c.pred(r) for c in _CARE)),
+    Category("problems", "work", "◆", lambda r: r.link_problem or any(c.pred(r) for c in CARE)),
     Category("pending", "work", "✎", lambda r: r.change is not None),
     Category("all", "work", "∑", lambda r: True),
     *(Category(status_key(s), "status", sym, _status_is(s)) for s, sym in STATUS_SYMBOLS.items()),
@@ -128,7 +128,7 @@ CATEGORIES: list[Category] = [
 ]
 
 
-_CARE = [c for c in CATEGORIES if c.group == "care"]
+CARE = [c for c in CATEGORIES if c.group == "care"]
 
 
 def _suggestion(url: str, verdict: Verdict | None, prefs: Settings) -> str | None:
@@ -171,13 +171,52 @@ def urls_to_check(rows: Iterable[Row]) -> list[str]:
     return list(dict.fromkeys(r.bookmark.url for r in rows if not r.ignored))
 
 
+def wants_firefox(r: Row) -> bool:
+    """A headless Firefox may judge this row again."""
+    return not r.ignored and r.status in SECOND_OPINION
+
+
 def firefox_candidates(rows: Iterable[Row]) -> dict[str, tuple[str, ...]]:
     """The addresses a headless Firefox may judge again, each with the titles of its bookmarks."""
     found: dict[str, list[str]] = {}
     for r in rows:
-        if not r.ignored and r.status in SECOND_OPINION:
+        if wants_firefox(r):
             found.setdefault(r.bookmark.url, []).append(r.bookmark.title)
     return {url: tuple(titles) for url, titles in found.items()}
+
+
+def unignores(rows: list[Row]) -> bool:
+    """The ignore key takes the ignoring back when every row it acts on is ignored."""
+    return bool(rows) and all(r.ignored for r in rows)
+
+
+def web_page(r: Row) -> bool:
+    """A page a browser tab can show, unlike javascript: or file: bookmarks."""
+    return r.bookmark.url.startswith(("http://", "https://"))
+
+
+def _same_tags(a: Iterable[str], b: Iterable[str]) -> bool:
+    return sorted(a, key=str.lower) == sorted(b, key=str.lower)
+
+
+def planned_tags(row: Row) -> tuple[str, ...]:
+    """The tags a bookmark will have: a planned change of its tags counts already."""
+    change = row.change
+    return change.tags if change and change.tags is not None else row.bookmark.tags
+
+
+def edited(b: Bookmark, title: str, url: str, tags: Iterable[str]) -> Change:
+    """The plan an edit leaves: what differs from the bookmark itself; a field set back is planned no longer.
+
+    Spaces around title and URL do not count, nor the order of the tags; a tag written in other case does.
+    """
+    title, url, tags = title.strip(), url.strip(), tuple(tags)
+    return Change(
+        b.guid, "update",
+        title if title != b.title.strip() else None,
+        url if url != b.url.strip() else None,
+        tags if not _same_tags(tags, b.tags) else None,
+    )
 
 
 def count(rows: list[Row]) -> dict[str, int]:

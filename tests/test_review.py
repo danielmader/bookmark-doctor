@@ -13,9 +13,14 @@ from bookmark_doctor.review import (
     build_rows,
     category,
     count,
+    edited,
     firefox_candidates,
+    planned_tags,
     summary_lines,
+    unignores,
     urls_to_check,
+    wants_firefox,
+    web_page,
 )
 from bookmark_doctor.settings import Settings
 from bookmark_doctor.store import Change, Store, Verdict
@@ -299,3 +304,42 @@ def test_every_care_category_counts_as_a_problem() -> None:
     url = "https://example.com/?utm_source=x"
     (row,) = build_rows([bm("b", url, tags=())], {}, set(), {})
     assert review.CATEGORIES[0].pred(row)
+
+
+def test_the_firefox_key_is_offered_for_exactly_the_rows_it_checks() -> None:
+    rows = mixed_rows()
+    offered = {r.bookmark.url for r in rows if wants_firefox(r)}
+    assert offered == set(firefox_candidates(rows)) == {"https://blocked.example/", "https://error.example/"}
+
+
+def test_i_takes_back_only_when_every_row_is_ignored() -> None:
+    rows = mixed_rows()
+    ignored = [r for r in rows if r.ignored]
+    assert ignored and unignores(ignored)
+    assert not unignores(rows) and not unignores([])
+
+
+def test_only_web_pages_go_into_a_batch_of_tabs() -> None:
+    rows = build_rows(
+        [bm("w", "https://example.com/"), bm("p", "http://example.com/"), bm("j", "javascript:void(0)"),
+         bm("f", "file:///tmp/x.html"), bm("s", "https://example.com/?q=%s")],
+        {}, set(), {},
+    )
+    assert [r.bookmark.guid for r in rows if web_page(r)] == ["w", "p", "s"]
+
+
+def test_an_edit_plans_what_differs_from_the_bookmark() -> None:
+    b = Bookmark("g", "Example ", "https://example.com/", "Menu", ("Work", "docs"), None, 0)
+    assert edited(b, " Example", "https://example.com/ ", ["docs", "Work"]) == Change("g", "update")
+    assert edited(b, "Example", "https://example.com/", ["docs", "work"]).tags == ("docs", "work")
+    assert edited(b, " New title ", "https://example.org/", ["docs"]) == Change(
+        "g", "update", "New title", "https://example.org/", ("docs",)
+    )
+
+
+def test_the_tags_a_bookmark_will_have_count_a_planned_change() -> None:
+    b = bm("g", "https://example.com/", tags=("a",))
+    (plain,) = build_rows([b], {}, set(), {})
+    (planned,) = build_rows([b], {}, set(), {"g": Change("g", "update", tags=("b",))})
+    (title_only,) = build_rows([b], {}, set(), {"g": Change("g", "update", title="T")})
+    assert (planned_tags(plain), planned_tags(planned), planned_tags(title_only)) == (("a",), ("b",), ("a",))
