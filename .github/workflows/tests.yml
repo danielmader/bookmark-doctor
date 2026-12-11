@@ -23,7 +23,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv run --locked ruff check
       - run: uv run --locked ty check
-      - run: uv run --locked python -m pytest
+      - run: uv run --locked python -m pytest -rs  # -rs: each skipped test with its reason
         env:
           # the runner images come with Firefox; it judges the profile lock and the headless look
           BOOKMARK_DOCTOR_REAL_FIREFOX: "1"
