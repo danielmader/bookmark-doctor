@@ -439,13 +439,13 @@ def test_firefox_is_killed_when_its_shutdown_is_cancelled(monkeypatch, tmp_path:
 
 def test_flatpak_firefox_is_preferred_and_native_is_the_fallback(monkeypatch, tmp_path: Path) -> None:
     monkeypatch.setattr(firefox.system, "firefox_executable", lambda: "/usr/bin/firefox")
-    monkeypatch.setattr(firefox, "flatpak_available", lambda: True)
+    monkeypatch.setattr(firefox.system, "flatpak_available", lambda: True)
     cmd = firefox.firefox_command(tmp_path)
     # --die-with-parent: ending `flatpak run` alone leaves the Firefox in the sandbox running
-    assert cmd[:4] == ["flatpak", "run", "--die-with-parent", firefox.FLATPAK_APP]
+    assert cmd[:4] == ["flatpak", "run", "--die-with-parent", firefox.system.FLATPAK_APP]
     assert "--headless" in cmd and str(tmp_path) in cmd
 
-    monkeypatch.setattr(firefox, "flatpak_available", lambda: False)
+    monkeypatch.setattr(firefox.system, "flatpak_available", lambda: False)
     cmd = firefox.firefox_command(tmp_path)
     assert cmd[0] == "/usr/bin/firefox" and "--headless" in cmd
 

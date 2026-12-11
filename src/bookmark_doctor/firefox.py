@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Any, Protocol, Self
 
 from bookmark_doctor import search, system
-from bookmark_doctor.browser import FLATPAK_APP, flatpak_available
 from bookmark_doctor.checker import (
     READER_HEAD,
     REFUSED,
@@ -203,7 +202,7 @@ class Marionette:
 
 def install_kind() -> str:
     """Flatpak first: a `firefox` on PATH may be a wrapper around it, which cannot see a profile in /tmp."""
-    if flatpak_available():
+    if system.flatpak_available():
         return "flatpak"
     if system.firefox_executable():
         return "native"
@@ -215,14 +214,17 @@ def firefox_command(profile_dir: Path, install: str | None = None) -> list[str]:
     if (install or install_kind()) == "native":
         base = [system.firefox_executable() or "firefox"]
     else:
-        base = ["flatpak", "run", "--die-with-parent", FLATPAK_APP]
+        base = ["flatpak", "run", "--die-with-parent", system.FLATPAK_APP]
     return [*base, "--headless", "--new-instance", "--marionette", "--profile", str(profile_dir), "about:blank"]
 
 
 def profile_parent(install: str) -> Path | None:
-    """Flatpak's Firefox has its own /tmp, so its throwaway profile goes into its data folder."""
+    """Where a throwaway profile goes; None: the system's temp folder.
+
+    Flatpak's Firefox has its own /tmp, so there it is the Flatpak's folder, made if missing.
+    """
     if install == "flatpak":
-        parent = Path.home() / ".var/app" / FLATPAK_APP
+        parent = system.flatpak_home()
         parent.mkdir(parents=True, exist_ok=True)
         return parent
     return None

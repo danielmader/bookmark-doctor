@@ -3,8 +3,6 @@
 Texts are read when this module is imported, so the language must be set before (see `cli.main`).
 """
 
-import os
-import sys
 from collections import Counter
 from collections.abc import Callable, Iterable
 from contextlib import suppress
@@ -35,7 +33,7 @@ from textual.widgets import (
 from textual.widgets.data_table import CellDoesNotExist, RowDoesNotExist
 from textual.widgets.option_list import Option
 
-from bookmark_doctor import actions, browser, i18n, settings
+from bookmark_doctor import actions, browser, i18n, settings, system
 from bookmark_doctor.checker import SECOND_OPINION, Checker, CheckResult, Status
 from bookmark_doctor.i18n import t
 from bookmark_doctor.profiles import Profile, discover_profiles, firefox_running
@@ -1050,4 +1048,4 @@ def run(profile: Profile | None = None, category_key: str = "problems") -> None:
     restart = app.run()
     if restart:
         # Key texts are fixed when this module is imported; a fresh process picks up the new language.
-        os.execv(sys.executable, [sys.executable, "-m", "bookmark_doctor.cli", *restart])
+        system.restart(["-m", "bookmark_doctor.cli", *restart])

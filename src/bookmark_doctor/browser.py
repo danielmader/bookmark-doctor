@@ -2,49 +2,26 @@
 
 import os
 import shlex
-import shutil
 import subprocess
-from pathlib import Path
 
 import httpx
 
 from bookmark_doctor import system
 from bookmark_doctor.profiles import Profile
 
-FLATPAK_APP = "org.mozilla.firefox"
 
-
-def _running_installs() -> set[str]:
-    found = set()
-    for cmdline in Path("/proc").glob("[0-9]*/cmdline"):
-        try:
-            exe = cmdline.read_bytes().split(b"\0", 1)[0].decode(errors="replace")
-        except OSError:
-            continue
-        if exe == "/app/lib/firefox/firefox":
-            found.add("flatpak")
-        elif exe.endswith("/firefox") and not exe.startswith("/app/"):
-            found.add("native")
-    return found
-
-
-def flatpak_available() -> bool:
-    return shutil.which("flatpak") is not None and subprocess.run(
-        ["flatpak", "info", FLATPAK_APP], capture_output=True, check=False
-    ).returncode == 0
-
-
-def browser_command(profile: Profile) -> list[str]:
-    """Command to which `--new-tab URL` pairs are appended.
+def browser_command(profile: Profile, running: set[str] | None = None) -> list[str]:
+    """Command to which `--new-tab URL` pairs are appended; `running`: the kinds of Firefox running now.
 
     BOOKMARK_DOCTOR_BROWSER overrides it, e.g. "xdg-open" or "firefox -P work".
     """
     custom = os.environ.get("BOOKMARK_DOCTOR_BROWSER")
     if custom:
         return shlex.split(custom)
-    running = _running_installs()
-    if "flatpak" in running or ("native" not in running and "flatpak" in profile.installs and flatpak_available()):
-        base = ["flatpak", "run", FLATPAK_APP]
+    running = system.running_firefoxes() if running is None else running
+    usable = "native" not in running and "flatpak" in profile.installs and system.flatpak_available()
+    if "flatpak" in running or usable:
+        base = ["flatpak", "run", system.FLATPAK_APP]
     else:
         base = [system.firefox_executable() or "firefox"]
     return [*base, "-P", profile.name]

@@ -164,11 +164,11 @@ def test_language_switch_restarts_into_a_command_line_cli_understands(profile: P
 
     calls = []
     monkeypatch.setattr(tui.BookmarkDoctor, "run", lambda self: ["-p", str(profile.path), "tui", "--category", "all"])
-    monkeypatch.setattr(tui.os, "execv", lambda exe, argv: calls.append(argv))
+    monkeypatch.setattr(tui.system, "restart", calls.append)
     tui.run(profile, "all")
     (argv,) = calls
-    assert argv[1:3] == ["-m", "bookmark_doctor.cli"]
-    args = cli.build_parser().parse_args(argv[3:])
+    assert argv[:2] == ["-m", "bookmark_doctor.cli"]
+    args = cli.build_parser().parse_args(argv[2:])
     assert (args.profile, args.command, args.category) == (str(profile.path), "tui", "all")
 
 

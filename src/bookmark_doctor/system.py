@@ -8,16 +8,19 @@ the lock, toolkit/xre/nsXREDirProvider.cpp for the profile folder.
 import os
 import re
 import shutil
+import subprocess
 import sys
 import time
 from collections.abc import Generator
 from contextlib import contextmanager
 from pathlib import Path, PurePath
+from typing import NoReturn
 from urllib.parse import quote
 
 import platformdirs
 
 APP = "bookmark-doctor"
+FLATPAK_APP = "org.mozilla.firefox"  # Linux only
 # Firefox opens parent.lock on Windows with no sharing, and puts an fcntl lock on .parentlock elsewhere.
 PROFILE_LOCK = "parent.lock" if sys.platform == "win32" else ".parentlock"
 
@@ -28,12 +31,38 @@ def profile_roots() -> dict[str, tuple[Path, ...]]:
         return {"native": (Path(platformdirs.user_data_dir("Firefox", "Mozilla", roaming=True)),)}
     if sys.platform == "darwin":  # not platformdirs: it follows XDG_DATA_HOME on macOS, Firefox does not
         return {"native": (_MAC_APP_SUPPORT / "Firefox",)}
-    home = Path.home()
-    flatpak = home / ".var/app/org.mozilla.firefox"
+    home, flatpak = Path.home(), flatpak_home()
     return {
         "native": (home / ".mozilla/firefox", home / ".config/mozilla/firefox"),
         "flatpak": (flatpak / ".mozilla/firefox", flatpak / "config/mozilla/firefox"),
     }
+
+
+def flatpak_home() -> Path:
+    """The Flatpak Firefox's own folder: the one place of the home folder its sandbox sees for sure."""
+    return Path.home() / ".var/app" / FLATPAK_APP
+
+
+def flatpak_available() -> bool:
+    return (
+        sys.platform == "linux" and shutil.which("flatpak") is not None
+        and subprocess.run(["flatpak", "info", FLATPAK_APP], capture_output=True, check=False).returncode == 0
+    )
+
+
+def running_firefoxes() -> set[str]:
+    """The kinds of Firefox running now ("flatpak", "native"); found only on Linux, through /proc."""
+    found = set()
+    for cmdline in Path("/proc").glob("[0-9]*/cmdline") if sys.platform == "linux" else ():
+        try:
+            exe = cmdline.read_bytes().split(b"\0", 1)[0].decode(errors="replace")
+        except OSError:
+            continue
+        if exe == "/app/lib/firefox/firefox":
+            found.add("flatpak")
+        elif exe.endswith("/firefox") and not exe.startswith("/app/"):
+            found.add("native")
+    return found
 
 
 def _xdg(variable: str) -> Path | None:
@@ -81,6 +110,19 @@ def read_only_uri(path: PurePath) -> str:
     """
     posix = path.as_posix()  # C:/x, //server/share/x or /x
     return f"file://{quote(posix if posix.startswith('/') else '/' + posix, safe='/:')}?mode=ro"
+
+
+def restart(argv: list[str]) -> NoReturn:
+    """Run this Python again with argv, in place of this process.
+
+    On Windows, exec starts a new process through CreateProcess (Microsoft's CRT docs) and this one
+    ends, so the shell waiting for it would take the console back while the new one still runs:
+    there the new one runs as a child, and its exit code is passed on.
+    """
+    command = [sys.executable, *argv]
+    if sys.platform == "win32":
+        sys.exit(subprocess.run(command, check=False).returncode)
+    os.execv(sys.executable, command)
 
 
 def _firefox_candidates() -> list[Path]:
