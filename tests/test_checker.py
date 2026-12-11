@@ -5,12 +5,12 @@ import time
 import httpx
 import pytest
 
+from bookmark_doctor import search
 from bookmark_doctor.checker import (
     Checker,
     CheckResult,
     Status,
     page_names,
-    searched_with_a_word,
 )
 from bookmark_doctor.i18n import msg
 from bookmark_doctor.search import FALLBACK_WORDS, PROBE
@@ -494,13 +494,13 @@ def test_a_search_that_fails_before_any_page_still_counts_as_asked() -> None:
     url = "https://xn--a.example/?q=%s"
     r = run(lambda req: html("ok"), url)
     assert r.status is Status.ERROR
-    assert searched_with_a_word(url, r)
+    assert search.searched_with_a_word(url, r.notes)
 
 
 def test_a_search_that_runs_out_of_dns_retries_still_counts_as_asked() -> None:
     r = run(dns_failure(socket.EAI_AGAIN), SEARCH)
     assert r.status is Status.ERROR
-    assert searched_with_a_word(SEARCH, r)
+    assert search.searched_with_a_word(SEARCH, r.notes)
 
 
 def test_a_search_in_the_fragment_of_a_home_page_keeps_it_on_a_move() -> None:

@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from bookmark_doctor import search
-from bookmark_doctor.checker import SECOND_OPINION, Status, searched_with_a_word
+from bookmark_doctor.checker import SECOND_OPINION, Status
 from bookmark_doctor.i18n import t
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.settings import Settings
@@ -147,7 +147,7 @@ def build_rows(
     rows = []
     for b in bookmarks:
         verdict = verdicts.get(b.url)
-        if verdict and not searched_with_a_word(b.url, verdict.result):
+        if verdict and not search.searched_with_a_word(b.url, verdict.result.notes):
             verdict = None
         skipped = prefs.skips(b.url)
         rows.append(Row(

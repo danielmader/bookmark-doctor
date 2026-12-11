@@ -110,6 +110,7 @@ GONE = {Status.DEAD, Status.PARKED}
 FIXABLE = {Status.REDIRECT, Status.HTTP_ONLY}
 UNCLEAR = {Status.SOFT404, Status.ERROR, Status.TIMEOUT, Status.BLOCKED, Status.LOCAL}
 SECOND_OPINION = frozenset({Status.BLOCKED, Status.ERROR})  # a headless Firefox may judge these again
+ANSWERED = frozenset({Status.OK, Status.REDIRECT})  # a page answered: a fallback word shows the search works
 
 
 @dataclass(frozen=True)
@@ -403,31 +404,9 @@ class Outcome(NamedTuple):
     site_name: str = ""
 
 
-def searched_with_a_word(url: str, result: CheckResult) -> bool:
-    """False for a search bookmark's result from before such bookmarks were asked with a word.
-
-    Those were skipped, or opened with a literal %s; they say nothing about the search now.
-    """
-    return not (search.is_template(url) and search.checkable(url)) or any(
-        n.key == "note.search_probe" for n in result.notes
-    )
-
-
-def told_for_the_search(template: str, notes: Notes) -> Notes:
-    """The notes of asking a search bookmark's site for the test word, in the bookmark's terms.
-
-    The test word shows as the placeholder, and a note says that the test word was asked.
-    """
-    told = (Msg(n.key, tuple((k, search.back(v, template)) for k, v in n.args)) for n in notes)
-    return (*told, ASKED)
-
-
-ASKED = msg("note.search_probe", word=search.PROBE)
-
-
 def _from_probe(template: str, o: Outcome) -> Outcome:
     """The outcome of asking a search bookmark's site for the test word, told for the bookmark itself."""
-    notes = told_for_the_search(template, o.notes)
+    notes = search.told(template, o.notes)
     o = o._replace(
         final=o.final and search.back(o.final, template), page_title=search.back(o.page_title, template),
     )
@@ -435,15 +414,15 @@ def _from_probe(template: str, o: Outcome) -> Outcome:
         return o._replace(notes=notes)
     moved = search.template_of(o.suggestion, template)
     if moved is None:
-        return o._replace(status=Status.SOFT404, notes=(msg("note.search_lost", url=o.suggestion), ASKED), suggestion=None)
+        lost = (msg("note.search_lost", url=o.suggestion), search.ASKED)
+        return o._replace(status=Status.SOFT404, notes=lost, suggestion=None)
     if moved == template:  # only the spelling of the search words changed
-        return o._replace(status=Status.OK, notes=(ASKED,), suggestion=None)
+        return o._replace(status=Status.OK, notes=(search.ASKED,), suggestion=None)
     return o._replace(notes=notes, suggestion=moved)
 
 
-def _answers(o: Outcome) -> bool:
-    """A fallback word found something: the search works, wherever it now lives."""
-    return o.status in (Status.OK, Status.REDIRECT)
+class _TryAgain(Exception):
+    """A temporary DNS failure while a search is asked: the whole attempt is worth retrying."""
 
 
 def _failed(exc: Exception) -> Outcome:
@@ -520,9 +499,9 @@ class Checker:
                     self._pause_dns()
             else:
                 outcome = Outcome(Status.ERROR, (msg("note.dns_trouble"),))
-        if search.is_template(url) and ASKED not in outcome.notes:
+        if search.is_template(url) and search.ASKED not in outcome.notes:
             # failed before any page (no DNS, an address httpx cannot read): it was asked all the same
-            outcome = outcome._replace(notes=(*outcome.notes, ASKED))
+            outcome = outcome._replace(notes=(*outcome.notes, search.ASKED))
         return CheckResult(
             url, outcome.status, outcome.notes, outcome.code, outcome.final, outcome.suggestion,
             started, time.time() - started, page_title=outcome.page_title, site_name=outcome.site_name,
@@ -544,17 +523,19 @@ class Checker:
         """
         if not search.is_template(url):
             return await self._check(url, host)
-        probe = await self._check(search.address(url), host, searching=True)
-        if probe is None:
+
+        async def look(address: str) -> Outcome:
+            outcome = await self._check(address, host, searching=True)
+            if outcome is None:
+                raise _TryAgain
+            return outcome
+
+        try:
+            probe, word = await search.ask(url, look, lambda o: o.code in NOT_FOUND, lambda o: o.status in ANSWERED)
+        except _TryAgain:
             return None
-        if probe.code in NOT_FOUND:
-            for word in search.FALLBACK_WORDS:
-                other = await self._check(search.address(url, word), host, searching=True)
-                if other is None:
-                    return None
-                if _answers(other):
-                    note = msg("note.search_answers", code=probe.code, word=word)
-                    return Outcome(Status.OK, (note, ASKED), probe.code)
+        if word:
+            return Outcome(Status.OK, (msg("note.search_answers", code=probe.code, word=word), search.ASKED), probe.code)
         return _from_probe(url, probe)
 
     async def _check(self, url: str, host: str, searching: bool = False) -> Outcome | None:
