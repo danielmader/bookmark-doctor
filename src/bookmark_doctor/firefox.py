@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol, Self
 
-from bookmark_doctor import search
+from bookmark_doctor import search, system
 from bookmark_doctor.browser import FLATPAK_APP, flatpak_available
 from bookmark_doctor.checker import (
     READER_HEAD,
@@ -201,22 +201,25 @@ class Marionette:
             await self._writer.wait_closed()
 
 
-def _install() -> str:
+def install_kind() -> str:
     """Flatpak first: a `firefox` on PATH may be a wrapper around it, which cannot see a profile in /tmp."""
     if flatpak_available():
         return "flatpak"
-    if shutil.which("firefox"):
+    if system.firefox_executable():
         return "native"
     raise RuntimeError(t("err.no_firefox"))
 
 
 def firefox_command(profile_dir: Path, install: str | None = None) -> list[str]:
     # --die-with-parent: ending `flatpak run` alone leaves the Firefox in the sandbox running
-    base = ["firefox"] if (install or _install()) == "native" else ["flatpak", "run", "--die-with-parent", FLATPAK_APP]
+    if (install or install_kind()) == "native":
+        base = [system.firefox_executable() or "firefox"]
+    else:
+        base = ["flatpak", "run", "--die-with-parent", FLATPAK_APP]
     return [*base, "--headless", "--new-instance", "--marionette", "--profile", str(profile_dir), "about:blank"]
 
 
-def _profile_parent(install: str) -> Path | None:
+def profile_parent(install: str) -> Path | None:
     """Flatpak's Firefox has its own /tmp, so its throwaway profile goes into its data folder."""
     if install == "flatpak":
         parent = Path.home() / ".var/app" / FLATPAK_APP
@@ -288,8 +291,8 @@ async def _stop(proc: asyncio.subprocess.Process, client: Marionette | None) -> 
 @contextlib.asynccontextmanager
 async def headless_firefox(settle: float = SETTLE) -> AsyncGenerator[Viewer]:
     """A headless Firefox in an empty profile that is deleted afterwards; the user's profiles stay untouched."""
-    install, port = _install(), _free_port()
-    profile = Path(tempfile.mkdtemp(prefix="bookmark-doctor-firefox-", dir=_profile_parent(install)))
+    install, port = install_kind(), _free_port()
+    profile = Path(tempfile.mkdtemp(prefix="bookmark-doctor-firefox-", dir=profile_parent(install)))
     try:
         (profile / "user.js").write_text(
             f'user_pref("marionette.port", {port});\n'

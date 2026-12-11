@@ -8,6 +8,7 @@ from pathlib import Path
 
 import httpx
 
+from bookmark_doctor import system
 from bookmark_doctor.profiles import Profile
 
 FLATPAK_APP = "org.mozilla.firefox"
@@ -45,7 +46,7 @@ def browser_command(profile: Profile) -> list[str]:
     if "flatpak" in running or ("native" not in running and "flatpak" in profile.installs and flatpak_available()):
         base = ["flatpak", "run", FLATPAK_APP]
     else:
-        base = ["firefox"]
+        base = [system.firefox_executable() or "firefox"]
     return [*base, "-P", profile.name]
 
 

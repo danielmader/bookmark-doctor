@@ -447,6 +447,7 @@ def test_an_old_file_with_damaged_pages_stops_the_start(tmp_path: Path, monkeypa
     assert_merge_stops(profile, damaged)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX permissions on folders")
 def test_an_unreadable_old_file_stops_the_start_until_it_can_be_read(tmp_path: Path, monkeypatch) -> None:
     data = tmp_path / "data" / "bookmark-doctor"
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
@@ -612,14 +613,16 @@ def test_a_folder_with_only_backups_gives_its_backups(tmp_path: Path, monkeypatc
     assert not folder.exists()
 
 
-def test_a_relative_data_home_is_ignored(monkeypatch, tmp_path: Path) -> None:
+def test_a_relative_data_home_is_ignored(monkeypatch) -> None:
     from bookmark_doctor.store import data_dir
 
-    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    default = data_dir()
     monkeypatch.setenv("XDG_DATA_HOME", "relative/dir")
-    assert data_dir() == tmp_path / ".local/share/bookmark-doctor"
+    assert data_dir() == default
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX permissions on folders")
 def test_a_leftover_that_cannot_be_removed_stops_the_start(tmp_path: Path, monkeypatch) -> None:
     data = tmp_path / "data" / "bookmark-doctor"
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
@@ -637,6 +640,7 @@ def test_a_leftover_that_cannot_be_removed_stops_the_start(tmp_path: Path, monke
         assert set(store.pending()) == {"g"}
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX permissions on folders")
 def test_an_unreadable_profile_folder_stops_the_start(tmp_path: Path, monkeypatch) -> None:
     data = tmp_path / "data" / "bookmark-doctor"
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))

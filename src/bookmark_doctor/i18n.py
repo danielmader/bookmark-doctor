@@ -203,8 +203,10 @@ TEXTS: dict[str, dict[str, str]] = {
     "note.http_only": {"en": "https fails, http works", "de": "https geht nicht, http schon"},
     # -- errors outside the TUI --
     "err.no_firefox": {
-        "en": "No Firefox found: neither the Flatpak org.mozilla.firefox nor a 'firefox' command on PATH.",
-        "de": "Kein Firefox gefunden: weder das Flatpak org.mozilla.firefox noch ein Befehl 'firefox' im PATH.",
+        "en": "No Firefox found: neither an installed Firefox, the Flatpak org.mozilla.firefox nor a 'firefox'"
+        " command on PATH.",
+        "de": "Kein Firefox gefunden: weder ein installierter Firefox noch das Flatpak org.mozilla.firefox noch"
+        " ein Befehl 'firefox' im PATH.",
     },
     "err.firefox_start": {
         "en": "Firefox did not start or did not answer: {error}",

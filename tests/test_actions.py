@@ -1,11 +1,10 @@
 import asyncio
-import fcntl
-import os
 from pathlib import Path
 
 import pytest
+from conftest import can_lock_from_another_process, held_elsewhere
 
-from bookmark_doctor import actions
+from bookmark_doctor import actions, system
 from bookmark_doctor.actions import apply_pending
 from bookmark_doctor.checker import CheckResult, Status
 from bookmark_doctor.profiles import Profile, firefox_running, hold_profile_lock
@@ -48,27 +47,12 @@ def test_apply_refuses_while_firefox_holds_the_lock(db, profile) -> None:
     db.bookmark("https://a.example/")
     store = Store.for_profile(profile)
     store.queue(Change("whatever", "delete"))
-    fd = os.open(profile.path / ".parentlock", os.O_RDWR | os.O_CREAT)
-    # Another process holds the lock; simulate with a child that keeps it.
-    pid = os.fork()
-    if pid == 0:
-        fcntl.lockf(fd, fcntl.LOCK_EX)
-        os.write(w_fd := os.open(profile.path / "ready", os.O_CREAT | os.O_WRONLY), b"1")
-        os.close(w_fd)
-        import time
-        time.sleep(5)
-        os._exit(0)
-    try:
-        import time
-        while not (profile.path / "ready").exists():
-            time.sleep(0.01)
+    with held_elsewhere(profile.path / system.PROFILE_LOCK):
+        assert firefox_running(profile)
         with pytest.raises(RuntimeError, match="Firefox is still running"):
             apply_pending(profile, store)
-        assert set(store.pending()) == {"whatever"}
-    finally:
-        os.kill(pid, 9)
-        os.waitpid(pid, 0)
-        os.close(fd)
+    assert set(store.pending()) == {"whatever"}
+    assert not firefox_running(profile)
 
 
 def fake_checker(status: Status) -> type:
@@ -104,30 +88,15 @@ def test_a_run_where_most_links_fail_to_connect_is_discarded(tmp_path: Path) -> 
     assert store.verdicts() == {}
 
 
-def can_lock_from_another_process(profile: Profile) -> bool:
-    read, write = os.pipe()
-    pid = os.fork()
-    if pid == 0:
-        fd = os.open(profile.path / ".parentlock", os.O_RDWR)
-        try:
-            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            os.write(write, b"1")
-        except OSError:
-            os.write(write, b"0")
-        os._exit(0)
-    os.waitpid(pid, 0)
-    return os.read(read, 1) == b"1"
-
-
 def test_asking_for_firefox_during_a_write_keeps_the_profile_locked(profile) -> None:
     with hold_profile_lock(profile):
         assert not firefox_running(profile)  # we hold the lock ourselves
-        assert not can_lock_from_another_process(profile)
+        assert not can_lock_from_another_process(profile.path / system.PROFILE_LOCK)
 
 
 def test_a_second_write_in_the_same_process_is_refused(profile) -> None:
     with hold_profile_lock(profile):
         with pytest.raises(RuntimeError), hold_profile_lock(profile):
             pass
-        assert not can_lock_from_another_process(profile)
-    assert can_lock_from_another_process(profile)
+        assert not can_lock_from_another_process(profile.path / system.PROFILE_LOCK)
+    assert can_lock_from_another_process(profile.path / system.PROFILE_LOCK)

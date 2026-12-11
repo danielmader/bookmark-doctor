@@ -1,11 +1,11 @@
 """User settings shared by all profiles: language and whitelists, kept in a JSON file."""
 
 import json
-import os
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from bookmark_doctor import system
 from bookmark_doctor.i18n import LANGUAGES, t
 from bookmark_doctor.tracking import tracker_params
 from bookmark_doctor.urls import host_of, within
@@ -41,8 +41,7 @@ class Settings:
 
 
 def path() -> Path:
-    base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-    return base / "bookmark-doctor" / "settings.json"
+    return system.config_dir() / "settings.json"
 
 
 def _strings(value: object) -> list[str]:

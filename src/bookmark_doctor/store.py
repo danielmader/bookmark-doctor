@@ -1,7 +1,6 @@
 """The tool's own state per profile: check history, ignored links, queued changes."""
 
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -14,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Self
 
+from bookmark_doctor import system
 from bookmark_doctor.checker import GONE, CheckResult, Status
 from bookmark_doctor.i18n import Msg, notes_from_json, notes_to_json, t
 from bookmark_doctor.profiles import Profile
@@ -36,10 +36,7 @@ CREATE TABLE IF NOT EXISTS pending (
 
 
 def data_dir() -> Path:
-    base = Path(os.environ.get("XDG_DATA_HOME", ""))
-    if not base.is_absolute():  # the XDG rules say to ignore a relative path
-        base = Path.home() / ".local/share"
-    return base / "bookmark-doctor"
+    return system.data_dir()
 
 
 @dataclass(frozen=True)
@@ -69,7 +66,7 @@ class Verdict:
 def state_folder(profile: Profile) -> Path:
     """The profile's own folder, from the real path of the profile (links resolved)."""
     digest = hashlib.sha256(str(profile.path.resolve()).encode()).hexdigest()[:12]
-    return data_dir() / f"{profile.name}-{digest}"
+    return data_dir() / f"{system.folder_name(profile.name)}-{digest}"
 
 
 def _old_folders(profile: Profile) -> list[Path]:
@@ -277,8 +274,7 @@ class Store:
         folder = state_folder(profile)
         if not folder.exists():
             data_dir().mkdir(parents=True, exist_ok=True)
-            with open(data_dir() / ".merge.lock", "w") as lock:  # two first starts at once merge once
-                fcntl.flock(lock, fcntl.LOCK_EX)
+            with system.exclusive(data_dir() / ".merge.lock"):  # two first starts at once merge once
                 if not folder.exists():
                     try:
                         _merge_old_folders(profile, folder)

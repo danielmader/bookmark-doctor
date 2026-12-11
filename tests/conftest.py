@@ -1,11 +1,45 @@
 import sqlite3
+import subprocess
+import sys
 from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
 from bookmark_doctor import i18n, placesfn
+
+_HOLD = """
+import sys
+from pathlib import Path
+from bookmark_doctor import system
+fd = system.lock_alone(Path(sys.argv[1]), create=True)
+print("held" if fd is not None else "busy", flush=True)
+sys.stdin.read()
+"""
+
+
+@contextmanager
+def held_elsewhere(path: Path) -> Generator[None]:
+    """Another process holds the file as Firefox holds its profile lock, until the block ends."""
+    proc = subprocess.Popen(
+        [sys.executable, "-c", _HOLD, str(path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    )
+    assert proc.stdin is not None and proc.stdout is not None  # both are pipes
+    try:
+        assert proc.stdout.readline().strip() == "held"
+        yield
+    finally:
+        proc.stdin.close()
+        proc.wait(timeout=30)
+
+
+def can_lock_from_another_process(path: Path) -> bool:
+    out = subprocess.run(
+        [sys.executable, "-c", _HOLD, str(path)], input="", capture_output=True, text=True, check=True, timeout=30,
+    )
+    return out.stdout.strip() == "held"
 
 
 @pytest.fixture(autouse=True)

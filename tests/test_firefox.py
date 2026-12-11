@@ -316,13 +316,15 @@ def fake_process(monkeypatch, tmp_path: Path, command: list[str]) -> Path:
     """Start `command` instead of Firefox; throwaway profiles go below the returned folder."""
     parent = tmp_path / "profiles"
     parent.mkdir()
-    monkeypatch.setattr(firefox, "_install", lambda: "native")
-    monkeypatch.setattr(firefox, "_profile_parent", lambda install: parent)
+    monkeypatch.setattr(firefox, "install_kind", lambda: "native")
+    monkeypatch.setattr(firefox, "profile_parent", lambda install: parent)
     monkeypatch.setattr(firefox, "firefox_command", lambda profile, install=None: [*command, "--profile", str(profile)])
     return parent
 
 
 FAKE = [sys.executable, str(Path(__file__).with_name("fake_firefox.py"))]
+# Windows has no SIGKILL: os.kill and Process.kill both call TerminateProcess, with exit code 1.
+KILL, KILLED = (signal.SIGTERM, 1) if sys.platform == "win32" else (signal.SIGKILL, -signal.SIGKILL)
 
 
 @pytest.fixture
@@ -339,7 +341,7 @@ def procs(monkeypatch):
     yield started_procs
     for proc in started_procs:
         with contextlib.suppress(ProcessLookupError):
-            os.kill(proc.pid, signal.SIGKILL)  # the stubborn fake ignores SIGTERM
+            os.kill(proc.pid, KILL)  # the stubborn fake ignores SIGTERM
 
 
 def test_headless_firefox_starts_reads_and_cleans_up(monkeypatch, tmp_path: Path) -> None:
@@ -429,13 +431,13 @@ def test_firefox_is_killed_when_its_shutdown_is_cancelled(monkeypatch, tmp_path:
         return procs[0].returncode
 
     started_at = time.monotonic()
-    assert asyncio.run(go()) == -signal.SIGKILL
+    assert asyncio.run(go()) == KILLED
     assert time.monotonic() - started_at < 10
     assert list(parent.iterdir()) == []
 
 
 def test_flatpak_firefox_is_preferred_and_native_is_the_fallback(monkeypatch, tmp_path: Path) -> None:
-    monkeypatch.setattr(firefox.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(firefox.system, "firefox_executable", lambda: "/usr/bin/firefox")
     monkeypatch.setattr(firefox, "flatpak_available", lambda: True)
     cmd = firefox.firefox_command(tmp_path)
     # --die-with-parent: ending `flatpak run` alone leaves the Firefox in the sandbox running
@@ -444,9 +446,9 @@ def test_flatpak_firefox_is_preferred_and_native_is_the_fallback(monkeypatch, tm
 
     monkeypatch.setattr(firefox, "flatpak_available", lambda: False)
     cmd = firefox.firefox_command(tmp_path)
-    assert cmd[0] == "firefox" and "--headless" in cmd
+    assert cmd[0] == "/usr/bin/firefox" and "--headless" in cmd
 
-    monkeypatch.setattr(firefox.shutil, "which", lambda name: None)
+    monkeypatch.setattr(firefox.system, "firefox_executable", lambda: None)
     with pytest.raises(RuntimeError):
         firefox.firefox_command(tmp_path)
 

@@ -1,7 +1,6 @@
-"""Find Firefox profiles (native and Flatpak) and tell whether Firefox holds one."""
+"""Find Firefox profiles (native, and Flatpak on Linux) and tell whether Firefox holds one."""
 
 import configparser
-import fcntl
 import os
 import threading
 from collections.abc import Generator
@@ -9,16 +8,10 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from bookmark_doctor import system
 from bookmark_doctor.i18n import t
 
-HOME = Path.home()
-PROFILE_ROOTS: dict[str, tuple[Path, ...]] = {
-    "native": (HOME / ".mozilla/firefox", HOME / ".config/mozilla/firefox"),
-    "flatpak": (
-        HOME / ".var/app/org.mozilla.firefox/.mozilla/firefox",
-        HOME / ".var/app/org.mozilla.firefox/config/mozilla/firefox",
-    ),
-}
+PROFILE_ROOTS = system.profile_roots()
 
 
 @dataclass
@@ -91,7 +84,7 @@ def find_profile(name_or_path: str | None) -> Profile:
 
 
 def _parentlock(profile: Profile) -> Path:
-    return profile.path / ".parentlock"
+    return profile.path / system.PROFILE_LOCK
 
 
 # Locks this process holds. A POSIX lock never conflicts inside one process, and closing any
@@ -110,18 +103,14 @@ def firefox_running(profile: Profile) -> bool:
 
 
 def _locked_by_another_process(lock: Path) -> bool:
-    if not lock.exists():
-        return False
-    fd = os.open(lock, os.O_RDWR)
     try:
-        fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        return True
-    else:
-        fcntl.lockf(fd, fcntl.LOCK_UN)
+        fd = system.lock_alone(lock)
+    except FileNotFoundError:
         return False
-    finally:
-        os.close(fd)
+    if fd is None:
+        return True
+    os.close(fd)
+    return False
 
 
 @contextmanager
@@ -131,12 +120,9 @@ def hold_profile_lock(profile: Profile) -> Generator[None]:
     with _held_guard:
         if lock in _held:
             raise RuntimeError(t("err.write_running"))
-        fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o644)
-        try:
-            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            os.close(fd)
-            raise RuntimeError(t("err.firefox_running")) from None
+        fd = system.lock_alone(lock, create=True)
+        if fd is None:
+            raise RuntimeError(t("err.firefox_running"))
         _held.add(lock)
     try:
         yield
