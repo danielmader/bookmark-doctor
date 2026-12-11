@@ -96,7 +96,7 @@ geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
 | Taste | Wirkung |
 |---|---|
 | `?` | Hilfe: alle Kategorien und Tasten |
-| `C` / `c` / `r` | alle Links / die angezeigte Liste / Auswahl prüfen |
+| `C` / `c` / `r` | alle Links / die angezeigte Liste (sind Zeilen markiert: nur diese) / Auswahl prüfen |
 | `f` | Links mit Botschutz oder Fehler in der angezeigten Liste in einem Firefox ohne Fenster prüfen |
 | `o` | Auswahl im Browser öffnen |
 | `b` | die nächsten 10 Links der Liste als Tabs öffnen (nochmal `b`: die nächsten 10) |
@@ -108,13 +108,14 @@ geschlossenem Firefox.** Bis dahin bleiben Änderungen vorgemerkt.
 | `w` | Whitelist: Tracker-Parameter der Domain erlauben oder Domain nicht mehr prüfen |
 | `x` | vorgemerkte Änderung verwerfen |
 | `z` | letzten Schritt rückgängig machen (`i`, `w`, `e`, `u`, `d`, `x`; nur in dieser Sitzung, nicht nach `a`) |
-| `a` | Änderungen in Firefox schreiben |
+| `a` | Änderungen in Firefox schreiben; solange es schreibt, ändert keine Taste die Vormerkungen |
 | `p` | Profil wechseln |
 | `/` | suchen |
 | `L` | Sprache wechseln (startet die Oberfläche neu; Markierungen und Suche gehen verloren) |
 
 Die Fußzeile zeigt die häufigen Tasten, bei Bedarf auf mehreren Zeilen. `f`, `u` und `x`
 erscheinen nur, wenn ein Link der angezeigten Liste sie brauchen kann, `z` nur, wenn es etwas zurückzunehmen gibt. Alle Tasten stehen in der Hilfe (`?`).
+Läuft schon eine Prüfung, fragt eine neue erst, ob sie die laufende abbrechen soll.
 
 ## Einstellungen
 
@@ -131,7 +132,9 @@ Pfad gesetzt, gilt auf jedem System `$XDG_CONFIG_HOME/bookmark-doctor/`. Die TUI
 }
 ```
 
-Eine Domain in `skip_domains` gilt mit allen Subdomains.
+Eine Domain in `skip_domains` gilt mit allen Subdomains. Ist die Datei nicht lesbar, nimmt das
+Tool die Standardwerte und sagt es (CLI auf stderr, TUI als Meldung). Ist sie kein gültiges JSON,
+legt das nächste Speichern die alte Datei als `settings.json.bak` ab.
 
 Das Tool öffnet Links im laufenden Firefox (unter Linux Flatpak oder nativ) mit dem gewählten
 Profil. Anderer Browser: `BOOKMARK_DOCTOR_BROWSER="xdg-open"` (Linux).

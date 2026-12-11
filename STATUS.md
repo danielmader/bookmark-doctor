@@ -229,7 +229,7 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Regel oben; dafür bekommt eine Suche, die nur über ein Rückfallwort antwortet, keinen
   Umzugsvorschlag.
 - Windows und macOS (Mad, 2026-12-11: „zumindest auch unter Windows“; macOS auf Claudes Empfehlung
-  dazu, weil es Firefox' Sperre wie Linux nutzt). Für Version 1.5.0, auf `testing`, noch ohne PR.
+  dazu, weil es Firefox' Sperre wie Linux nutzt). Für Version 1.5.0, als Entwurf in PR #17.
   Alles, was je nach System anders ist, steht in `src/bookmark_doctor/system.py`: Profilordner,
   Profilsperre (Windows: `parent.lock` ohne Freigabe geöffnet, nachgelesen in
   `toolkit/profile/nsProfileLock.cpp`), Firefox-Programm (Windows: Registry „App Paths“, die der
@@ -240,6 +240,16 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Offen dabei: Mad testet auf seinem Windows-PC mit einem echten Profil; Firefox aus dem Microsoft
   Store (Profilordner unbekannt, Mozilla nennt keinen); auf einem echten Mac hat es niemand
   ausprobiert, auch nicht das Öffnen von Links im laufenden Firefox (`o`, `b`).
+- Code-Review des ganzen Pakets (Mad, 2026-12-11: Architektur, Trennung, Testbarkeit,
+  Wartbarkeit; zwei Reviewer mit frischem Kontext). Alle Punkte gehen in PR #17 (Mad: „Alles in
+  eine PR“). Umgesetzt: gemeinsame Regeln der beiden Prüfungen, Suche an einer Stelle, Regeln der
+  TUI in `review.py`, Dialoge/Fußzeile/Farben als eigene Module, eine Funktion pro CLI-Befehl,
+  Meldungen statt Abstürzen (unlesbare Lesezeichen, kaputte Einstellungen, Fehler des
+  Betriebssystems), Tests des Schreibwegs. Zurückgezogen: Die Annahme, ein zweiter Versuch von
+  `places.snapshot` nehme das WAL des gescheiterten mit, stimmt nicht; SQLite löscht es beim
+  Schließen (nachgeprüft, Test `test_a_snapshot_retry_does_not_reuse_the_wal_of_the_failed_attempt`).
+  So gelassen: Tests, die private Namen ersetzen; ruff C901 bleibt aus (sieben Funktionen knapp
+  über 10, meist Regeltabellen wie `classify`).
 - Version 1.4.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #16 gemergt. Der
   signierte Tag `v1.4.0` zeigt auf den Merge-Commit von PR #16; das Release ist angelegt.
 - Version 1.3.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #15 gemergt. Der
