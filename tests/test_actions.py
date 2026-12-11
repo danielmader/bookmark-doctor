@@ -55,7 +55,7 @@ def test_apply_refuses_while_firefox_holds_the_lock(db, profile) -> None:
     assert not firefox_running(profile)
 
 
-def fake_checker(status: Status) -> type:
+def fake_checker(status: Status, online: bool = True) -> type:
     class Fake:
         async def __aenter__(self):
             return self
@@ -64,7 +64,7 @@ def fake_checker(status: Status) -> type:
             return None
 
         async def online(self) -> bool:
-            return True
+            return online
 
         async def check_many(self, urls, on_result=None):
             return [CheckResult(u, status, checked_at=1) for u in urls]
@@ -86,6 +86,20 @@ def test_a_run_where_most_links_fail_to_connect_is_discarded(tmp_path: Path) -> 
     with pytest.raises(RuntimeError):
         asyncio.run(actions.check_and_record(store, URLS, open_checker=fake_checker(Status.ERROR)))
     assert store.verdicts() == {}
+
+
+def test_an_offline_run_stops_before_any_link_and_records_nothing(tmp_path: Path) -> None:
+    store = Store(tmp_path / "state.sqlite")
+    with pytest.raises(RuntimeError, match="No internet connection"):
+        asyncio.run(actions.check_and_record(store, URLS, open_checker=fake_checker(Status.OK, online=False)))
+    assert store.verdicts() == {}
+
+
+def test_a_short_run_whose_links_all_fail_is_recorded(tmp_path: Path) -> None:
+    """Too few links to blame the network: a handful of broken links is an answer."""
+    store = Store(tmp_path / "state.sqlite")
+    asyncio.run(actions.check_and_record(store, URLS[:19], open_checker=fake_checker(Status.ERROR)))
+    assert len(store.verdicts()) == 19
 
 
 def test_asking_for_firefox_during_a_write_keeps_the_profile_locked(profile) -> None:

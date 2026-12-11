@@ -41,6 +41,17 @@ def mixed_rows():
     return build_rows(marks, verdicts, {"https://ign.example/"}, pending)
 
 
+@pytest.mark.parametrize(
+    ("streak", "since", "checked_at", "label"),
+    [(1, 1, 1, "dead"), (2, 1, 3600, "dead 2×"), (2, 1, 1 + 20 * 3600, "dead ✔")],
+)
+def test_the_status_label_tells_a_confirmed_dead_link(streak: int, since: float, checked_at: float, label: str) -> None:
+    url = "https://gone.example/"
+    v = Verdict(CheckResult(url, Status.DEAD, checked_at=checked_at), streak, since)
+    (row,) = build_rows([bm("g", url)], {url: v}, set(), {})
+    assert row.status_label == label
+
+
 def test_link_status_categories_split_all_bookmarks_without_overlap() -> None:
     rows = mixed_rows()
     status_cats = [c for c in CATEGORIES if c.group == "status"]

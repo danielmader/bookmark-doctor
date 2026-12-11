@@ -20,8 +20,9 @@ from bookmark_doctor.places import open_for_write
 from bookmark_doctor.profiles import Profile
 from bookmark_doctor.store import Store
 
-# More failures than this share in one run points at our network, not the links.
+# More failures than this share in a run of at least this many links points at our network, not the links.
 _SUSPICIOUS_SHARE = 0.5
+_SUSPICIOUS_RUN = 20
 # A dead link is an answer, not a failure: the server said 404, or the resolver said "no such
 # domain" in a run whose probe sites resolved (Checker.online).
 _NETWORKISH = {Status.ERROR, Status.TIMEOUT}
@@ -50,7 +51,7 @@ async def check_and_record(
             raise RuntimeError(t("err.offline"))
         results = await checker.check_many(urls, on_result)
     failing = sum(1 for r in results if r.status in _NETWORKISH)
-    if len(results) >= 20 and failing > _SUSPICIOUS_SHARE * len(results):
+    if len(results) >= _SUSPICIOUS_RUN and failing > _SUSPICIOUS_SHARE * len(results):
         raise RuntimeError(t("err.network", failing=failing, total=len(results)))
     store.record(_keep_firefox_verdicts(store, results))
     return results
