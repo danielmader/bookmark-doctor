@@ -95,6 +95,9 @@ def main() -> int:
         port = firefox.free_port()
         picked = prepare(args.profile, dest, port)
         asyncio.run(open_and_quit(dest, install, port))
+        if not (dest / "export.html").exists():
+            print("FAIL Firefox wrote no export.html while quitting")
+            return 1
         parser_ = _Links()
         parser_.feed((dest / "export.html").read_text(encoding="utf-8"))
         by_url: dict[str, list[dict[str, str]]] = {}
