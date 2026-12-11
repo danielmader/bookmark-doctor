@@ -134,6 +134,7 @@ def apply_pending(profile: Profile, store: Store) -> ApplyReport:
         return report
     backup_dir = Store.profile_dir(profile) / "backups"
     report.backup_dir = str(backup_dir)
+    done = []
     with open_for_write(profile, backup_dir) as writer:
         for change in pending.values():
             try:
@@ -143,9 +144,11 @@ def apply_pending(profile: Profile, store: Store) -> ApplyReport:
                     writer.update_bookmark(change.guid, title=change.title, url=change.url, tags=change.tags)
             except LookupError:
                 report.gone.append(change.guid)
+                done.append(change)
             except ValueError as exc:
                 report.invalid.append(f"{change.guid}: {exc}")
             else:
                 report.applied.append(change.guid)
-    store.unqueue(report.applied + report.gone)
+                done.append(change)
+    store.unqueue_done(done)
     return report

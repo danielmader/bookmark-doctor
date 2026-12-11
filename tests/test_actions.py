@@ -100,3 +100,26 @@ def test_a_short_run_whose_links_all_fail_is_recorded(tmp_path: Path) -> None:
     store = Store(tmp_path / "state.sqlite")
     asyncio.run(actions.check_and_record(store, URLS[:19], open_checker=fake_checker(Status.ERROR)))
     assert len(store.verdicts()) == 19
+
+
+def test_a_plan_changed_while_the_write_runs_stays_planned(db, profile, monkeypatch) -> None:
+    """Another program (a second TUI, the CLI) may plan for the same bookmark during the write."""
+    from contextlib import contextmanager
+
+    keep = db.bookmark("https://keep.example/", "Alt")
+    db.conn.close()
+    store = Store.for_profile(profile)
+    store.queue(Change(keep, "update", title="Erst"))
+    real = actions.open_for_write
+
+    @contextmanager
+    def meanwhile(profile, backup_dir):
+        with real(profile, backup_dir) as writer:
+            with Store.for_profile(profile) as other:
+                other.queue(Change(keep, "update", title="Dann"))
+            yield writer
+
+    monkeypatch.setattr(actions, "open_for_write", meanwhile)
+    report = apply_pending(profile, store)
+    assert report.applied == [keep]
+    assert store.pending() == {keep: Change(keep, "update", title="Dann")}

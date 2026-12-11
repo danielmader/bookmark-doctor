@@ -793,3 +793,73 @@ def test_a_new_check_while_one_runs_asks_before_it_stops_that_one(
             return asked
 
     assert asyncio.run(go()) == "ConfirmScreen"
+
+
+async def press_each(pilot, keys) -> None:
+    """One key at a time: a key that opens a dialog must have it open before the next key."""
+    for key in keys:
+        await pilot.press(key)
+        await pilot.pause()
+
+
+def run_until(app: BookmarkDoctor, keys: list[str], done, then: list[str] = ()):
+    """Press keys, wait (up to 10 s) until done(app) holds, press `then`; returns the app."""
+
+    async def go():
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await press_each(pilot, keys)
+            for _ in range(100):
+                await pilot.pause(0.1)
+                if done(app):
+                    break
+            await pilot.press(*then)
+            await pilot.pause()
+
+    asyncio.run(go())
+    return app
+
+
+def test_a_with_yes_writes_the_plans_into_firefox(profile: Profile) -> None:
+    app = run_until(BookmarkDoctor(profile, "all"), ["d", "y", "a", "y"], lambda a: not a.store.pending())
+    from bookmark_doctor.places import load_bookmarks
+
+    conn = sqlite3.connect(profile.places)
+    assert len(load_bookmarks(conn)) == 1
+    conn.close()
+    assert any("changes written" in n.message for n in app._notifications)
+
+
+def test_no_plan_changes_while_the_write_runs(profile: Profile, monkeypatch) -> None:
+    import threading
+
+    from bookmark_doctor import actions
+
+    release, writing = threading.Event(), threading.Event()
+    real = actions.apply_pending
+
+    def slow(profile, store):
+        writing.set()
+        release.wait(10)
+        return real(profile, store)
+
+    monkeypatch.setattr(actions, "apply_pending", slow)
+
+    async def go():
+        app = BookmarkDoctor(profile, "all")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await press_each(pilot, ["d", "y", "a", "y"])
+            while not writing.is_set():
+                await pilot.pause(0.05)
+            await press_each(pilot, ["down", "d", "y", "x", "z"])  # plans, drops and undo all wait
+            planned_meanwhile = dict(app.store.pending())
+            release.set()
+            for _ in range(100):
+                await pilot.pause(0.1)
+                if not app.store.pending():
+                    break
+            return planned_meanwhile, app.check_action("delete", ()), app.store.pending()
+
+    meanwhile, can_delete_after, left = asyncio.run(go())
+    assert len(meanwhile) == 1 and can_delete_after and left == {}

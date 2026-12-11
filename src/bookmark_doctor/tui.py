@@ -542,6 +542,11 @@ class BookmarkDoctor(App):
     ]
     # These keys stay live in the profile picker; all others need a loaded profile.
     WITHOUT_PROFILE = frozenset({"pick_profile", "toggle_language", "help", "quit"})
+    # These wait while a write runs: it takes the plans it started with and drops them afterwards.
+    CHANGE_PLANS = frozenset({
+        "edit", "accept_suggestion", "delete", "ignore", "unignore", "undo", "whitelist", "unqueue", "apply",
+        "pick_profile", "toggle_language",
+    })
     NEEDS_PROFILE = frozenset(b.action for b in BINDINGS if isinstance(b, Binding)) - WITHOUT_PROFILE
 
     def __init__(self, profile: Profile | None = None, category_key: str = "problems") -> None:
@@ -554,6 +559,7 @@ class BookmarkDoctor(App):
         self.batch_offset: dict[str, int] = {}
         self._preselected = profile
         self._table_width = 0
+        self._writing = False
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -579,6 +585,8 @@ class BookmarkDoctor(App):
     def check_action(self, action: str, parameters: tuple[object, ...]) -> bool | None:
         if self._profile is None:
             return action not in self.NEEDS_PROFILE
+        if self._writing and action in self.CHANGE_PLANS:
+            return False
         if action in ("ignore", "unignore"):
             rows = self.targets()
             unignore = bool(rows) and all(r.ignored for r in rows)
@@ -1036,6 +1044,8 @@ class BookmarkDoctor(App):
 
         def done(yes: bool | None) -> None:
             if yes:
+                self._writing = True
+                self.refresh_bindings()
                 self._apply()
 
         self.push_screen(ConfirmScreen(
@@ -1044,7 +1054,16 @@ class BookmarkDoctor(App):
 
     @work(exclusive=True, group="apply", thread=True)
     def _apply(self) -> None:
-        assert self.store is not None
+        try:
+            self._write()
+        finally:
+            self.call_from_thread(self._written)
+
+    def _written(self) -> None:
+        self._writing = False
+        self.refresh_bindings()
+
+    def _write(self) -> None:
         try:
             with Store.for_profile(self.profile) as store:  # sqlite objects stay in their thread
                 report = actions.apply_pending(self.profile, store)

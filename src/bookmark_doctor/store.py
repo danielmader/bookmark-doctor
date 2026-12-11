@@ -341,6 +341,13 @@ class Store:
         with self.conn:
             self.conn.executemany("DELETE FROM pending WHERE guid = ?", [(g,) for g in guids])
 
+    def unqueue_done(self, done: Iterable[Change]) -> None:
+        """Drop the plans that were carried out, unless one was changed meanwhile."""
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")  # no other program changes the plans between look and drop
+            now = self.pending()
+            self.conn.executemany("DELETE FROM pending WHERE guid = ?", [(c.guid,) for c in done if now.get(c.guid) == c])
+
     def restore(self, ignored: set[str], pending: dict[str, Change]) -> None:
         """Set the ignored links and planned changes back to an earlier state, in one transaction."""
         with self.conn:
