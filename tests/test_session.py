@@ -133,7 +133,7 @@ def test_a_whitelist_step_that_cannot_be_saved_changes_nothing(session: Session,
     refuse_saves(monkeypatch)
     with pytest.raises(SettingsNotSaved, match="read-only folder"):
         session.whitelist(session.rows[:1], "skip", "key.whitelist")
-    assert not session.can_undo and not any(r.ignored for r in session.rows)
+    assert not session.can_undo and not settings.path().exists()
 
 
 def test_an_unignore_whose_domain_cannot_be_saved_changes_nothing(session: Session, monkeypatch) -> None:
@@ -143,7 +143,8 @@ def test_an_unignore_whose_domain_cannot_be_saved_changes_nothing(session: Sessi
     refuse_saves(monkeypatch)
     with pytest.raises(SettingsNotSaved):
         session.unignore(session.rows[:2])
-    assert [r.ignored for r in session.rows] == [True, True, False] and not session.can_undo
+    assert session.store.ignored() == {B} and settings.load().skip_domains == ["a.example"]  # the rows are stale here
+    assert not session.can_undo
 
 
 def test_an_undo_whose_settings_cannot_be_saved_changes_nothing(session: Session) -> None:
@@ -233,3 +234,36 @@ def test_undoing_the_unignore_of_an_address_needs_no_settings_file(session: Sess
     refuse_saves(monkeypatch)
     assert session.undo() == i18n.t("key.unignore")
     assert session.rows[0].ignored and not settings.path().exists()
+
+
+def test_undoing_a_skip_leaves_the_entries_it_did_not_touch_as_they_are_now(session: Session) -> None:
+    another_window(skip_domains=["x.example", "y.example"])
+    session.whitelist(session.rows[:1], "skip", "key.whitelist")
+    another_window(skip_domains=["x.example", "a.example"])  # y.example removed elsewhere
+    session.undo()
+    assert settings.load().skip_domains == ["x.example"]
+
+
+def test_undoing_an_unskip_adds_no_domain_twice(session: Session) -> None:
+    session.whitelist(session.rows[:1], "skip", "key.whitelist")
+    session.forget_undo()
+    session.unignore(session.rows[:1])
+    another_window(skip_domains=["a.example"])  # put back elsewhere
+    session.undo()
+    assert settings.load().skip_domains == ["a.example"]
+
+
+def test_undoing_allowed_parameters_keeps_those_the_host_had_before(session: Session) -> None:
+    another_window(allowed_params={"c.example": ["ref"]})
+    session.whitelist([session.by_guid[guid(session, TRACKED)]], "allow_params", "key.whitelist")
+    assert settings.load().allowed_params == {"c.example": ["ref", "utm_source"]}
+    session.undo()
+    assert settings.load().allowed_params == {"c.example": ["ref"]}
+
+
+def test_undoing_a_step_that_others_took_back_already_writes_nothing(session: Session, monkeypatch) -> None:
+    session.whitelist(session.rows[:1], "skip", "key.whitelist")
+    another_window(skip_domains=[])
+    refuse_saves(monkeypatch)
+    assert session.undo() == i18n.t("key.whitelist")
+    assert settings.load().skip_domains == []

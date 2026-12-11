@@ -65,11 +65,11 @@ def _without(now: list[str], old: list[str], new: list[str]) -> list[str]:
 
 @dataclass(frozen=True)
 class _Step:
-    """The review state as it was before a step changed it. Writes to Firefox are not part of it."""
+    """What undo needs to take a step back. Writes to Firefox are not part of it."""
 
     label: str  # what the step did, as the key that did it is called
-    ignored: set[str]
-    pending: dict[str, Change]
+    ignored: set[str]  # as before the step
+    pending: dict[str, Change]  # as before the step
     whitelists: tuple[Whitelists, Whitelists] | None = None  # before and after, when the step changed them
 
 
@@ -194,8 +194,10 @@ class Session:
         step = self._undo[-1]
         if step.whitelists:  # only what this step changed: others may have changed the file since
             prefs = settings.load()
+            now = _whitelists(prefs)
             _take_back(prefs, *step.whitelists)
-            _save(prefs)  # first: a file that cannot be saved leaves the step to undo
+            if _whitelists(prefs) != now:  # others may have taken it back already
+                _save(prefs)  # first: a file that cannot be saved leaves the step to undo
         self.store.restore(step.ignored, step.pending)
         self._undo.pop()
         self.refresh()
