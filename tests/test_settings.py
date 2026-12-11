@@ -159,9 +159,12 @@ def test_a_language_that_cannot_be_remembered_still_holds_for_the_run(capsys) ->
     assert i18n.language() == "de" and "nur für diesen Lauf" in capsys.readouterr().err
 
 
-def test_a_usage_error_still_shows_the_settings_problem(capsys) -> None:
+@pytest.mark.parametrize("argv", [["--no-such-option"], ["--lang", "fr"], ["--lang"]])
+def test_a_usage_error_still_shows_the_settings_problem(argv: list[str], capsys) -> None:
     config_file().parent.mkdir(parents=True)
     config_file().write_text("{not json")
-    with pytest.raises(SystemExit):
-        cli.main(["--no-such-option"])
-    assert "settings.json" in capsys.readouterr().err
+    with pytest.raises(SystemExit) as stop:
+        cli.main(argv)
+    assert stop.value.code == 2
+    err = capsys.readouterr().err
+    assert "settings.json" in err and "usage: bookmark-doctor" in err

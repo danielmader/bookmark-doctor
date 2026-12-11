@@ -30,9 +30,12 @@ def choose_language(argv: list[str] | None) -> list[Msg]:
     Returns what went wrong with the settings file: why it cannot be read (found before
     remembering --lang replaces it), and why --lang could not be remembered.
     """
-    pre = argparse.ArgumentParser(add_help=False)
+    pre = argparse.ArgumentParser(add_help=False, exit_on_error=False)
     pre.add_argument("--lang", choices=i18n.LANGUAGES)
-    lang = pre.parse_known_args(argv)[0].lang
+    try:
+        lang = pre.parse_known_args(argv)[0].lang
+    except argparse.ArgumentError:  # the full parser reports it, with the whole usage
+        lang = None
     problems = [p for p in [settings.problem()] if p]
     saved = settings.load()
     if lang and lang != saved.language:
