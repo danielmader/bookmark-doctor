@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from bookmark_doctor import i18n, placesfn
+from bookmark_doctor import i18n, placesfn, system
 
 _HOLD = """
 import sys
@@ -44,8 +44,10 @@ def can_lock_from_another_process(path: Path) -> bool:
 
 @pytest.fixture(autouse=True)
 def english_and_private_config(tmp_path_factory, monkeypatch):
-    """Each test starts in the default language and never sees the user's settings."""
+    """Each test starts in the default language and never sees the user's settings, state or profiles."""
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("config")))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path_factory.mktemp("data")))
+    monkeypatch.setattr(system, "profile_roots", dict)  # a CI runner has no profiles, a developer's PC has real ones
     i18n.set_language(i18n.DEFAULT)
     yield
     i18n.set_language(i18n.DEFAULT)

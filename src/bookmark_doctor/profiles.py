@@ -11,8 +11,6 @@ from pathlib import Path
 from bookmark_doctor import system
 from bookmark_doctor.i18n import t
 
-PROFILE_ROOTS = system.profile_roots()
-
 
 @dataclass
 class Profile:
@@ -52,10 +50,10 @@ def _read_ini(root: Path) -> list[tuple[str, Path, bool]]:
     return found
 
 
-def discover_profiles(roots: dict[str, tuple[Path, ...]] = PROFILE_ROOTS) -> list[Profile]:
+def discover_profiles() -> list[Profile]:
     """All profiles with a places.sqlite; one entry per database file."""
     by_key: dict[str, Profile] = {}
-    for install, dirs in roots.items():
+    for install, dirs in system.profile_roots().items():
         for root in dirs:
             for name, path, is_default in _read_ini(root):
                 profile = Profile(name, path.resolve(), is_default)
@@ -69,16 +67,17 @@ def discover_profiles(roots: dict[str, tuple[Path, ...]] = PROFILE_ROOTS) -> lis
 
 
 def find_profile(name_or_path: str | None) -> Profile:
+    """The profile with this name or folder; the default one for None."""
     profiles = discover_profiles()
-    if not profiles:
-        raise LookupError(t("err.no_profiles"))
     if name_or_path is None:
+        if not profiles:
+            raise LookupError(t("err.no_profiles"))
         return profiles[0]
     for p in profiles:
         if name_or_path in (p.name, str(p.path), p.path.name):
             return p
     path = Path(name_or_path).expanduser()
-    if (path / "places.sqlite").exists():
+    if (path / "places.sqlite").exists():  # also a profile the folders above do not hold
         return Profile(path.name, path.resolve(), installs=["path"])
     raise LookupError(t("err.profile_not_found", name=repr(name_or_path)))
 

@@ -1,5 +1,6 @@
 import os
 import sqlite3
+import subprocess
 import sys
 import threading
 import time
@@ -9,6 +10,9 @@ import pytest
 from conftest import can_lock_from_another_process, held_elsewhere
 
 from bookmark_doctor import system
+from bookmark_doctor.system import profile_roots
+
+# profile_roots above is the real one: conftest swaps system.profile_roots for every test.
 
 
 def test_a_file_held_by_another_process_cannot_be_held(tmp_path: Path) -> None:
@@ -69,7 +73,7 @@ def test_firefox_keeps_its_profiles_where_the_system_wants_them() -> None:
                 home / ".var/app/org.mozilla.firefox/config/mozilla/firefox",
             ),
         }
-    assert system.profile_roots() == expected
+    assert profile_roots() == expected
 
 
 def test_an_absolute_xdg_folder_wins_on_every_system(monkeypatch, tmp_path: Path) -> None:
@@ -125,10 +129,10 @@ def test_a_name_the_system_allows_stays_as_it_is(name: str) -> None:
 def test_firefox_ignores_the_xdg_folders_for_its_profiles(monkeypatch, tmp_path: Path) -> None:
     for variable in ("XDG_DATA_HOME", "XDG_CONFIG_HOME"):
         monkeypatch.delenv(variable, raising=False)
-    expected = system.profile_roots()
+    expected = profile_roots()
     for variable in ("XDG_DATA_HOME", "XDG_CONFIG_HOME"):
         monkeypatch.setenv(variable, str(tmp_path))
-    assert system.profile_roots() == expected
+    assert profile_roots() == expected
 
 
 def test_a_read_only_uri_opens_the_file_and_refuses_writes(tmp_path: Path) -> None:
@@ -166,3 +170,9 @@ def test_a_database_on_a_network_path_opens_on_windows(tmp_path: Path) -> None:
         assert conn.execute("PRAGMA quick_check").fetchone()[0] == "ok"
     finally:
         conn.close()
+
+
+def test_a_restart_runs_python_again_and_passes_its_exit_code_on() -> None:
+    script = "from bookmark_doctor import system; system.restart(['-c', 'import sys; sys.exit(7)'])"
+    done = subprocess.run([sys.executable, "-c", script], check=False, timeout=60)
+    assert done.returncode == 7
