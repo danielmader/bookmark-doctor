@@ -87,11 +87,11 @@ def test_the_tui_gets_the_problem_even_after_lang_backed_the_file_up(monkeypatch
     config_file().parent.mkdir(parents=True)
     config_file().write_text("{not json")
     passed = []
-    monkeypatch.setattr(tui, "run", lambda profile, category, problem: passed.append(problem))
+    monkeypatch.setattr(tui, "run", lambda profile, category, problems: passed.extend(problems))
     cli.main(["--lang", "de", "tui"])
     assert settings.problem() is None  # remembering --lang replaced the file
     (problem,) = passed
-    assert problem is not None and "Standardwerte" in problem.render()
+    assert "Standardwerte" in problem.render()
 
 
 def test_a_file_that_cannot_be_opened_is_a_problem_not_a_crash() -> None:
@@ -108,11 +108,24 @@ def test_a_file_of_the_wrong_shape_is_backed_up_before_it_is_replaced() -> None:
     assert config_file().with_suffix(".json.bak").read_text() == '["skip"]'
 
 
-def test_settings_that_cannot_be_written_are_a_message_in_the_cli(capsys) -> None:
+def test_settings_that_can_be_neither_read_nor_written_give_both_messages(capsys) -> None:
     config_file().mkdir(parents=True)  # a folder in its place
     assert cli.main(["--lang", "de", "categories"]) == 0
     err = capsys.readouterr().err
-    assert "settings.json" in err and "Traceback" not in err
+    assert "Standardwerte" in err and "nur für diesen Lauf" in err and "Traceback" not in err
+    assert not config_file().with_suffix(".tmp").exists()
+
+
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="needs POSIX permissions that bind")
+def test_a_file_that_cannot_be_copied_is_not_replaced() -> None:
+    config_file().parent.mkdir(parents=True)
+    config_file().write_text('{"skip_domains": ["example.com"]}')
+    config_file().chmod(0)
+    try:
+        assert cli.main(["--lang", "de", "categories"]) == 0
+    finally:
+        config_file().chmod(0o600)
+    assert config_file().read_text() == '{"skip_domains": ["example.com"]}'
 
 
 @pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="needs POSIX permissions that bind")

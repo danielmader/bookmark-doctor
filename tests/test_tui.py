@@ -749,7 +749,9 @@ def test_a_broken_settings_file_is_shown_as_a_message(profile: Profile) -> None:
     settings.path().write_text("{not json")
 
     async def go() -> list[str]:
-        app = BookmarkDoctor(profile, problem=settings.problem())
+        problem = settings.problem()
+        assert problem is not None
+        app = BookmarkDoctor(profile, problems=[problem])
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
             return [n.message for n in app._notifications]

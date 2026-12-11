@@ -1,6 +1,5 @@
 """User settings shared by all profiles: language and whitelists, kept in a JSON file."""
 
-import contextlib
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -77,16 +76,20 @@ def load() -> Settings:
 
 
 def problem() -> Msg | None:
-    """Why the file cannot be read; load() then gives the defaults, and save() keeps a copy of it first."""
+    """Why the file cannot be read; load() then gives the defaults, and save() copies it to .bak first."""
     return _read()[1]
 
 
 def save(s: Settings) -> None:
+    """Write the settings; raises OSError, and keeps the file as it is, when it cannot be written or copied."""
     target = path()
     target.parent.mkdir(parents=True, exist_ok=True)
     if problem() is not None:  # unreadable by us, maybe still worth something to the user
-        with contextlib.suppress(OSError):  # a file we cannot open we cannot copy either
-            target.with_suffix(".json.bak").write_bytes(target.read_bytes())
+        target.with_suffix(".json.bak").write_bytes(target.read_bytes())
     tmp = target.with_suffix(".tmp")
-    tmp.write_text(json.dumps(asdict(s), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    tmp.replace(target)
+    try:
+        tmp.write_text(json.dumps(asdict(s), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        tmp.replace(target)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise

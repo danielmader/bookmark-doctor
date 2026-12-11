@@ -4,7 +4,7 @@ Texts are read when this module is imported, so the language must be set before 
 """
 
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import suppress
 from datetime import datetime
 from typing import ClassVar
@@ -208,10 +208,10 @@ class BookmarkDoctor(App):
     NEEDS_PROFILE = frozenset(b.action for b in BINDINGS if isinstance(b, Binding)) - WITHOUT_PROFILE
 
     def __init__(
-        self, profile: Profile | None = None, category_key: str = "problems", problem: Msg | None = None
+        self, profile: Profile | None = None, category_key: str = "problems", problems: Sequence[Msg] = ()
     ) -> None:
         super().__init__()
-        self._problem = problem  # shown once the screen is up
+        self._problems = problems  # shown once the screen is up
         self._profile: Profile | None = None
         self.session: Session | None = None  # the review of the loaded profile; it owns rows, plans and undo
         self.category_key = category_key
@@ -238,8 +238,8 @@ class BookmarkDoctor(App):
 
     def on_mount(self) -> None:
         self.fit_columns()
-        if self._problem:
-            self.notify(self._problem.render(), severity="warning", timeout=15)
+        for problem in self._problems:
+            self.notify(problem.render(), severity="warning", timeout=15)
         if self._preselected:
             self.load_profile(self._preselected)
         else:
@@ -741,8 +741,8 @@ class BookmarkDoctor(App):
         self.call_from_thread(self.reload)
 
 
-def run(profile: Profile | None = None, category_key: str = "problems", problem: Msg | None = None) -> None:
-    app = BookmarkDoctor(profile, category_key, problem)
+def run(profile: Profile | None = None, category_key: str = "problems", problems: Sequence[Msg] = ()) -> None:
+    app = BookmarkDoctor(profile, category_key, problems)
     restart = app.run()
     if restart:
         # Key texts are fixed when this module is imported; a fresh process picks up the new language.

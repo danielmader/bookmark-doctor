@@ -24,25 +24,25 @@ from bookmark_doctor.review import (
 from bookmark_doctor.session import Session
 
 
-def choose_language(argv: list[str] | None) -> Msg | None:
+def choose_language(argv: list[str] | None) -> list[Msg]:
     """--lang wins and is remembered; otherwise the saved choice; otherwise English.
 
-    Returns why the settings file cannot be read (found before remembering --lang replaces it),
-    or else why --lang could not be remembered.
+    Returns what went wrong with the settings file: why it cannot be read (found before
+    remembering --lang replaces it), and why --lang could not be remembered.
     """
     pre = argparse.ArgumentParser(add_help=False)
     pre.add_argument("--lang", choices=i18n.LANGUAGES)
     lang = pre.parse_known_args(argv)[0].lang
-    problem = settings.problem()
+    problems = [p for p in [settings.problem()] if p]
     saved = settings.load()
     if lang and lang != saved.language:
         saved.language = lang
         try:
             settings.save(saved)
         except OSError as exc:
-            problem = problem or msg("err.settings_write", path=settings.path(), error=exc)
+            problems.append(msg("err.settings_write", path=settings.path(), error=exc))
     i18n.set_language(lang or saved.language or i18n.DEFAULT)
-    return problem
+    return problems
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -119,7 +119,7 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
 
 
 def main(argv: list[str] | None = None) -> int:
-    problem = choose_language(argv)
+    problems = choose_language(argv)
     args = build_parser().parse_args(argv)
     if args.command in (None, "tui"):
         try:
@@ -128,9 +128,9 @@ def main(argv: list[str] | None = None) -> int:
             return _failed(exc)
         from bookmark_doctor.tui import run
 
-        run(profile, getattr(args, "category", "problems"), problem)
+        run(profile, getattr(args, "category", "problems"), problems)
         return 0
-    if problem:
+    for problem in problems:
         print(problem.render(), file=sys.stderr)
     try:
         return _COMMANDS[args.command](args)
