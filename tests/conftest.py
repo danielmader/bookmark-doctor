@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from bookmark_doctor import i18n, placesfn, system
+from bookmark_doctor import i18n, placesfn, settings, system
 
 _HOLD = """
 import sys
@@ -42,9 +42,18 @@ def can_lock_from_another_process(path: Path) -> bool:
     return out.stdout.strip() == "held"
 
 
+def refuse_saves(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every settings.save fails, as in a folder without write rights."""
+
+    def refuse(_prefs) -> None:
+        raise PermissionError("read-only folder")
+
+    monkeypatch.setattr(settings, "save", refuse)
+
+
 @pytest.fixture(autouse=True, scope="session")
 def never_the_users_folders(tmp_path_factory):
-    """A second fence for the whole run: a test's monkeypatch.undo() drops the fence below as well."""
+    """A second fence for the whole run: undoing a test's monkeypatch drops the fence below as well."""
     fence = pytest.MonkeyPatch()
     fence.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("session-config")))
     fence.setenv("XDG_DATA_HOME", str(tmp_path_factory.mktemp("session-data")))

@@ -7,7 +7,7 @@ The TUI and the CLI show a session; neither changes the review state on its own.
 
 import sqlite3
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from bookmark_doctor import settings
 from bookmark_doctor.i18n import t
@@ -46,6 +46,7 @@ class _Step:
     pending: dict[str, Change]
     skip_domains: list[str]
     allowed_params: dict[str, list[str]]
+    changed_settings: bool = False  # only then does undo write the whitelists back
 
 
 def _merged(old: Change | None, new: Change) -> Change:
@@ -122,14 +123,14 @@ class Session:
         before = self._before("key.unignore")
         if skipped:  # an address alone leaves the settings file as it is
             self._change_settings(skipped, "unskip")  # first: a file that cannot be saved stops the step
-        self._push(before)
+        self._push(replace(before, changed_settings=bool(skipped)))
         self.store.set_ignored({r.bookmark.url for r in rows}, False)
         self.refresh()
 
     def whitelist(self, rows: Iterable[Row], step: str, label_key: str) -> None:
         before = self._before(label_key)
         self._change_settings(rows, step)
-        self._push(before)
+        self._push(replace(before, changed_settings=True))
         self.refresh()
 
     @staticmethod
@@ -163,8 +164,8 @@ class Session:
         if not self._undo:
             return None
         step = self._undo[-1]
-        prefs = settings.load()  # keeps the language, which undo does not touch
-        if (prefs.skip_domains, prefs.allowed_params) != (step.skip_domains, step.allowed_params):
+        if step.changed_settings:  # another step leaves the whitelists to whoever changed them since
+            prefs = settings.load()  # keeps the language, which undo does not touch
             prefs.skip_domains, prefs.allowed_params = step.skip_domains, step.allowed_params
             _save(prefs)  # first: a file that cannot be saved leaves the step to undo
         self.store.restore(step.ignored, step.pending)

@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 
 import pytest
+from conftest import refuse_saves
 from textual.geometry import Region
 from textual.widgets import DataTable, Input, Markdown, OptionList
 
@@ -48,13 +49,6 @@ def drive(app: BookmarkDoctor, keys: list[str], size: tuple[int, int] = (80, 24)
 def test_language_key_restarts_where_we_were_in_the_other_language(profile: Profile) -> None:
     result = drive(BookmarkDoctor(profile, "all"), ["L"])
     assert result == ["--lang", "de", "-p", str(profile.path), "tui", "--category", "all"]
-
-
-def refuse_saves(monkeypatch) -> None:
-    def refuse(_prefs) -> None:
-        raise PermissionError("read-only folder")
-
-    monkeypatch.setattr(settings, "save", refuse)
 
 
 @pytest.mark.parametrize(

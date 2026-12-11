@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from conftest import refuse_saves
 
 from bookmark_doctor import i18n, settings
 from bookmark_doctor.checker import CheckResult, Status
@@ -128,13 +129,6 @@ def test_unignoring_an_address_leaves_the_settings_file_alone(session: Session) 
     assert not settings.path().exists()
 
 
-def refuse_saves(monkeypatch) -> None:
-    def refuse(_prefs) -> None:
-        raise PermissionError("read-only folder")
-
-    monkeypatch.setattr(settings, "save", refuse)
-
-
 def test_a_whitelist_step_that_cannot_be_saved_changes_nothing(session: Session, monkeypatch) -> None:
     refuse_saves(monkeypatch)
     with pytest.raises(SettingsNotSaved, match="read-only folder"):
@@ -152,19 +146,30 @@ def test_an_unignore_whose_domain_cannot_be_saved_changes_nothing(session: Sessi
     assert [r.ignored for r in session.rows] == [True, True, False] and not session.can_undo
 
 
-def test_an_undo_whose_settings_cannot_be_saved_changes_nothing(session: Session, monkeypatch) -> None:
+def test_an_undo_whose_settings_cannot_be_saved_changes_nothing(session: Session) -> None:
     a = session.by_guid[guid(session, A)]
-    session.plan([Change(a.bookmark.guid, "delete")], "key.delete")
-    session.whitelist([a], "skip", "key.whitelist")
+    session.ignore([a])
+    session.whitelist([a], "skip", "key.ignore")
+    session.forget_undo()
+    session.unignore([session.by_guid[a.bookmark.guid]])  # the one step that changes store and settings
+    assert A not in session.store.ignored() and settings.load().skip_domains == []
     with pytest.MonkeyPatch.context() as refusing:  # a scoped patch: undoing monkeypatch would drop the test folders too
         refuse_saves(refusing)
         with pytest.raises(SettingsNotSaved):
             session.undo()
-    assert list(plans(session)) == [A] and settings.load().skip_domains == ["a.example"]
-    assert session.undo() == i18n.t("key.whitelist")  # still there to take back
+    assert A not in session.store.ignored() and settings.load().skip_domains == []
+    assert session.undo() == i18n.t("key.unignore")  # still there to take back
+    assert A in session.store.ignored() and settings.load().skip_domains == ["a.example"]
 
 
-def test_a_failed_save_keeps_a_full_undo_list_as_it_was(session: Session, monkeypatch) -> None:
+def test_undoing_a_step_without_settings_leaves_the_settings_of_others(session: Session) -> None:
+    session.plan([Change(guid(session, A), "delete")], "key.delete")
+    settings.save(settings.Settings(skip_domains=["other.example"]))  # another window, or a hand edit
+    session.undo()
+    assert settings.load().skip_domains == ["other.example"]
+
+
+def test_a_failed_save_keeps_a_full_undo_list_as_it_was(session: Session) -> None:
     for _ in range(UNDO_STEPS):
         session.ignore(session.rows[:1])
     with pytest.MonkeyPatch.context() as refusing:
