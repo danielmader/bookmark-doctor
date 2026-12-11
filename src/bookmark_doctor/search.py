@@ -14,7 +14,6 @@ PROBE = "bookmarkdoctorprobe"
 # Asked when the test word gets 404 or 410: a thesaurus answered 404 for a word it does not know
 # and 200 for a real one (2026-12-10). Never turned back into the placeholder.
 FALLBACK_WORDS = ("wasser", "water")
-NOT_FOUND = frozenset({404, 410})
 _PLACEHOLDER = re.compile("%s", re.IGNORECASE)  # never a valid %-escape, so always the placeholder
 _PROBE = re.compile(PROBE, re.IGNORECASE)
 

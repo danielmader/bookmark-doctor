@@ -35,6 +35,7 @@ BROWSER_HEADERS = {
 }
 _BODY_LIMIT = 64 * 1024
 REFUSED = frozenset({403, 429, 999})  # 999: LinkedIn's "no bots"; 401 asks for a login
+NOT_FOUND = frozenset({404, 410})
 _BOT_HEADERS = ("cf-mitigated", "x-datadome", "x-amzn-waf-action", "x-sucuri-block")
 _BOT_BODY = (
     "just a moment...", "challenge-platform", "cf-browser-verification", "attention required! | cloudflare",
@@ -85,7 +86,7 @@ _OWN_DOMAIN = (
     r"{own}\s+wird\s+[^\n]{{0,60}}?\b(geparkt)\b",
 )
 _PARKED_HOSTS = ("sedo.com", "dan.com", "hugedomains.com", "afternic.com", "parkingcrew.net", "bodis.com")
-_SOFT404_TITLE = re.compile(r"404|not found|nicht gefunden")
+NOT_FOUND_TITLE = re.compile(r"\b404\b|not found|nicht gefunden")
 ONLINE_PROBES = ("https://www.mozilla.org/", "https://www.wikipedia.org/", "https://www.debian.org/")
 _LOCAL_SUFFIXES = (".local", ".lan", ".home", ".internal", ".fritz.box", ".localdomain")
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")  # Tailscale and carrier NAT
@@ -219,6 +220,11 @@ def page_names(body: str, limit: int | None = _NAME_MAX) -> tuple[str, str]:
     return one_line(parser.title or "", limit), one_line(parser.site, limit)
 
 
+def bot_marker(text: str) -> str | None:
+    """What marks an error page as a bot check's, if anything."""
+    return next((m for m in _BOT_BODY if m in text), None)
+
+
 def challenge_phrase(text: str, phrases: tuple[str, ...] = CHALLENGE_PHRASES) -> str | None:
     text = text.replace("’", "'")  # a typographic apostrophe, as in "you’re"
     return next((p for p in phrases if p in text), None)
@@ -291,10 +297,10 @@ def classify(url: str, f: Fetched, searching: bool = False) -> tuple[Status, Not
     """
     code = f.status_code
     body = f.body.lower()
-    if code in (404, 410):
+    if code in NOT_FOUND:
         return Status.SOFT404 if searching else Status.DEAD, (msg("note.http", code=code),), None
     bot_header = next((h for h in _BOT_HEADERS if h in f.headers), None)
-    bot_body = next((m for m in _BOT_BODY if m in body), None) if code >= 400 else None
+    bot_body = bot_marker(body) if code >= 400 else None
     if code == 401:
         return Status.BLOCKED, (msg("note.login"),), None
     if code in REFUSED or (code >= 400 and (bot_header or bot_body)):
@@ -311,7 +317,7 @@ def classify(url: str, f: Fetched, searching: bool = False) -> tuple[Status, Not
     parked = parked_marker(url, body)
     if parked or any(within(final_host, h) for h in _PARKED_HOSTS):
         return Status.PARKED, (msg("note.parked", marker=parked or final_host),), None
-    if not searching and _SOFT404_TITLE.search(title):
+    if not searching and NOT_FOUND_TITLE.search(title):
         return Status.SOFT404, (msg("note.soft404_title"),), None
     if not f.history or _same_page(url, f.final_url):
         return Status.OK, (), None
@@ -541,7 +547,7 @@ class Checker:
         probe = await self._check(search.address(url), host, searching=True)
         if probe is None:
             return None
-        if probe.code in search.NOT_FOUND:
+        if probe.code in NOT_FOUND:
             for word in search.FALLBACK_WORDS:
                 other = await self._check(search.address(url, word), host, searching=True)
                 if other is None:

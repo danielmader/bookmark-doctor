@@ -8,7 +8,6 @@ Firefox's own remote protocol: length-prefixed JSON over a local TCP socket.
 import asyncio
 import contextlib
 import json
-import re
 import shutil
 import socket
 import tempfile
@@ -20,17 +19,20 @@ from typing import Any, Protocol, Self
 
 from bookmark_doctor import search, system
 from bookmark_doctor.checker import (
+    NOT_FOUND,
+    NOT_FOUND_TITLE,
     READER_HEAD,
     REFUSED,
     CheckResult,
     Status,
+    bot_marker,
     challenge_phrase,
     one_line,
     parked_marker,
     sent_home,
 )
 from bookmark_doctor.i18n import msg, t
-from bookmark_doctor.topic import shares_word
+from bookmark_doctor.topic import LOGIN_TITLE, shares_word
 
 SETTLE = 8.0  # seconds after loading, for bot checks and parking pages to run their scripts
 _PAGE_LOAD_MS = 30_000
@@ -47,10 +49,6 @@ return {
   status: nav ? nav.responseStatus : 0,
 };
 """
-_NOT_FOUND_TITLE = re.compile(r"\b404\b|not found|nicht gefunden")
-_LOGIN_TITLE = re.compile(r"\b(anmelden|anmeldung|sign in|log in|login)\b")
-# "Seite weg?" rather than "tot", as for a "not found" title: dead takes two plain checks a day apart.
-_GONE_CODES = frozenset({404, 410})
 
 
 @dataclass(frozen=True)
@@ -83,21 +81,21 @@ def judge(
     head = f"{title}\n{' '.join(view.text.split())[:READER_HEAD].lower()}"
     shown = view.title.strip() or view.final_url
     note = None
-    if challenge_phrase(head):  # before the HTTP status: bot checks often answer with 503
+    if challenge_phrase(head) or (code >= 400 and bot_marker(head)):  # before the status: bot checks send 503
         status, key = Status.BLOCKED, "note.firefox_blocked"
     elif code == 401:
         status, key = Status.BLOCKED, "note.firefox_login"
     elif code in REFUSED:
         status, note = Status.BLOCKED, msg("note.firefox_refused", code=code)
-    elif code in _GONE_CODES:
+    elif code in NOT_FOUND:  # "Seite weg?", not "tot": dead takes two plain checks a day apart
         status, key = Status.SOFT404, "note.firefox_not_found"
     elif code >= 400:
         status, note = Status.ERROR, msg("note.firefox_http_error", code=code)
     elif parked_marker(url, head):
         status, key = Status.PARKED, "note.firefox_parked"
-    elif _NOT_FOUND_TITLE.search(title) and not search.is_template(url):  # a search may just find nothing
+    elif NOT_FOUND_TITLE.search(title) and not search.is_template(url):  # a search may just find nothing
         status, key = Status.SOFT404, "note.firefox_not_found"
-    elif _LOGIN_TITLE.search(title):  # before the home page: the link may live behind the login
+    elif LOGIN_TITLE.search(title):  # before the home page: the link may live behind the login
         status, key = Status.BLOCKED, "note.firefox_login"
     elif view.final_url and sent_home(url, view.final_url):
         status, note = Status.SOFT404, msg("note.firefox_to_home", url=view.final_url)

@@ -8,6 +8,7 @@ from typing import Protocol
 from bookmark_doctor import firefox, search
 from bookmark_doctor.checker import (
     ASKED,
+    NOT_FOUND,
     SECOND_OPINION,
     Checker,
     CheckResult,
@@ -99,7 +100,7 @@ async def _judge(viewer: firefox.Viewer, url: str, titles: Collection[str]) -> C
     if not search.is_template(url):
         return firefox.judge(url, await viewer.look(url), titles=titles)
     view = await viewer.look(search.address(url))
-    if view is not None and view.http_status in search.NOT_FOUND:
+    if view is not None and view.http_status in NOT_FOUND:
         for word in search.FALLBACK_WORDS:
             other = firefox.judge(url, await viewer.look(search.address(url, word)), titles=titles)
             if other is not None and other.status is Status.OK:
