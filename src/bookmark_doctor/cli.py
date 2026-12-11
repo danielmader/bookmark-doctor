@@ -125,7 +125,11 @@ def _report(problems: list[Msg]) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     problems = choose_language(argv)
-    args = build_parser().parse_args(argv)
+    try:
+        args = build_parser().parse_args(argv)
+    except SystemExit:  # a usage error, --help or --version
+        _report(problems)
+        raise
     if args.command in (None, "tui"):
         try:
             profile = find_profile(args.profile) if args.profile else None

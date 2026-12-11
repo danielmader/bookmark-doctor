@@ -157,3 +157,11 @@ def test_a_language_that_cannot_be_remembered_still_holds_for_the_run(capsys) ->
     finally:
         config_file().parent.chmod(0o700)
     assert i18n.language() == "de" and "nur für diesen Lauf" in capsys.readouterr().err
+
+
+def test_a_usage_error_still_shows_the_settings_problem(capsys) -> None:
+    config_file().parent.mkdir(parents=True)
+    config_file().write_text("{not json")
+    with pytest.raises(SystemExit):
+        cli.main(["--no-such-option"])
+    assert "settings.json" in capsys.readouterr().err
