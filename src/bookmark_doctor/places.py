@@ -569,7 +569,7 @@ def _clean_tags(tags: tuple[str, ...] | list[str]) -> dict[str, str]:
 
 def backup_places(profile: Profile, backup_dir: Path, keep: int = 20) -> Path:
     backup_dir.mkdir(parents=True, exist_ok=True)
-    dest = backup_dir / f"places-{datetime.now():%Y%m%d-%H%M%S}.sqlite"
+    dest = backup_dir / f"places-{datetime.now():%Y%m%d-%H%M%S-%f}.sqlite"  # two writes in one second: two files
     src = sqlite3.connect(system.read_only_uri(profile.places), uri=True)
     out = sqlite3.connect(dest)
     try:

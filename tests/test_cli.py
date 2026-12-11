@@ -51,3 +51,17 @@ def test_bookmarks_that_cannot_be_read_are_a_message(places_path: Path, monkeypa
     monkeypatch.setattr(session, "snapshot", broken)
     assert cli.main(["-p", str(places_path.parent), "check"]) == 2
     assert "no such table" in capsys.readouterr().err
+
+
+def test_apply_with_an_invalid_plan_writes_the_rest_and_ends_with_1(db, places_path: Path, capsys) -> None:
+    from bookmark_doctor.profiles import Profile
+    from bookmark_doctor.store import Change, Store
+
+    good, bad = db.bookmark("https://good.example/"), db.bookmark("https://bad.example/")
+    db.conn.close()
+    with Store.for_profile(Profile(places_path.parent.name, places_path.parent)) as store:
+        store.queue(Change(good, "delete"))
+        store.queue(Change(bad, "update", url="kein link"))
+    assert cli.main(["-p", str(places_path.parent), "apply"]) == 1
+    with Store.for_profile(Profile(places_path.parent.name, places_path.parent)) as store:
+        assert set(store.pending()) == {bad}

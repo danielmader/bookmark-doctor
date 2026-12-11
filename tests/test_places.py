@@ -136,6 +136,51 @@ def test_verify_catches_broken_foreign_count(db) -> None:
     assert db.row(guid)["title"] == "t"
 
 
+@pytest.mark.parametrize(
+    ("damage", "problem"),
+    [
+        ("UPDATE moz_places SET url_hash = 0 WHERE url = :url", "url_hash"),
+        ("UPDATE moz_places SET origin_id = NULL WHERE url = :url", "origin"),
+    ],
+)
+def test_verify_catches_what_firefox_would_trip_over(db, damage: str, problem: str) -> None:
+    guid = db.bookmark(OLD)
+    writer = PlacesWriter(db.conn)
+    writer.update_bookmark(guid, title="x")
+    db.conn.execute(damage, {"url": OLD, "guid": guid})
+    with pytest.raises(RuntimeError, match=problem):
+        writer.commit()
+    assert db.row(guid)["title"] == "t"  # rolled back
+
+
+def test_verify_catches_a_gap_in_the_positions_of_a_folder_it_changed(db) -> None:
+    gone, stays = db.bookmark(OLD), db.bookmark(NEW)
+    writer = PlacesWriter(db.conn)
+    writer.delete_bookmark(gone)
+    db.conn.execute("UPDATE moz_bookmarks SET position = 5 WHERE guid = ?", (stays,))
+    with pytest.raises(RuntimeError, match="positions"):
+        writer.commit()
+    assert db.row(gone) is not None  # rolled back
+
+
+def test_a_failure_inside_the_write_rolls_everything_back(db, places_path, tmp_path) -> None:
+    guid = db.bookmark(OLD)
+    db.conn.close()
+    with pytest.raises(KeyError), places.open_for_write(Profile("work", places_path.parent), tmp_path / "b") as writer:
+        writer.update_bookmark(guid, title="x")
+        raise KeyError("stop")
+    conn = sqlite3.connect(places_path)
+    assert conn.execute("SELECT title FROM moz_bookmarks WHERE guid = ?", (guid,)).fetchone() == ("t",)
+    conn.close()
+
+
+def test_backups_keep_the_newest_and_never_overwrite_one_another(places_path, tmp_path) -> None:
+    profile = Profile("work", places_path.parent)
+    made = [places.backup_places(profile, tmp_path / "b", keep=2) for _ in range(3)]  # within one second
+    assert len(set(made)) == 3
+    assert sorted((tmp_path / "b").iterdir()) == made[1:]
+
+
 def test_bookmark_is_frozen_dataclass() -> None:
     b = Bookmark("g", "t", "u", "f", (), None, 0)
     with pytest.raises(AttributeError):
