@@ -27,7 +27,7 @@ from textual.widgets import (
 from textual.widgets.data_table import CellDoesNotExist, RowDoesNotExist
 from textual.widgets.option_list import Option
 
-from bookmark_doctor import actions, browser, i18n, settings, system
+from bookmark_doctor import actions, browser, i18n, system
 from bookmark_doctor.checker import Status
 from bookmark_doctor.dialogs import (
     ChoiceScreen,
@@ -57,7 +57,7 @@ from bookmark_doctor.review import (
     wants_firefox,
     web_page,
 )
-from bookmark_doctor.session import Session
+from bookmark_doctor.session import Session, SettingsNotSaved
 from bookmark_doctor.store import Change, OldStateError, Store
 from bookmark_doctor.urls import host_of
 
@@ -471,11 +471,10 @@ class BookmarkDoctor(App):
             self.push_screen(ProfileScreen(profiles), self.load_profile)
 
     def action_toggle_language(self) -> None:
-        saved = settings.load()
-        saved.language = "de" if i18n.language() == "en" else "en"
-        settings.save(saved)
+        """Restart in the other language; the restart remembers it, or says why it cannot."""
+        other = "de" if i18n.language() == "en" else "en"
         chosen = ["-p", str(self.profile.path)] if self.store is not None else []
-        self.exit([*chosen, "tui", "--category", self.category_key])
+        self.exit(["--lang", other, *chosen, "tui", "--category", self.category_key])
 
     def action_help(self) -> None:
         keys = [(self.get_key_display(b), b.description) for b in self.BINDINGS if isinstance(b, Binding)]
@@ -581,8 +580,21 @@ class BookmarkDoctor(App):
         problems = sum(1 for r in results if r.status not in (Status.OK, Status.SKIPPED))
         self.notify(t("ui.check_done", n=len(results), problems=problems))
 
+    def _saved(self, step: Callable[[], object]) -> bool:
+        """Run a step that saves the settings; one that cannot be saved is a message, and changed nothing."""
+        try:
+            step()
+        except SettingsNotSaved as exc:
+            self.notify(str(exc), severity="error", timeout=15)
+            return False
+        return True
+
     def action_undo(self) -> None:
-        step = self.review.undo()
+        try:
+            step = self.review.undo()
+        except SettingsNotSaved as exc:
+            self.notify(str(exc), severity="error", timeout=15)
+            return
         if step is None:
             return
         self.notify(t("ui.undone", step=step))
@@ -645,8 +657,7 @@ class BookmarkDoctor(App):
             if choice == "address":
                 self.review.ignore(rows)
                 self.notify(t("ui.ignored", n=len(rows)))
-            else:
-                self.review.whitelist(rows, "skip", "key.ignore")
+            elif self._saved(lambda: self.review.whitelist(rows, "skip", "key.ignore")):
                 self.notify(t("ui.whitelist_skip", hosts=hosts))
             self._show_rows()
 
@@ -657,7 +668,8 @@ class BookmarkDoctor(App):
         if not rows:
             return
         skipped = [r for r in rows if r.domain_skipped]
-        self.review.unignore(rows)
+        if not self._saved(lambda: self.review.unignore(rows)):
+            return
         message = t("ui.unignored", n=len(rows))
         if skipped:
             message += "\n" + t("ui.whitelist_unskip", hosts=_hosts(skipped))
@@ -673,9 +685,9 @@ class BookmarkDoctor(App):
         def done(choice: str | None) -> None:
             if not choice:
                 return
-            self.review.whitelist(rows, choice, "key.whitelist")
-            self.notify(t(f"ui.whitelist_{choice}", hosts=hosts))
-            self._show_rows()
+            if self._saved(lambda: self.review.whitelist(rows, choice, "key.whitelist")):
+                self.notify(t(f"ui.whitelist_{choice}", hosts=hosts))
+                self._show_rows()
 
         choices = [("allow_params", t("ui.whitelist_allow"))] if any(r.tracked for r in rows) else []
         if all(r.domain_skipped for r in rows):

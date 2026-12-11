@@ -45,10 +45,25 @@ def drive(app: BookmarkDoctor, keys: list[str], size: tuple[int, int] = (80, 24)
     return asyncio.run(go())
 
 
-def test_language_key_saves_the_switch_and_restarts_where_we_were(profile: Profile) -> None:
+def test_language_key_restarts_where_we_were_in_the_other_language(profile: Profile) -> None:
     result = drive(BookmarkDoctor(profile, "all"), ["L"])
-    assert settings.load().language == "de"
-    assert result == ["-p", str(profile.path), "tui", "--category", "all"]
+    assert result == ["--lang", "de", "-p", str(profile.path), "tui", "--category", "all"]
+
+
+def test_settings_that_cannot_be_saved_are_a_message_in_the_tui(profile: Profile, monkeypatch) -> None:
+    def refuse(_prefs) -> None:
+        raise PermissionError("read-only folder")
+
+    monkeypatch.setattr(settings, "save", refuse)
+
+    async def go() -> list[str]:
+        app = BookmarkDoctor(profile, "all")
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            await press_each(pilot, ["w", "enter"])  # the whitelist dialog, its first choice
+            return [n.message for n in app._notifications]
+
+    assert any("read-only folder" in m for m in asyncio.run(go()))
 
 
 def test_sidebar_shows_groups_and_counts(profile: Profile) -> None:
@@ -163,19 +178,20 @@ def test_language_switch_restarts_into_a_command_line_cli_understands(profile: P
     from bookmark_doctor import cli, tui
 
     calls = []
-    monkeypatch.setattr(tui.BookmarkDoctor, "run", lambda self: ["-p", str(profile.path), "tui", "--category", "all"])
+    monkeypatch.setattr(tui.BookmarkDoctor, "run", lambda self: drive(BookmarkDoctor(profile, "all"), ["L"]))
     monkeypatch.setattr(tui.system, "restart", calls.append)
     tui.run(profile, "all")
     (argv,) = calls
     assert argv[:2] == ["-m", "bookmark_doctor.cli"]
     args = cli.build_parser().parse_args(argv[2:])
-    assert (args.profile, args.command, args.category) == (str(profile.path), "tui", "all")
+    assert (args.lang, args.profile, args.command, args.category) == ("de", str(profile.path), "tui", "all")
+    assert cli.choose_language(argv[2:]) == [] and settings.load().language == "de"  # the restart remembers it
 
 
 def test_language_switch_before_a_profile_is_chosen(monkeypatch) -> None:
     monkeypatch.setattr("bookmark_doctor.tui.discover_profiles", list)
     result = drive(BookmarkDoctor(None, "all"), ["L"])
-    assert result == ["tui", "--category", "all"]
+    assert result == ["--lang", "de", "tui", "--category", "all"]
 
 
 def test_moving_through_the_sidebar_skips_headings_and_blank_lines(profile: Profile) -> None:

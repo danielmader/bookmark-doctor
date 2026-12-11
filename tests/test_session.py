@@ -5,7 +5,12 @@ import pytest
 from bookmark_doctor import i18n, settings
 from bookmark_doctor.checker import CheckResult, Status
 from bookmark_doctor.profiles import Profile
-from bookmark_doctor.session import UNDO_STEPS, WHITELIST_STEPS, Session
+from bookmark_doctor.session import (
+    UNDO_STEPS,
+    WHITELIST_STEPS,
+    Session,
+    SettingsNotSaved,
+)
 from bookmark_doctor.store import Change
 
 A, B, TRACKED = "https://a.example/", "https://b.example/", "https://c.example/p?utm_source=mail"
@@ -121,3 +126,36 @@ def test_unignoring_an_address_leaves_the_settings_file_alone(session: Session) 
     assert not settings.path().exists()
     session.unignore(session.rows[:1])
     assert not settings.path().exists()
+
+
+def refuse_saves(monkeypatch) -> None:
+    def refuse(_prefs) -> None:
+        raise PermissionError("read-only folder")
+
+    monkeypatch.setattr(settings, "save", refuse)
+
+
+def test_a_whitelist_step_that_cannot_be_saved_changes_nothing(session: Session, monkeypatch) -> None:
+    refuse_saves(monkeypatch)
+    with pytest.raises(SettingsNotSaved, match="read-only folder"):
+        session.whitelist(session.rows[:1], "skip", "key.whitelist")
+    assert not session.can_undo and not any(r.ignored for r in session.rows)
+
+
+def test_an_unignore_whose_domain_cannot_be_saved_changes_nothing(session: Session, monkeypatch) -> None:
+    session.whitelist(session.rows[:1], "skip", "key.ignore")
+    session.ignore(session.rows[1:2])
+    session.forget_undo()
+    refuse_saves(monkeypatch)
+    with pytest.raises(SettingsNotSaved):
+        session.unignore(session.rows[:2])
+    assert [r.ignored for r in session.rows] == [True, True, False] and not session.can_undo
+
+
+def test_an_undo_whose_settings_cannot_be_saved_changes_nothing(session: Session, monkeypatch) -> None:
+    a = session.by_guid[guid(session, A)]
+    session.plan([Change(a.bookmark.guid, "delete")], "key.delete")
+    refuse_saves(monkeypatch)
+    with pytest.raises(SettingsNotSaved):
+        session.undo()
+    assert list(plans(session)) == [A] and session.can_undo

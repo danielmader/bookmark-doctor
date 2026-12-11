@@ -232,6 +232,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "{path} cannot be saved ({error}); the language holds for this run only.",
         "de": "{path} lässt sich nicht speichern ({error}); die Sprache gilt nur für diesen Lauf.",
     },
+    "err.settings_not_saved": {
+        "en": "{path} cannot be saved ({error}); nothing changed.",
+        "de": "{path} lässt sich nicht speichern ({error}); nichts geändert.",
+    },
     "err.no_profiles": {
         "en": "No Firefox profile with places.sqlite found.",
         "de": "Kein Firefox-Profil mit places.sqlite gefunden.",

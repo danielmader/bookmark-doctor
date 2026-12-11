@@ -26,6 +26,17 @@ WHITELIST_STEPS: dict[str, Callable[[Settings, str], None]] = {
 }
 
 
+class SettingsNotSaved(RuntimeError):
+    """The settings file could not be written; the step changed nothing."""
+
+
+def _save(prefs: Settings) -> None:
+    try:
+        settings.save(prefs)
+    except OSError as exc:
+        raise SettingsNotSaved(t("err.settings_not_saved", path=settings.path(), error=exc)) from exc
+
+
 @dataclass(frozen=True)
 class _Step:
     """The review state as it was before a step changed it. Writes to Firefox are not part of it."""
@@ -107,11 +118,11 @@ class Session:
     def unignore(self, rows: Iterable[Row]) -> None:
         """Ignore no more: drop the address from the ignored links, and the domain from the whitelist."""
         rows = list(rows)
-        self._remember("key.unignore")
-        self.store.set_ignored({r.bookmark.url for r in rows}, False)
         skipped = [r for r in rows if r.domain_skipped]
+        self._remember("key.unignore")
         if skipped:  # an address alone leaves the settings file as it is
-            self._change_settings(skipped, "unskip")
+            self._change_settings(skipped, "unskip")  # first: a file that cannot be saved stops the step
+        self.store.set_ignored({r.bookmark.url for r in rows}, False)
         self.refresh()
 
     def whitelist(self, rows: Iterable[Row], step: str, label_key: str) -> None:
@@ -119,12 +130,16 @@ class Session:
         self._change_settings(rows, step)
         self.refresh()
 
-    @staticmethod
-    def _change_settings(rows: Iterable[Row], step: str) -> None:
+    def _change_settings(self, rows: Iterable[Row], step: str) -> None:
+        """Change the whitelists; raises SettingsNotSaved, and forgets the step just remembered, when that fails."""
         prefs = settings.load()
         for r in rows:
             WHITELIST_STEPS[step](prefs, r.bookmark.url)
-        settings.save(prefs)
+        try:
+            _save(prefs)
+        except SettingsNotSaved:
+            self._undo.pop()
+            raise
 
     # -- undo --
 
@@ -142,11 +157,12 @@ class Session:
         """Take the last step back; its name, or None when there is none."""
         if not self._undo:
             return None
-        step = self._undo.pop()
-        self.store.restore(step.ignored, step.pending)
+        step = self._undo[-1]
         prefs = settings.load()  # keeps the language, which undo does not touch
         prefs.skip_domains, prefs.allowed_params = step.skip_domains, step.allowed_params
-        settings.save(prefs)
+        _save(prefs)  # first: a file that cannot be saved leaves the step to undo
+        self._undo.pop()
+        self.store.restore(step.ignored, step.pending)
         self.refresh()
         return step.label
 
