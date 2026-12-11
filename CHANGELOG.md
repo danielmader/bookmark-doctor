@@ -40,8 +40,8 @@ Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
   Schritts), meldet es und ändert dann nichts; `L` wechselt die Sprache trotzdem, für diesen Lauf.
 - `z` nimmt an der Whitelist nur zurück, was der Schritt selbst geändert hat; was ein anderes
   Fenster oder eine Änderung von Hand inzwischen eingetragen hat, bleibt. Andere Schritte nimmt `z`
-  zurück, ohne die Einstellungen zu schreiben, und ein Schritt, der an der Whitelist nichts ändert,
-  schreibt sie nicht.
+  zurück, ohne die Einstellungen zu schreiben, ebenso einen Schritt, den schon jemand anders
+  zurückgenommen hat; und ein Schritt, der an der Whitelist nichts ändert, schreibt sie nicht.
 - In der CLI ist ein Fehler des Betriebssystems (z.B. eine Profilsperre ohne Zugriffsrecht) eine
   Meldung mit Exit-Code 2, kein Traceback.
 - `-p <Pfad>` nimmt jeden Ordner mit `places.sqlite`, auch wenn das Tool kein Firefox-Profil
