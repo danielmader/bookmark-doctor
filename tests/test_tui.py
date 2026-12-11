@@ -1,4 +1,5 @@
 import asyncio
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -725,3 +726,22 @@ def test_a_busy_old_state_file_is_shown_instead_of_a_crash(profile: Profile, mon
 
     messages, session, _ = asyncio.run(go())
     assert "busy" in messages and session is not None
+
+
+@pytest.mark.parametrize("failure", [RuntimeError("no clean copy"), sqlite3.DatabaseError("no such table: moz_bookmarks")])
+def test_bookmarks_that_cannot_be_read_are_a_message_not_a_crash(profile: Profile, monkeypatch, failure) -> None:
+    from bookmark_doctor import session
+
+    def broken(_profile):
+        raise failure
+
+    monkeypatch.setattr(session, "snapshot", broken)
+
+    async def go() -> list[str]:
+        app = BookmarkDoctor(profile)
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            return [n.message for n in app._notifications]
+
+    (message,) = asyncio.run(go())
+    assert str(failure) in message

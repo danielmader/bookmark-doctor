@@ -5,6 +5,7 @@ and ignored links (the store), and the whitelists (settings). Each step can be t
 The TUI and the CLI show a session; neither changes the review state on its own.
 """
 
+import sqlite3
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
@@ -58,9 +59,12 @@ class Session:
         self._undo: list[_Step] = []
 
     def reload(self) -> None:
-        """Read the bookmarks again from a copy of places.sqlite."""
-        with snapshot(self.profile) as conn:
-            self._bookmarks = load_bookmarks(conn)
+        """Read the bookmarks again from a copy of places.sqlite; RuntimeError says why that failed."""
+        try:
+            with snapshot(self.profile) as conn:
+                self._bookmarks = load_bookmarks(conn)
+        except sqlite3.DatabaseError as exc:  # e.g. a schema without the tables the tool reads
+            raise RuntimeError(t("err.places_unreadable", error=exc)) from exc
         self.refresh()
 
     def refresh(self) -> None:

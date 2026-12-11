@@ -38,3 +38,16 @@ def test_a_busy_old_state_file_is_a_message(places_path: Path, monkeypatch, caps
     monkeypatch.setattr(store.Store, "profile_dir", staticmethod(busy))
     assert cli.main(["-p", str(places_path.parent), "check"]) == 2
     assert capsys.readouterr().err.strip() == "busy"
+
+
+def test_bookmarks_that_cannot_be_read_are_a_message(places_path: Path, monkeypatch, capsys) -> None:
+    import sqlite3
+
+    from bookmark_doctor import session
+
+    def broken(_profile):
+        raise sqlite3.DatabaseError("no such table: moz_bookmarks")
+
+    monkeypatch.setattr(session, "snapshot", broken)
+    assert cli.main(["-p", str(places_path.parent), "check"]) == 2
+    assert "no such table" in capsys.readouterr().err

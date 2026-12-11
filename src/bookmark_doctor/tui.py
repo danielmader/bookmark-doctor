@@ -630,7 +630,10 @@ class BookmarkDoctor(App):
 
     def reload(self) -> None:
         """Read the bookmarks again and show them."""
-        self.review.reload()
+        try:
+            self.review.reload()
+        except RuntimeError as exc:
+            self.notify(str(exc), severity="error", timeout=15)
         self._show_rows()
 
     def rebuild(self) -> None:
