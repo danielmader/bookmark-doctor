@@ -372,7 +372,6 @@ TEXTS: dict[str, dict[str, str]] = {
     "ui.page_title": {"en": "Page title: {title}", "de": "Seitentitel: {title}"},
     "ui.folder": {"en": "Folder", "de": "Ordner"},
     "ui.status": {"en": "Status", "de": "Status"},
-    "ui.info": {"en": "Info", "de": "Info"},
     "ui.use_suggestion": {"en": "Use suggestion", "de": "Vorschlag übernehmen"},
     "ui.wayback": {"en": "Wayback archive", "de": "Wayback-Archiv"},
     "ui.check_url": {"en": "Check URL", "de": "URL prüfen"},

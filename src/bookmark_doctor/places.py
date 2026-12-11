@@ -547,9 +547,9 @@ class PlacesWriter:
 
     def _set_tags(self, url: str, desired: dict[str, str]) -> None:
         current = self._tags_for(url)
-        self._untag(url, [t for t in current if t.lower() not in desired])
+        self._untag(url, [tag for tag in current if tag.lower() not in desired])
         have = set(current)
-        self._tag(url, [t for t in desired.values() if t not in have])
+        self._tag(url, [tag for tag in desired.values() if tag not in have])
 
 
 def _clean_tags(tags: tuple[str, ...] | list[str]) -> dict[str, str]:
