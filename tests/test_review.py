@@ -16,6 +16,7 @@ from bookmark_doctor.review import (
     edited,
     firefox_candidates,
     planned_tags,
+    same_edit,
     summary_lines,
     unignores,
     urls_to_check,
@@ -330,11 +331,19 @@ def test_only_web_pages_go_into_a_batch_of_tabs() -> None:
 
 def test_an_edit_plans_what_differs_from_the_bookmark() -> None:
     b = Bookmark("g", "Example ", "https://example.com/", "Menu", ("Work", "docs"), None, 0)
-    assert edited(b, " Example", "https://example.com/ ", ["docs", "Work"]) == Change("g", "update")
-    assert edited(b, "Example", "https://example.com/", ["docs", "work"]).tags == ("docs", "work")
-    assert edited(b, " New title ", "https://example.org/", ["docs"]) == Change(
+    assert edited(b, "Example ", " https://example.com/ ", ["docs", "Work"]) == Change("g", "update")
+    assert edited(b, "Example", "https://example.com/", ["docs", "work"]) == Change(
+        "g", "update", title="Example", tags=("docs", "work")
+    )  # the title may lose its spaces on purpose; a tag in other case is another tag
+    assert edited(b, "New title", "https://example.org/", ["docs"]) == Change(
         "g", "update", "New title", "https://example.org/", ("docs",)
     )
+
+
+def test_tags_in_another_order_are_the_same_edit() -> None:
+    assert same_edit(Change("g", "update", tags=("a", "b")), Change("g", "update", tags=("b", "a")))
+    assert not same_edit(Change("g", "update", tags=("a",)), Change("g", "update", tags=("a", "b")))
+    assert not same_edit(Change("g", "update", "T", tags=("a",)), Change("g", "update", tags=("a",)))
 
 
 def test_the_tags_a_bookmark_will_have_count_a_planned_change() -> None:

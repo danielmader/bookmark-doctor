@@ -25,6 +25,7 @@ from bookmark_doctor.review import (
     edited,
     explained,
     planned_tags,
+    same_edit,
     status_label,
 )
 from bookmark_doctor.store import Change
@@ -252,7 +253,7 @@ class EditScreen(ModalScreen[Change | None]):
         # The dialog started from the plan, so what it shows is the whole plan.
         b = self.row.bookmark
         change = edited(b, self._value("title"), self._value("url"), split_tags(self._value("tags")))
-        untouched = change == edited(b, self.start_title, self.start_url, self.start_tags)
+        untouched = same_edit(change, edited(b, self.start_title, self.start_url, self.start_tags))
         self.dismiss(None if untouched else change)
 
     @on(Button.Pressed, "#cancel")

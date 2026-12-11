@@ -2,7 +2,7 @@
 
 from collections import Counter
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property
 
 from bookmark_doctor import search
@@ -208,15 +208,22 @@ def planned_tags(row: Row) -> tuple[str, ...]:
 def edited(b: Bookmark, title: str, url: str, tags: Iterable[str]) -> Change:
     """The plan an edit leaves: what differs from the bookmark itself; a field set back is planned no longer.
 
-    Spaces around title and URL do not count, nor the order of the tags; a tag written in other case does.
+    The URL loses spaces around it, the title keeps them; the order of the tags does not count, their case does.
     """
-    title, url, tags = title.strip(), url.strip(), tuple(tags)
+    url, tags = url.strip(), tuple(tags)
     return Change(
         b.guid, "update",
-        title if title != b.title.strip() else None,
-        url if url != b.url.strip() else None,
+        title if title != b.title else None,
+        url if url != b.url else None,
         tags if not _same_tags(tags, b.tags) else None,
     )
+
+
+def same_edit(a: Change, b: Change) -> bool:
+    """The same plan, whatever the order of its tags."""
+    if a.tags is None or b.tags is None:
+        return a == b
+    return a == replace(b, tags=a.tags) and _same_tags(a.tags, b.tags)
 
 
 def count(rows: list[Row]) -> dict[str, int]:
