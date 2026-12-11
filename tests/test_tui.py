@@ -715,7 +715,7 @@ def test_a_busy_old_state_file_is_shown_instead_of_a_crash(profile: Profile, mon
         async with app.run_test(size=(80, 24)) as pilot:
             await pilot.pause()
             before = app.session, app.sub_title
-            monkeypatch.setattr(store.Store, "profile_dir", staticmethod(busy))
+            monkeypatch.setattr(store, "ensure_state_folder", busy)
             app.load_profile(Profile("other", profile.path))
             await pilot.pause()
             assert (app.session, app.sub_title) == before  # the profile shown before stays

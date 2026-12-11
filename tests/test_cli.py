@@ -35,7 +35,7 @@ def test_a_busy_old_state_file_is_a_message(places_path: Path, monkeypatch, caps
         raise store.OldStateError("busy")
 
     monkeypatch.setenv("XDG_DATA_HOME", str(places_path.parent / "data"))
-    monkeypatch.setattr(store.Store, "profile_dir", staticmethod(busy))
+    monkeypatch.setattr(store, "ensure_state_folder", busy)
     assert cli.main(["-p", str(places_path.parent), "check"]) == 2
     assert capsys.readouterr().err.strip() == "busy"
 

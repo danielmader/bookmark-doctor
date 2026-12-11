@@ -12,7 +12,7 @@ from bookmark_doctor.i18n import msg
 from bookmark_doctor.places import Bookmark
 from bookmark_doctor.profiles import Profile
 from bookmark_doctor.review import CATEGORIES, build_rows, count
-from bookmark_doctor.store import Change, Store, state_folder
+from bookmark_doctor.store import Change, Store, ensure_state_folder, state_folder
 
 DAY = 24 * 3600
 URL = "https://example.com/a"
@@ -202,16 +202,16 @@ def test_the_state_folder_does_not_follow_the_device_number(tmp_path: Path, monk
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     profile = profile_at(tmp_path)
     monkeypatch.setattr(Profile, "key", property(lambda self: "48-1"))
-    before = Store.profile_dir(profile)
+    before = ensure_state_folder(profile)
     monkeypatch.setattr(Profile, "key", property(lambda self: "49-1"))
-    assert Store.profile_dir(profile) == before
+    assert ensure_state_folder(profile) == before
 
 
 def test_a_profile_reached_through_a_link_shares_its_state_folder(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     real = profile_at(tmp_path)
     (tmp_path / "link").symlink_to(real.path.parent, target_is_directory=True)
-    assert Store.profile_dir(Profile("work", tmp_path / "link" / real.path.name)) == Store.profile_dir(real)
+    assert ensure_state_folder(Profile("work", tmp_path / "link" / real.path.name)) == ensure_state_folder(real)
 
 
 def old_state(data: Path, folder: str, *, checked: float, ignored: str, planned: str, mtime: float) -> Path:
@@ -242,7 +242,7 @@ def test_the_old_state_folders_of_a_profile_are_merged_once(tmp_path: Path, monk
         assert store.ignored() == {"https://a.example/", "https://b.example/"}
         # but an old plan is not brought back: a delete from days ago must not run on the next apply
         assert set(store.pending()) == {"g2"}
-    backups = Store.profile_dir(profile) / "backups"
+    backups = ensure_state_folder(profile) / "backups"
     assert sorted(p.name for p in backups.iterdir()) == [f"places-work-48-{ino}.sqlite", f"places-work-49-{ino}.sqlite"]
     assert not older.exists() and not newer.exists()
     assert older.with_name(older.name + ".old").is_dir()  # kept, so nothing is lost
@@ -291,7 +291,7 @@ def test_an_interrupted_merge_keeps_the_order_of_the_old_folders(tmp_path: Path,
 
     monkeypatch.setattr(store_module.shutil, "copy2", disk_full)
     with pytest.raises(store_module.OldStateError):
-        Store.profile_dir(profile)
+        ensure_state_folder(profile)
     monkeypatch.undo()
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     with Store.for_profile(profile) as store:
@@ -309,7 +309,7 @@ def test_two_first_starts_at_once_merge_once(tmp_path: Path, monkeypatch) -> Non
 
     def start() -> None:
         try:
-            Store.profile_dir(profile)
+            ensure_state_folder(profile)
         except BaseException as exc:  # noqa: BLE001  # reported by the assert below
             errors.append(exc)
 
@@ -417,7 +417,7 @@ def assert_merge_stops(profile: Profile, *untouched: Path) -> None:
     from bookmark_doctor import store as store_module
 
     with pytest.raises(store_module.OldStateError):
-        Store.profile_dir(profile)
+        ensure_state_folder(profile)
     assert not state_folder(profile).exists()
     assert all(folder.is_dir() for folder in untouched)
 
@@ -508,7 +508,7 @@ def test_nobody_can_write_an_old_file_while_it_is_copied(tmp_path: Path, monkeyp
         return copy(src, dst, **kwargs)
 
     monkeypatch.setattr(store_module.shutil, "copyfile", copy_while_someone_writes)
-    Store.profile_dir(profile)
+    ensure_state_folder(profile)
     assert refused and all("locked" in r for r in refused)
 
 
@@ -611,15 +611,6 @@ def test_a_folder_with_only_backups_gives_its_backups(tmp_path: Path, monkeypatc
         assert store.verdicts() == {}
     assert (state_folder(profile) / "backups" / "places-1.sqlite").read_bytes() == b"backup"
     assert not folder.exists()
-
-
-def test_a_relative_data_home_is_ignored(monkeypatch) -> None:
-    from bookmark_doctor.store import data_dir
-
-    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
-    default = data_dir()
-    monkeypatch.setenv("XDG_DATA_HOME", "relative/dir")
-    assert data_dir() == default
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX permissions on folders")

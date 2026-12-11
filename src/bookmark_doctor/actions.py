@@ -132,7 +132,7 @@ def apply_pending(profile: Profile, store: Store) -> ApplyReport:
     pending = store.pending()
     if not pending:
         return report
-    backup_dir = Store.profile_dir(profile) / "backups"
+    backup_dir = store.folder / "backups"
     report.backup_dir = str(backup_dir)
     done = []
     with open_for_write(profile, backup_dir) as writer:

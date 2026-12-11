@@ -8,7 +8,7 @@ from bookmark_doctor import actions, system
 from bookmark_doctor.actions import apply_pending
 from bookmark_doctor.checker import CheckResult, Status
 from bookmark_doctor.profiles import Profile, firefox_running
-from bookmark_doctor.store import Change, Store
+from bookmark_doctor.store import Change, Store, state_folder
 
 
 @pytest.fixture
@@ -34,6 +34,7 @@ def test_apply_writes_changes_backs_up_and_clears_queue(db, profile) -> None:
     assert report.gone == ["vanished1234"]
     assert len(report.invalid) == 1
     assert set(store.pending()) == {bad}
+    assert Path(report.backup_dir) == state_folder(profile) / "backups"
     assert list(Path(report.backup_dir).glob("places-*.sqlite"))
     import sqlite3
 
