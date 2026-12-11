@@ -580,21 +580,19 @@ class BookmarkDoctor(App):
         problems = sum(1 for r in results if r.status not in (Status.OK, Status.SKIPPED))
         self.notify(t("ui.check_done", n=len(results), problems=problems))
 
-    def _saved(self, step: Callable[[], object]) -> bool:
-        """Run a step that saves the settings; one that cannot be saved is a message, and changed nothing."""
+    def _saved[T](self, step: Callable[[], T]) -> tuple[bool, T | None]:
+        """Run a step that may save the settings: whether it ran, and its result.
+
+        A step whose settings cannot be saved changed nothing; the user reads why.
+        """
         try:
-            step()
+            return True, step()
         except SettingsNotSaved as exc:
             self.notify(str(exc), severity="error", timeout=15)
-            return False
-        return True
+            return False, None
 
     def action_undo(self) -> None:
-        try:
-            step = self.review.undo()
-        except SettingsNotSaved as exc:
-            self.notify(str(exc), severity="error", timeout=15)
-            return
+        _, step = self._saved(self.review.undo)
         if step is None:
             return
         self.notify(t("ui.undone", step=step))
@@ -657,7 +655,7 @@ class BookmarkDoctor(App):
             if choice == "address":
                 self.review.ignore(rows)
                 self.notify(t("ui.ignored", n=len(rows)))
-            elif self._saved(lambda: self.review.whitelist(rows, "skip", "key.ignore")):
+            elif self._saved(lambda: self.review.whitelist(rows, "skip", "key.ignore"))[0]:
                 self.notify(t("ui.whitelist_skip", hosts=hosts))
             self._show_rows()
 
@@ -668,7 +666,7 @@ class BookmarkDoctor(App):
         if not rows:
             return
         skipped = [r for r in rows if r.domain_skipped]
-        if not self._saved(lambda: self.review.unignore(rows)):
+        if not self._saved(lambda: self.review.unignore(rows))[0]:
             return
         message = t("ui.unignored", n=len(rows))
         if skipped:
@@ -685,7 +683,7 @@ class BookmarkDoctor(App):
         def done(choice: str | None) -> None:
             if not choice:
                 return
-            if self._saved(lambda: self.review.whitelist(rows, choice, "key.whitelist")):
+            if self._saved(lambda: self.review.whitelist(rows, choice, "key.whitelist"))[0]:
                 self.notify(t(f"ui.whitelist_{choice}", hosts=hosts))
                 self._show_rows()
 

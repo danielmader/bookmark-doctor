@@ -119,35 +119,40 @@ class Session:
         """Ignore no more: drop the address from the ignored links, and the domain from the whitelist."""
         rows = list(rows)
         skipped = [r for r in rows if r.domain_skipped]
-        self._remember("key.unignore")
+        before = self._before("key.unignore")
         if skipped:  # an address alone leaves the settings file as it is
             self._change_settings(skipped, "unskip")  # first: a file that cannot be saved stops the step
+        self._push(before)
         self.store.set_ignored({r.bookmark.url for r in rows}, False)
         self.refresh()
 
     def whitelist(self, rows: Iterable[Row], step: str, label_key: str) -> None:
-        self._remember(label_key)
+        before = self._before(label_key)
         self._change_settings(rows, step)
+        self._push(before)
         self.refresh()
 
-    def _change_settings(self, rows: Iterable[Row], step: str) -> None:
-        """Change the whitelists; raises SettingsNotSaved, and forgets the step just remembered, when that fails."""
+    @staticmethod
+    def _change_settings(rows: Iterable[Row], step: str) -> None:
+        """Change the whitelists; raises SettingsNotSaved when the file cannot be saved."""
         prefs = settings.load()
         for r in rows:
             WHITELIST_STEPS[step](prefs, r.bookmark.url)
-        try:
-            _save(prefs)
-        except SettingsNotSaved:
-            self._undo.pop()
-            raise
+        _save(prefs)
 
     # -- undo --
 
-    def _remember(self, label_key: str) -> None:
+    def _before(self, label_key: str) -> _Step:
+        """The state a step is about to change."""
         prefs = settings.load()
         params = {domain: list(names) for domain, names in prefs.allowed_params.items()}  # Settings changes them in place
-        step = _Step(t(label_key), self.store.ignored(), self.store.pending(), list(prefs.skip_domains), params)
+        return _Step(t(label_key), self.store.ignored(), self.store.pending(), list(prefs.skip_domains), params)
+
+    def _push(self, step: _Step) -> None:
         self._undo = [*self._undo[-(UNDO_STEPS - 1):], step]
+
+    def _remember(self, label_key: str) -> None:
+        self._push(self._before(label_key))
 
     @property
     def can_undo(self) -> bool:
@@ -159,10 +164,11 @@ class Session:
             return None
         step = self._undo[-1]
         prefs = settings.load()  # keeps the language, which undo does not touch
-        prefs.skip_domains, prefs.allowed_params = step.skip_domains, step.allowed_params
-        _save(prefs)  # first: a file that cannot be saved leaves the step to undo
-        self._undo.pop()
+        if (prefs.skip_domains, prefs.allowed_params) != (step.skip_domains, step.allowed_params):
+            prefs.skip_domains, prefs.allowed_params = step.skip_domains, step.allowed_params
+            _save(prefs)  # first: a file that cannot be saved leaves the step to undo
         self.store.restore(step.ignored, step.pending)
+        self._undo.pop()
         self.refresh()
         return step.label
 

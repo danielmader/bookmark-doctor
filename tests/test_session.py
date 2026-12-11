@@ -155,7 +155,27 @@ def test_an_unignore_whose_domain_cannot_be_saved_changes_nothing(session: Sessi
 def test_an_undo_whose_settings_cannot_be_saved_changes_nothing(session: Session, monkeypatch) -> None:
     a = session.by_guid[guid(session, A)]
     session.plan([Change(a.bookmark.guid, "delete")], "key.delete")
+    session.whitelist([a], "skip", "key.whitelist")
+    with pytest.MonkeyPatch.context() as refusing:  # a scoped patch: undoing monkeypatch would drop the test folders too
+        refuse_saves(refusing)
+        with pytest.raises(SettingsNotSaved):
+            session.undo()
+    assert list(plans(session)) == [A] and settings.load().skip_domains == ["a.example"]
+    assert session.undo() == i18n.t("key.whitelist")  # still there to take back
+
+
+def test_a_failed_save_keeps_a_full_undo_list_as_it_was(session: Session, monkeypatch) -> None:
+    for _ in range(UNDO_STEPS):
+        session.ignore(session.rows[:1])
+    with pytest.MonkeyPatch.context() as refusing:
+        refuse_saves(refusing)
+        with pytest.raises(SettingsNotSaved):
+            session.whitelist(session.rows[:1], "skip", "key.whitelist")
+    assert sum(1 for _ in iter(session.undo, None)) == UNDO_STEPS
+
+
+def test_undoing_a_plan_needs_no_settings_file(session: Session, monkeypatch) -> None:
+    session.plan([Change(guid(session, A), "delete")], "key.delete")
     refuse_saves(monkeypatch)
-    with pytest.raises(SettingsNotSaved):
-        session.undo()
-    assert list(plans(session)) == [A] and session.can_undo
+    assert session.undo() == i18n.t("key.delete")
+    assert plans(session) == {} and not settings.path().exists()

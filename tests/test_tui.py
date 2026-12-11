@@ -50,20 +50,50 @@ def test_language_key_restarts_where_we_were_in_the_other_language(profile: Prof
     assert result == ["--lang", "de", "-p", str(profile.path), "tui", "--category", "all"]
 
 
-def test_settings_that_cannot_be_saved_are_a_message_in_the_tui(profile: Profile, monkeypatch) -> None:
+def refuse_saves(monkeypatch) -> None:
     def refuse(_prefs) -> None:
         raise PermissionError("read-only folder")
 
     monkeypatch.setattr(settings, "save", refuse)
 
-    async def go() -> list[str]:
-        app = BookmarkDoctor(profile, "all")
-        async with app.run_test(size=(80, 24)) as pilot:
-            await pilot.pause()
-            await press_each(pilot, ["w", "enter"])  # the whitelist dialog, its first choice
-            return [n.message for n in app._notifications]
 
-    assert any("read-only folder" in m for m in asyncio.run(go()))
+@pytest.mark.parametrize(
+    ("category", "keys", "button", "then_undo"),
+    [
+        ("all", ["w"], "#skip", False),  # whitelist the domain
+        ("all", ["i"], "#domain", False),  # ignore the domain
+        ("ignored", ["m", "i"], None, False),  # take the domain off the whitelist
+        ("all", ["i"], "#domain", True),  # saved; its undo is not
+    ],
+    ids=["whitelist", "ignore-domain", "unignore", "undo"],
+)
+def test_settings_that_cannot_be_saved_are_a_message_in_the_tui(
+    profile: Profile, category: str, keys: list[str], button: str | None, then_undo: bool
+) -> None:
+    if category == "ignored":
+        settings.save(settings.Settings(skip_domains=["example.com"]))
+
+    async def go() -> tuple[list[str], settings.Settings]:
+        app = BookmarkDoctor(profile, category)
+        with pytest.MonkeyPatch.context() as refusing:  # a scoped patch: undoing monkeypatch would drop the test folders too
+            async with app.run_test(size=(140, 30)) as pilot:
+                await pilot.pause()
+                if not then_undo:
+                    refuse_saves(refusing)
+                before = settings.load()
+                await press_each(pilot, keys)
+                if button:
+                    await pilot.click(button)
+                    await pilot.pause()
+                if then_undo:
+                    refuse_saves(refusing)
+                    before = settings.load()
+                    await press_each(pilot, ["z"])
+                return [n.message for n in app._notifications], before
+
+    messages, before = asyncio.run(go())
+    assert any("read-only folder" in m for m in messages)
+    assert settings.load() == before
 
 
 def test_sidebar_shows_groups_and_counts(profile: Profile) -> None:
