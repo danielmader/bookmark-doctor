@@ -1,5 +1,6 @@
 import asyncio
 import sqlite3
+import time
 from pathlib import Path
 
 import pytest
@@ -831,7 +832,10 @@ def run_until(app: BookmarkDoctor, keys: list[str], done):
 
 
 def test_a_with_yes_writes_the_plans_into_firefox(profile: Profile) -> None:
-    app = run_until(BookmarkDoctor(profile, "all"), ["d", "y", "a", "y"], lambda a: not a.store.pending())
+    def written(app: BookmarkDoctor) -> bool:  # the plans empty before the write ends
+        return any("changes written" in n.message for n in app._notifications)
+
+    app = run_until(BookmarkDoctor(profile, "all"), ["d", "y", "a", "y"], written)
     from bookmark_doctor.places import load_bookmarks
 
     conn = sqlite3.connect(profile.places)
@@ -851,7 +855,9 @@ def test_no_plan_changes_while_the_write_runs(profile: Profile, monkeypatch) -> 
     def slow(profile, store):
         writing.set()
         release.wait(10)
-        return real(profile, store)
+        report = real(profile, store)
+        time.sleep(0.5)  # the plans are gone, but the write has not ended yet (as on a slow machine)
+        return report
 
     monkeypatch.setattr(actions, "apply_pending", slow)
 
@@ -869,7 +875,7 @@ def test_no_plan_changes_while_the_write_runs(profile: Profile, monkeypatch) -> 
             release.set()
             for _ in range(100):
                 await pilot.pause(0.1)
-                if not store.pending():
+                if app.check_action("delete", ()):  # the write has ended
                     break
             return planned_meanwhile, app.check_action("delete", ()), store.pending()
 
