@@ -267,3 +267,11 @@ def test_undoing_a_step_that_others_took_back_already_writes_nothing(session: Se
     refuse_saves(monkeypatch)
     assert session.undo() == i18n.t("key.whitelist")
     assert settings.load().skip_domains == []
+
+
+def test_undoing_parameters_that_others_took_back_already_writes_nothing(session: Session, monkeypatch) -> None:
+    session.whitelist([session.by_guid[guid(session, TRACKED)]], "allow_params", "key.whitelist")
+    another_window(allowed_params={})
+    refuse_saves(monkeypatch)
+    assert session.undo() == i18n.t("key.whitelist")
+    assert settings.load().allowed_params == {}
