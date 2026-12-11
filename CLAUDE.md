@@ -1,10 +1,16 @@
 # Bookmark Doctor – agent notes
 
 - Tests: `uv run python -m pytest`. Firefox itself judges the write path:
-  `uv run python scripts/firefox_oracle.py --profile <name>` (needs the Flatpak Firefox; touches
-  only a throwaway copy of places.sqlite).
-- `uv run ruff check` and `uv run ty check` stay clean (both at zero since 2026-12-06). Silence a
-  finding only with a `noqa` or `ty: ignore` that names the rule and gives the reason.
+  `uv run python scripts/firefox_oracle.py --profile <name>` (needs an installed Firefox, the
+  Flatpak first; touches only a throwaway copy of places.sqlite). With
+  `BOOKMARK_DOCTOR_REAL_FIREFOX=1`, `tests/test_real_firefox.py` starts the installed Firefox too.
+- `uv run ruff check` and `uv run ty check` stay clean (both at zero since 2026-12-06), on every
+  system: ty checks only the platform it runs on, so also run
+  `uv run ty check --python-platform win32` and `--python-platform darwin` (CI runs all three
+  systems). Silence a finding only with a `noqa` or `ty: ignore` that names the rule and gives the
+  reason.
+- Linux, Windows and macOS are supported since 1.5.0 (Mad, 2026-12-11). What differs between them
+  lives in `src/bookmark_doctor/system.py`; no other module in `src/` checks `sys.platform`.
 - The parent directory holds an unrelated uv workspace (`../pyproject.toml`). `uv init` here
   adds this project to its `members` and writes `../uv.lock`; this project keeps its own
   `uv.lock`. Never run `uv init` in this tree, and if `../pyproject.toml` lists

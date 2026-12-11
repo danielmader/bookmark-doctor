@@ -1,6 +1,6 @@
 [project]
 name = "bookmark-doctor"
-version = "1.4.0"
+version = "1.5.0"
 description = "Check Firefox bookmarks for broken links and fix them without losing tags"
 readme = "README.md"
 license = "MPL-2.0"

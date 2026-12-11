@@ -3,6 +3,22 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## 1.5.0 – 2026-12-11
+
+- Läuft jetzt auch unter Windows und macOS, nicht mehr nur unter Linux. Das Tool findet die
+  Profile in `%APPDATA%\Mozilla\Firefox` (Windows) und `~/Library/Application Support/Firefox`
+  (macOS), hält Firefox' Profilsperre so wie Firefox selbst (Windows: `parent.lock`, ohne Freigabe
+  geöffnet; sonst `.parentlock` mit `fcntl`) und findet das Firefox-Programm (Windows: über den
+  Registry-Eintrag „App Paths“ des Installers, dann `Program Files`; macOS: `Firefox.app`).
+  Einstellungen und Daten liegen unter Windows in `%APPDATA%\bookmark-doctor` und
+  `%LOCALAPPDATA%\bookmark-doctor`, unter macOS in `~/Library/Application Support/bookmark-doctor`;
+  unter Linux bleibt alles, wo es war. macOS ist nur in der CI geprüft.
+- Neue CI (GitHub Actions) für Linux, Windows und macOS: ruff, ty und alle Tests, dazu Tests mit dem
+  echten Firefox der Runner (Profilsperre, Lesen bei laufendem Firefox, Prüfung ohne Fenster).
+- Ein relatives `XDG_CONFIG_HOME` gilt nicht mehr (wie schon bei `XDG_DATA_HOME`); die
+  XDG-Regeln sagen, es zu übergehen.
+- `scripts/firefox_oracle.py` nimmt den installierten Firefox, nicht nur das Flatpak.
+
 ## 1.4.0 – 2026-12-10
 
 - Such-Lesezeichen (mit `%s`) werden wieder geprüft. Das Tool fragt die Suche mit dem Testwort

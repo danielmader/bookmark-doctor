@@ -1,6 +1,6 @@
 # Status
 
-Stand 2026-12-10.
+Stand 2026-12-11.
 
 Arbeit läuft auf `testing`; `main` bekommt Änderungen nur per Pull Request (auf GitHub
 erzwungen).
@@ -228,6 +228,18 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   neben `%XX`-Kodierungen); Mad fand das nicht vertrauenswürdig. Darum der Umbau auf die eine
   Regel oben; dafür bekommt eine Suche, die nur über ein Rückfallwort antwortet, keinen
   Umzugsvorschlag.
+- Windows und macOS (Mad, 2026-12-11: „zumindest auch unter Windows“; macOS auf Claudes Empfehlung
+  dazu, weil es Firefox' Sperre wie Linux nutzt). Für Version 1.5.0, auf `testing`, noch ohne PR.
+  Alles, was je nach System anders ist, steht in `src/bookmark_doctor/system.py`: Profilordner,
+  Profilsperre (Windows: `parent.lock` ohne Freigabe geöffnet, nachgelesen in
+  `toolkit/profile/nsProfileLock.cpp`), Firefox-Programm (Windows: Registry „App Paths“, die der
+  Installer schreibt, `browser/installer/windows/nsis/installer.nsi`), eigene Ordner über
+  `platformdirs` (Linux unverändert). Die CI (`.github/workflows/tests.yml`) läuft auf Linux,
+  Windows und macOS, mit `tests/test_real_firefox.py` gegen den Firefox der Runner. Lokal
+  (Flatpak-Firefox 162) liefen diese Tests und `scripts/firefox_oracle.py` grün.
+  Offen dabei: Mad testet auf seinem Windows-PC mit einem echten Profil; Firefox aus dem Microsoft
+  Store (Profilordner unbekannt, Mozilla nennt keinen); auf einem echten Mac hat es niemand
+  ausprobiert, auch nicht das Öffnen von Links im laufenden Firefox (`o`, `b`).
 - Version 1.4.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #16 gemergt. Der
   signierte Tag `v1.4.0` zeigt auf den Merge-Commit von PR #16; das Release ist angelegt.
 - Version 1.3.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #15 gemergt. Der
@@ -258,13 +270,6 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
 
 ## Offen
 
-- Windows-Unterstützung (Mad, 2026-12-10: „Wir fixen das bei nächster Gelegenheit“). Das Tool
-  läuft nur unter Linux; das README sagt es oben. Gründe im Code: `store.py` und `profiles.py`
-  importieren `fcntl` beim Laden (Python-Doku: „Availability: Unix, not WASI.“);
-  `profiles.PROFILE_ROOTS` kennt nur Linux-Ordner (wo Firefox unter Windows Profile ablegt, ist
-  noch nachzulesen); `firefox_running` liest `.parentlock`; `firefox.py`
-  und `browser.py` starten Firefox als `firefox` oder über `flatpak`. Zu prüfen auch:
-  `scripts/firefox_oracle.py` (Flatpak-Pfade).
 - Tracker-Vorschlag kann eine Suche zerstören (gefunden im Review 2026-12-10, älter als 1.4.0; Mad:
   unter Offen). Steht `%s` in einem Tracker-Parameter, z.B. `https://example.com/s?utm_term=%s&x=1`,
   schlägt `review._suggestion` über `strip_trackers` `https://example.com/s?x=1` vor (nachgeprüft
