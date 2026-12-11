@@ -323,7 +323,7 @@ def fake_process(monkeypatch, tmp_path: Path, command: list[str]) -> Path:
 
 
 FAKE = [sys.executable, str(Path(__file__).with_name("fake_firefox.py"))]
-# Windows has no SIGKILL: os.kill and Process.kill both call TerminateProcess, with exit code 1.
+# Windows has no SIGKILL: os.kill(pid, sig) calls TerminateProcess with exit code sig, Process.kill with 1.
 KILL, KILLED = (signal.SIGTERM, 1) if sys.platform == "win32" else (signal.SIGKILL, -signal.SIGKILL)
 
 
@@ -340,8 +340,9 @@ def procs(monkeypatch):
     monkeypatch.setattr(asyncio, "create_subprocess_exec", spy)
     yield started_procs
     for proc in started_procs:
-        with contextlib.suppress(ProcessLookupError):
-            os.kill(proc.pid, KILL)  # the stubborn fake ignores SIGTERM
+        # the stubborn fake ignores SIGTERM; Windows raises PermissionError or OSError for one that is gone
+        with contextlib.suppress(OSError):
+            os.kill(proc.pid, KILL)
 
 
 def test_headless_firefox_starts_reads_and_cleans_up(monkeypatch, tmp_path: Path) -> None:

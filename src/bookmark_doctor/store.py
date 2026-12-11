@@ -130,7 +130,7 @@ def _open_old(folder: Path, scratch: Path) -> sqlite3.Connection:
     state = folder / "state.sqlite"
     copy = scratch / folder.name
     copy.mkdir(parents=True)
-    probe = sqlite3.connect(f"{state.as_uri()}?mode=ro", uri=True, timeout=_BUSY_WAIT, isolation_level=None)
+    probe = sqlite3.connect(system.read_only_uri(state), uri=True, timeout=_BUSY_WAIT, isolation_level=None)
     try:
         try:
             probe.execute("BEGIN")

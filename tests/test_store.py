@@ -210,7 +210,7 @@ def test_the_state_folder_does_not_follow_the_device_number(tmp_path: Path, monk
 def test_a_profile_reached_through_a_link_shares_its_state_folder(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
     real = profile_at(tmp_path)
-    (tmp_path / "link").symlink_to(real.path.parent)
+    (tmp_path / "link").symlink_to(real.path.parent, target_is_directory=True)
     assert Store.profile_dir(Profile("work", tmp_path / "link" / real.path.name)) == Store.profile_dir(real)
 
 

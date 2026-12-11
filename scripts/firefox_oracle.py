@@ -24,7 +24,7 @@ import time
 from html.parser import HTMLParser
 from pathlib import Path
 
-from bookmark_doctor import firefox, search
+from bookmark_doctor import firefox, search, system
 from bookmark_doctor.places import PlacesWriter, load_bookmarks, snapshot
 from bookmark_doctor.profiles import find_profile
 
@@ -153,7 +153,7 @@ def main() -> int:
             )
         else:
             print("SKIP search bookmark move: the profile has no search bookmark with a keyword")
-        db = sqlite3.connect(f"{(dest / 'places.sqlite').as_uri()}?mode=ro", uri=True)
+        db = sqlite3.connect(system.read_only_uri(dest / "places.sqlite"), uri=True)
         checks["integrity ok"] = db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         checks["tombstone written"] = db.execute(
             "SELECT count(*) FROM moz_bookmarks_deleted WHERE guid = ?", (victim.guid,)

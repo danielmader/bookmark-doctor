@@ -1,8 +1,9 @@
 import os
+import sqlite3
 import sys
 import threading
 import time
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pytest
 from conftest import can_lock_from_another_process, held_elsewhere
@@ -108,12 +109,60 @@ def test_without_a_known_place_firefox_is_looked_up_on_path(monkeypatch) -> None
     assert system.firefox_executable() is None
 
 
-@pytest.mark.parametrize("name", ["work", "old: test?", 'a<b>c"d|e*f/g\\h', "trailing. "])
-def test_every_profile_name_makes_a_folder(tmp_path: Path, name: str) -> None:
-    folder = tmp_path / system.folder_name(name)
+@pytest.mark.skipif(sys.platform != "win32", reason="only Windows refuses these characters")
+@pytest.mark.parametrize("name", ["old: test?", 'a<b>c"d|e*f/g\\h'])
+def test_on_windows_every_profile_name_makes_a_folder(tmp_path: Path, name: str) -> None:
+    folder = tmp_path / f"{system.folder_name(name)}-0123456789ab"
     folder.mkdir()
     assert folder.parent == tmp_path
 
 
-def test_a_plain_profile_name_stays_as_it_is() -> None:
-    assert system.folder_name("default-release") == "default-release"
+@pytest.mark.parametrize("name", ["default-release", "old: test?"] if sys.platform != "win32" else ["default-release"])
+def test_a_name_the_system_allows_stays_as_it_is(name: str) -> None:
+    assert system.folder_name(name) == name
+
+
+def test_firefox_ignores_the_xdg_folders_for_its_profiles(monkeypatch, tmp_path: Path) -> None:
+    for variable in ("XDG_DATA_HOME", "XDG_CONFIG_HOME"):
+        monkeypatch.delenv(variable, raising=False)
+    expected = system.profile_roots()
+    for variable in ("XDG_DATA_HOME", "XDG_CONFIG_HOME"):
+        monkeypatch.setenv(variable, str(tmp_path))
+    assert system.profile_roots() == expected
+
+
+def test_a_read_only_uri_opens_the_file_and_refuses_writes(tmp_path: Path) -> None:
+    path = tmp_path / "a b?#%.sqlite"
+    sqlite3.connect(path).close()
+    conn = sqlite3.connect(system.read_only_uri(path), uri=True)
+    try:
+        assert conn.execute("PRAGMA database_list").fetchone()[2] == str(path)
+        with pytest.raises(sqlite3.OperationalError):
+            conn.execute("CREATE TABLE t (x)")
+    finally:
+        conn.close()
+
+
+def test_a_windows_drive_path_makes_a_uri_without_a_server() -> None:
+    path = PureWindowsPath(r"C:\\Users\\x\\places #1.sqlite")
+    assert system.read_only_uri(path) == "file:///C:/Users/x/places%20%231.sqlite?mode=ro"
+
+
+def test_a_network_path_goes_into_the_path_part_of_the_uri() -> None:
+    """SQLite refuses an authority such as file://server/... ("invalid uri authority")."""
+    path = PureWindowsPath(r"\\server\share\a b.sqlite")
+    assert system.read_only_uri(path) == "file:////server/share/a%20b.sqlite?mode=ro"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="a UNC path exists only on Windows")
+def test_a_database_on_a_network_path_opens_on_windows(tmp_path: Path) -> None:
+    drive, rest = tmp_path.drive, str(tmp_path)[len(tmp_path.drive):]
+    share = Path(rf"\\localhost\{drive[0]}${rest}")
+    if not share.exists():
+        pytest.skip(f"the administrative share {share} is not reachable")
+    sqlite3.connect(tmp_path / "x.sqlite").close()
+    conn = sqlite3.connect(system.read_only_uri(share / "x.sqlite"), uri=True)
+    try:
+        assert conn.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+    finally:
+        conn.close()

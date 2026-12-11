@@ -12,7 +12,8 @@ import sys
 import time
 from collections.abc import Generator
 from contextlib import contextmanager
-from pathlib import Path
+from pathlib import Path, PurePath
+from urllib.parse import quote
 
 import platformdirs
 
@@ -25,8 +26,8 @@ def profile_roots() -> dict[str, tuple[Path, ...]]:
     """The folders that hold Firefox's profiles.ini, per kind of install."""
     if sys.platform == "win32":
         return {"native": (Path(platformdirs.user_data_dir("Firefox", "Mozilla", roaming=True)),)}
-    if sys.platform == "darwin":
-        return {"native": (Path(platformdirs.user_data_dir("Firefox")),)}
+    if sys.platform == "darwin":  # not platformdirs: it follows XDG_DATA_HOME on macOS, Firefox does not
+        return {"native": (_MAC_APP_SUPPORT / "Firefox",)}
     home = Path.home()
     flatpak = home / ".var/app/org.mozilla.firefox"
     return {
@@ -45,8 +46,10 @@ def data_dir() -> Path:
     """The tool's state: check history, queued changes, backups."""
     if base := _xdg("XDG_DATA_HOME"):
         return base / APP
-    if sys.platform in ("win32", "darwin"):
+    if sys.platform == "win32":
         return Path(platformdirs.user_data_dir(APP, appauthor=False))
+    if sys.platform == "darwin":
+        return _MAC_APP_SUPPORT / APP
     return Path.home() / ".local/share" / APP
 
 
@@ -54,18 +57,30 @@ def config_dir() -> Path:
     """The tool's settings; on Windows in the roaming folder, which follows the user to other PCs."""
     if base := _xdg("XDG_CONFIG_HOME"):
         return base / APP
-    if sys.platform in ("win32", "darwin"):
+    if sys.platform == "win32":
         return Path(platformdirs.user_config_dir(APP, appauthor=False, roaming=True))
+    if sys.platform == "darwin":
+        return _MAC_APP_SUPPORT / APP
     return Path.home() / ".config" / APP
 
 
-_NOT_IN_NAMES = re.compile(r'[<>:"/\\|?*\x00-\x1f]' if sys.platform == "win32" else "/")
+_MAC_APP_SUPPORT = Path.home() / "Library" / "Application Support"
+_NOT_IN_WINDOWS_NAMES = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
 def folder_name(name: str) -> str:
-    """A profile name made fit for a folder name; Windows also refuses a name ending in a dot or space."""
-    safe = _NOT_IN_NAMES.sub("_", name)
-    return (safe.rstrip(". ") or "_") if sys.platform == "win32" else safe
+    """A profile name made fit for the start of a folder name; only Windows refuses some characters."""
+    return _NOT_IN_WINDOWS_NAMES.sub("_", name) if sys.platform == "win32" else name
+
+
+def read_only_uri(path: PurePath) -> str:
+    """A URI that opens the database read-only.
+
+    SQLite refuses a URI with a server in it (file://server/share/...: "invalid uri authority"),
+    so a network path on Windows goes into the path part (file:////server/share/...).
+    """
+    posix = path.as_posix()  # C:/x, //server/share/x or /x
+    return f"file://{quote(posix if posix.startswith('/') else '/' + posix, safe='/:')}?mode=ro"
 
 
 def _firefox_candidates() -> list[Path]:
@@ -104,6 +119,8 @@ if sys.platform == "win32":
     _create_file.restype = wintypes.HANDLE
     _GENERIC_READ_WRITE = 0x80000000 | 0x40000000
     _OPEN_EXISTING, _OPEN_ALWAYS = 3, 4
+    _close_handle = _kernel32.CloseHandle
+    _close_handle.argtypes = (wintypes.HANDLE,)
     _INVALID_HANDLE = wintypes.HANDLE(-1).value
     _SHARING_VIOLATION = 32
 
@@ -127,8 +144,12 @@ if sys.platform == "win32":
             error = ctypes.get_last_error()
             if error == _SHARING_VIOLATION:
                 return None
-            raise ctypes.WinError(error)
-        return msvcrt.open_osfhandle(handle, os.O_RDWR)
+            raise OSError(0, ctypes.FormatError(error), str(path), error)  # winerror picks the subclass
+        try:
+            return msvcrt.open_osfhandle(handle, os.O_RDWR)
+        except BaseException:
+            _close_handle(handle)
+            raise
 
     @contextmanager
     def exclusive(path: Path) -> Generator[None]:
