@@ -332,6 +332,33 @@ def test_the_snapshot_error_follows_the_language(places_path) -> None:
     assert texts[0] != texts[1]
 
 
+def test_a_snapshot_retry_does_not_reuse_the_wal_of_the_failed_attempt(tmp_path, monkeypatch) -> None:
+    folder = tmp_path / "work"
+    folder.mkdir()
+    db, wal = folder / "places.sqlite", folder / "places.sqlite-wal"
+    conn = sqlite3.connect(db)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("CREATE TABLE t(x)")
+    conn.commit()
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    checkpointed = db.read_bytes()
+    conn.execute("PRAGMA wal_autocheckpoint=0")
+    conn.execute("PRAGMA user_version=7")
+    conn.commit()
+    old_wal = wal.read_bytes()
+    conn.close()
+    db.write_bytes(b"not a database")  # the first attempt fails
+    wal.write_bytes(old_wal)
+
+    def firefox_checkpoints_meanwhile(_seconds) -> None:
+        db.write_bytes(checkpointed)
+        wal.unlink()
+
+    monkeypatch.setattr(places.time, "sleep", firefox_checkpoints_meanwhile)
+    with places.snapshot(Profile("work", folder), attempts=2) as snap:
+        assert snap.execute("PRAGMA user_version").fetchone()[0] == 0
+
+
 def test_backup_works_for_a_profile_path_with_uri_characters(places_path, tmp_path) -> None:
     odd = tmp_path / ("fx#1 a%20b" if sys.platform == "win32" else "fx#1?a%20b")  # Windows refuses "?"
     odd.mkdir()
