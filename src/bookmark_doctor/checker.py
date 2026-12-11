@@ -107,8 +107,6 @@ class Status(StrEnum):
 
 
 GONE = {Status.DEAD, Status.PARKED}
-FIXABLE = {Status.REDIRECT, Status.HTTP_ONLY}
-UNCLEAR = {Status.SOFT404, Status.ERROR, Status.TIMEOUT, Status.BLOCKED, Status.LOCAL}
 SECOND_OPINION = frozenset({Status.BLOCKED, Status.ERROR})  # a headless Firefox may judge these again
 ANSWERED = frozenset({Status.OK, Status.REDIRECT})  # a page answered: a fallback word shows the search works
 
@@ -241,7 +239,11 @@ def _challenge(lowered: str, title: str) -> str | None:
 
 
 def parked_marker(url: str, lowered: str) -> str | None:
-    """What marks the page as a parked domain or one for sale, if anything."""
+    """What marks the page as a parked domain or one for sale, if anything.
+
+    `lowered`: the page in lower case, as HTML or as the text a reader sees (Firefox). The size
+    limits below are meant for HTML; a page's visible text is always small enough for them.
+    """
     if len(lowered) < _LANDER_MAX and _PARKING_LANDER.search(lowered):
         return "/lander"
     host = host_of(url)
@@ -290,6 +292,23 @@ def sent_home(url: str, final_url: str) -> bool:
     return deep and final.path in ("", "/") and not final.query
 
 
+def _home_forwarded(url: str, final_url: str) -> tuple[Status, Notes, str | None] | None:
+    """The verdict on a home page that sends visitors on within its own site, if it is one.
+
+    It stays the bookmark: language or start pages are not wanted in bookmarks (Mad, 2026-12-08).
+    A new scheme or www. is suggested.
+    """
+    if not _is_home(url):
+        return None
+    link, final = _origin(url), _origin(final_url)
+    if link[1].removeprefix("www.") != final[1].removeprefix("www."):
+        return None
+    if link == final:
+        return Status.OK, (msg("note.home_forwards", url=final_url),), None
+    home = _home_of(final_url)
+    return Status.REDIRECT, (msg("note.moved", url=home),), home
+
+
 def classify(url: str, f: Fetched, searching: bool = False) -> tuple[Status, Notes, str | None]:
     """Decide status, detail and suggested URL from one completed GET.
 
@@ -324,13 +343,8 @@ def classify(url: str, f: Fetched, searching: bool = False) -> tuple[Status, Not
         return Status.OK, (), None
     if sent_home(url, f.final_url):
         return Status.SOFT404, (msg("note.to_home", url=f.final_url),), None
-    if not searching and _is_home(url) and _origin(url)[1].removeprefix("www.") == _origin(f.final_url)[1].removeprefix("www."):
-        # A home page that sends visitors on to a language or start page of its own site stays the
-        # bookmark; such paths are not wanted in bookmarks (Mad, 2026-12-08). A new scheme or www is.
-        if _origin(url) == _origin(f.final_url):
-            return Status.OK, (msg("note.home_forwards", url=f.final_url),), None
-        home = _home_of(f.final_url)
-        return Status.REDIRECT, (msg("note.moved", url=home),), home
+    if not searching and (forwarded := _home_forwarded(url, f.final_url)):
+        return forwarded
     permanent = all(hop in (301, 308) for hop, _ in f.history)
     if permanent or _canonical(url) == _canonical(f.final_url):
         return Status.REDIRECT, (msg("note.moved", url=f.final_url),), f.final_url

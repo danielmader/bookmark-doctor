@@ -2,12 +2,12 @@ import asyncio
 from pathlib import Path
 
 import pytest
-from conftest import can_lock_from_another_process, held_elsewhere
+from conftest import held_elsewhere
 
 from bookmark_doctor import actions, system
 from bookmark_doctor.actions import apply_pending
 from bookmark_doctor.checker import CheckResult, Status
-from bookmark_doctor.profiles import Profile, firefox_running, hold_profile_lock
+from bookmark_doctor.profiles import Profile, firefox_running
 from bookmark_doctor.store import Change, Store
 
 
@@ -100,17 +100,3 @@ def test_a_short_run_whose_links_all_fail_is_recorded(tmp_path: Path) -> None:
     store = Store(tmp_path / "state.sqlite")
     asyncio.run(actions.check_and_record(store, URLS[:19], open_checker=fake_checker(Status.ERROR)))
     assert len(store.verdicts()) == 19
-
-
-def test_asking_for_firefox_during_a_write_keeps_the_profile_locked(profile) -> None:
-    with hold_profile_lock(profile):
-        assert not firefox_running(profile)  # we hold the lock ourselves
-        assert not can_lock_from_another_process(profile.path / system.PROFILE_LOCK)
-
-
-def test_a_second_write_in_the_same_process_is_refused(profile) -> None:
-    with hold_profile_lock(profile):
-        with pytest.raises(RuntimeError), hold_profile_lock(profile):
-            pass
-        assert not can_lock_from_another_process(profile.path / system.PROFILE_LOCK)
-    assert can_lock_from_another_process(profile.path / system.PROFILE_LOCK)

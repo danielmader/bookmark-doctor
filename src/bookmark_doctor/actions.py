@@ -145,7 +145,6 @@ def apply_pending(profile: Profile, store: Store) -> ApplyReport:
                 report.gone.append(change.guid)
             except ValueError as exc:
                 report.invalid.append(f"{change.guid}: {exc}")
-                continue
             else:
                 report.applied.append(change.guid)
     store.unqueue(report.applied + report.gone)

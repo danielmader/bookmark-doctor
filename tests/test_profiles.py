@@ -1,9 +1,16 @@
 from pathlib import Path
 
 import pytest
+from conftest import can_lock_from_another_process
 
 from bookmark_doctor import system
-from bookmark_doctor.profiles import discover_profiles, find_profile
+from bookmark_doctor.profiles import (
+    Profile,
+    discover_profiles,
+    find_profile,
+    firefox_running,
+    hold_profile_lock,
+)
 
 
 def firefox_root(root: Path, *names: str) -> Path:
@@ -44,3 +51,23 @@ def test_an_unknown_name_is_refused(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(system, "profile_roots", lambda: {"native": (root,)})
     with pytest.raises(LookupError, match="no-such"):
         find_profile("no-such")
+
+
+@pytest.fixture
+def profile(tmp_path: Path) -> Profile:
+    (tmp_path / "places.sqlite").write_bytes(b"")
+    return Profile("test", tmp_path)
+
+
+def test_asking_for_firefox_during_a_write_keeps_the_profile_locked(profile) -> None:
+    with hold_profile_lock(profile):
+        assert not firefox_running(profile)  # we hold the lock ourselves
+        assert not can_lock_from_another_process(profile.path / system.PROFILE_LOCK)
+
+
+def test_a_second_write_in_the_same_process_is_refused(profile) -> None:
+    with hold_profile_lock(profile):
+        with pytest.raises(RuntimeError), hold_profile_lock(profile):
+            pass
+        assert not can_lock_from_another_process(profile.path / system.PROFILE_LOCK)
+    assert can_lock_from_another_process(profile.path / system.PROFILE_LOCK)
