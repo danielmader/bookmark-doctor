@@ -229,7 +229,7 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Regel oben; dafür bekommt eine Suche, die nur über ein Rückfallwort antwortet, keinen
   Umzugsvorschlag.
 - Windows und macOS (Mad, 2026-12-11: „zumindest auch unter Windows“; macOS auf Claudes Empfehlung
-  dazu, weil es Firefox' Sperre wie Linux nutzt). Für Version 1.5.0 in PR #17 (CI auf allen drei Systemen grün).
+  dazu, weil es Firefox' Sperre wie Linux nutzt). Veröffentlicht als 1.5.0 (PR #17, gemergt 2026-12-11; Tag und Release `v1.5.0`).
   Alles, was je nach System anders ist, steht in `src/bookmark_doctor/system.py`: Profilordner,
   Profilsperre (Windows: `parent.lock` ohne Freigabe geöffnet, nachgelesen in
   `toolkit/profile/nsProfileLock.cpp`), Firefox-Programm (Windows: Registry „App Paths“, die der
@@ -241,7 +241,7 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Store (Profilordner unbekannt, Mozilla nennt keinen); auf einem echten Mac hat es niemand
   ausprobiert, auch nicht das Öffnen von Links im laufenden Firefox (`o`, `b`).
 - Code-Review des ganzen Pakets (Mad, 2026-12-11: Architektur, Trennung, Testbarkeit,
-  Wartbarkeit; zwei Reviewer mit frischem Kontext). Alle Punkte gehen in PR #17 (Mad: „Alles in
+  Wartbarkeit; zwei Reviewer mit frischem Kontext). Alle Punkte sind in 1.5.0 (PR #17; Mad: „Alles in
   eine PR“). Umgesetzt: gemeinsame Regeln der beiden Prüfungen, Suche an einer Stelle, Regeln der
   TUI in `review.py`, Dialoge/Fußzeile/Farben als eigene Module, eine Funktion pro CLI-Befehl,
   Meldungen statt Abstürzen (unlesbare Lesezeichen, kaputte Einstellungen, Fehler des
