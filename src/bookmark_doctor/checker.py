@@ -421,6 +421,12 @@ def _from_probe(template: str, o: Outcome) -> Outcome:
     return o._replace(notes=notes, suggestion=moved)
 
 
+def _judged(url: str, fetched: Fetched, searching: bool) -> Outcome:
+    """The verdict on one completed GET, with the names the page gives itself."""
+    status, notes, suggestion = classify(url, fetched, searching)
+    return Outcome(status, notes, fetched.status_code, fetched.final_url, suggestion, *page_names(fetched.body))
+
+
 class _TryAgain(Exception):
     """A temporary DNS failure while a search is asked: the whole attempt is worth retrying."""
 
@@ -565,8 +571,7 @@ class Checker:
             return Outcome(status, (msg("note.connect_failed", error=exc),))
         except httpx.HTTPError as exc:
             return _failed(exc)
-        status, detail, suggestion = classify(url, fetched, searching)
-        return Outcome(status, detail, fetched.status_code, fetched.final_url, suggestion, *page_names(fetched.body))
+        return _judged(url, fetched, searching)
 
     async def _behind_cert_error(self, url: str, host: str, error: str, searching: bool) -> Outcome | None:
         """Judge the page itself; Firefox completes chains the server leaves out."""
@@ -574,17 +579,17 @@ class Checker:
             fetched = await self._fetch(url, self.timeout, client=self._unverified)
         except httpx.HTTPError:
             return None
-        status, notes, suggestion = classify(url, fetched, searching)
+        judged = _judged(url, fetched, searching)
         reason = error.split("certificate verify failed:")[-1].split("(_ssl")[0].strip()
         if "unable to get local issuer" in reason:
             note = msg("note.cert_chain")
         elif _is_local(host):
             note = msg("note.cert_local", reason=reason)
-        elif status is Status.OK:
-            return Outcome(Status.ERROR, (msg("note.cert_warns", reason=reason),), fetched.status_code, fetched.final_url)
+        elif judged.status is Status.OK:
+            return judged._replace(status=Status.ERROR, notes=(msg("note.cert_warns", reason=reason),), suggestion=None)
         else:
             note = msg("note.cert", reason=reason)
-        return Outcome(status, (*notes, note), fetched.status_code, fetched.final_url, suggestion)
+        return judged._replace(notes=(*judged.notes, note))
 
     async def _local(self, host: str) -> bool:
         """Only asked after a failure, to keep DNS traffic low."""
@@ -601,10 +606,10 @@ class Checker:
             fetched = await self._fetch(plain, self.timeout)
         except httpx.HTTPError:
             return None
-        status, _, _ = classify(plain, fetched, searching)
-        if status is not Status.OK:
+        judged = _judged(plain, fetched, searching)
+        if judged.status is not Status.OK:
             return None
-        return Outcome(Status.HTTP_ONLY, (msg("note.http_only"),), fetched.status_code, fetched.final_url, plain)
+        return judged._replace(status=Status.HTTP_ONLY, notes=(msg("note.http_only"),), suggestion=plain)
 
     async def _fetch_with_retry(self, url: str) -> Fetched:
         try:
