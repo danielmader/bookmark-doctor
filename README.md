@@ -122,9 +122,10 @@ Läuft schon eine Prüfung, fragt eine neue erst, ob sie die laufende abbrechen 
 Sprache und Whitelist stehen in `settings.json` und gelten für alle Profile. Die Datei liegt unter
 Linux in `~/.config/bookmark-doctor/`, unter Windows in `%APPDATA%\bookmark-doctor\`, unter macOS
 in `~/Library/Application Support/bookmark-doctor/`. Ist `XDG_CONFIG_HOME` auf einen absoluten
-Pfad gesetzt, gilt auf jedem System `$XDG_CONFIG_HOME/bookmark-doctor/`. Die TUI schreibt sie mit `L`, `w`, `i` für eine Domain (auch „Wieder beachten“) und `z`, wenn es
-einen dieser Schritte zurücknimmt. Lässt sie sich nicht speichern, sagt die TUI das: Diese Schritte
-ändern dann nichts, `L` wechselt die Sprache nur für diesen Lauf. Die Datei lässt sich auch von Hand ändern:
+Pfad gesetzt, gilt auf jedem System `$XDG_CONFIG_HOME/bookmark-doctor/`. Die TUI schreibt sie mit `L` und mit jedem Schritt, der die Whitelist ändert: `w`, `i` für eine
+Domain, „Wieder beachten“ einer Domain und `z` eines solchen Schritts; `z` nimmt dabei nur zurück,
+was der Schritt geändert hat. Lässt sich die Datei nicht speichern, sagt die TUI das: Diese
+Schritte ändern dann nichts, `L` wechselt die Sprache nur für diesen Lauf. Die Datei lässt sich auch von Hand ändern:
 
 ```json
 {

@@ -35,11 +35,13 @@ Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
   Kann `--lang` die Datei nicht speichern, sagt die CLI das, und die Sprache gilt nur für diesen
   Lauf. Gültiges JSON, das kein Objekt ist, sichert das nächste Speichern jetzt auch als
   `settings.json.bak`.
-- Lässt sich `settings.json` nicht speichern, stürzt die TUI nicht mehr ab. `w`, `i` für eine
-  Domain, „Wieder beachten“ und `z` melden es und ändern dann nichts; `L` wechselt die Sprache
-  trotzdem, für diesen Lauf. `z` schreibt die Einstellungen nur noch, wenn es einen Schritt an der
-  Whitelist zurücknimmt: Eine Vormerkung lässt sich so auch ohne schreibbare Datei zurücknehmen,
-  und eine Whitelist, die ein anderes Fenster inzwischen geändert hat, bleibt.
+- Lässt sich `settings.json` nicht speichern, stürzt die TUI nicht mehr ab. Ein Schritt, der die
+  Whitelist ändert (`w`, `i` für eine Domain, „Wieder beachten“ einer Domain, `z` eines solchen
+  Schritts), meldet es und ändert dann nichts; `L` wechselt die Sprache trotzdem, für diesen Lauf.
+- `z` nimmt an der Whitelist nur zurück, was der Schritt selbst geändert hat; was ein anderes
+  Fenster oder eine Änderung von Hand inzwischen eingetragen hat, bleibt. Andere Schritte nimmt `z`
+  zurück, ohne die Einstellungen zu schreiben, und ein Schritt, der an der Whitelist nichts ändert,
+  schreibt sie nicht.
 - In der CLI ist ein Fehler des Betriebssystems (z.B. eine Profilsperre ohne Zugriffsrecht) eine
   Meldung mit Exit-Code 2, kein Traceback.
 - `-p <Pfad>` nimmt jeden Ordner mit `places.sqlite`, auch wenn das Tool kein Firefox-Profil
