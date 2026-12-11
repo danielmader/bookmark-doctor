@@ -250,6 +250,12 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Schließen (nachgeprüft, Test `test_a_snapshot_retry_does_not_reuse_the_wal_of_the_failed_attempt`).
   So gelassen: Tests, die private Namen ersetzen; ruff C901 bleibt aus (sieben Funktionen knapp
   über 10, meist Regeltabellen wie `classify`).
+- Panne 2026-12-11 (Claude): Ein neuer Test rief `monkeypatch.undo()` auf. Das nahm auch die
+  Umleitung auf Testordner zurück, und ein Testlauf schrieb Mads echte
+  `~/.config/bookmark-doctor/settings.json` neu (10:44): Sprache blieb, `skip_domains` und
+  `allowed_params` sind leer. Am 2026-12-08 standen dort 4 Domains in `skip_domains`; eine Kopie
+  gibt es nicht (keine `.bak`, `/home` ohne Snapshots). Seitdem zäunt `tests/conftest.py` die
+  Ordner für den ganzen Lauf ein, und `tests/test_system.py` verbietet `monkeypatch.undo()`.
 - Version 1.4.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #16 gemergt. Der
   signierte Tag `v1.4.0` zeigt auf den Merge-Commit von PR #16; das Release ist angelegt.
 - Version 1.3.0 (Mad, 2026-12-10): Nummer und CHANGELOG-Eintrag mit PR #15 gemergt. Der
