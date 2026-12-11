@@ -802,8 +802,8 @@ async def press_each(pilot, keys) -> None:
         await pilot.pause()
 
 
-def run_until(app: BookmarkDoctor, keys: list[str], done, then: list[str] = ()):
-    """Press keys, wait (up to 10 s) until done(app) holds, press `then`; returns the app."""
+def run_until(app: BookmarkDoctor, keys: list[str], done):
+    """Press keys, wait (up to 10 s) until done(app) holds; returns the app."""
 
     async def go():
         async with app.run_test(size=(80, 24)) as pilot:
@@ -813,8 +813,6 @@ def run_until(app: BookmarkDoctor, keys: list[str], done, then: list[str] = ()):
                 await pilot.pause(0.1)
                 if done(app):
                     break
-            await pilot.press(*then)
-            await pilot.pause()
 
     asyncio.run(go())
     return app
@@ -853,13 +851,15 @@ def test_no_plan_changes_while_the_write_runs(profile: Profile, monkeypatch) -> 
             while not writing.is_set():
                 await pilot.pause(0.05)
             await press_each(pilot, ["down", "d", "y", "x", "z"])  # plans, drops and undo all wait
-            planned_meanwhile = dict(app.store.pending())
+            store = app.store
+            assert store is not None
+            planned_meanwhile = dict(store.pending())
             release.set()
             for _ in range(100):
                 await pilot.pause(0.1)
-                if not app.store.pending():
+                if not store.pending():
                     break
-            return planned_meanwhile, app.check_action("delete", ()), app.store.pending()
+            return planned_meanwhile, app.check_action("delete", ()), store.pending()
 
     meanwhile, can_delete_after, left = asyncio.run(go())
     assert len(meanwhile) == 1 and can_delete_after and left == {}
