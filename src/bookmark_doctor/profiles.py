@@ -66,12 +66,16 @@ def discover_profiles() -> list[Profile]:
     return sorted(by_key.values(), key=lambda p: (not p.is_default, -p.places.stat().st_mtime))
 
 
+class ProfileNotFound(LookupError):
+    """No profile of that name or folder, or none at all."""
+
+
 def find_profile(name_or_path: str | None) -> Profile:
     """The profile with this name or folder; the default one for None."""
     profiles = discover_profiles()
     if name_or_path is None:
         if not profiles:
-            raise LookupError(t("err.no_profiles"))
+            raise ProfileNotFound(t("err.no_profiles"))
         return profiles[0]
     for p in profiles:
         if name_or_path in (p.name, str(p.path), p.path.name):
@@ -79,7 +83,7 @@ def find_profile(name_or_path: str | None) -> Profile:
     path = Path(name_or_path).expanduser()
     if (path / "places.sqlite").exists():  # also a profile the folders above do not hold
         return Profile(path.name, path.resolve(), installs=["path"])
-    raise LookupError(t("err.profile_not_found", name=repr(name_or_path)))
+    raise ProfileNotFound(t("err.profile_not_found", name=repr(name_or_path)))
 
 
 def _parentlock(profile: Profile) -> Path:

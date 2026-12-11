@@ -1,9 +1,11 @@
+import os
+import sys
 import tomllib
 from pathlib import Path
 
 import pytest
 
-from bookmark_doctor import cli, places
+from bookmark_doctor import cli, places, system
 
 
 @pytest.mark.parametrize("command", [["check"], ["apply"], ["tui"], []])
@@ -65,3 +67,21 @@ def test_apply_with_an_invalid_plan_writes_the_rest_and_ends_with_1(db, places_p
     assert cli.main(["-p", str(places_path.parent), "apply"]) == 1
     with Store.for_profile(Profile(places_path.parent.name, places_path.parent)) as store:
         assert set(store.pending()) == {bad}
+
+
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="needs POSIX permissions that bind")
+def test_a_lock_file_we_may_not_open_is_a_message(places_path: Path, tmp_path: Path, monkeypatch, capsys) -> None:
+    root = tmp_path / "firefox"
+    (root / "work").mkdir(parents=True)
+    (root / "work" / "places.sqlite").write_bytes(places_path.read_bytes())
+    (root / "profiles.ini").write_text("[Profile0]\nName=work\nIsRelative=1\nPath=work\n")
+    lock = root / "work" / system.PROFILE_LOCK
+    lock.touch()
+    lock.chmod(0)
+    monkeypatch.setattr(system, "profile_roots", lambda: {"native": [root]})
+    try:
+        assert cli.main(["profiles"]) == 2
+    finally:
+        lock.chmod(0o644)
+    err = capsys.readouterr().err
+    assert system.PROFILE_LOCK in err and "Traceback" not in err
