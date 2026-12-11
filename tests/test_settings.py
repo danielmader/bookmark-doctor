@@ -1,6 +1,9 @@
 import json
 import os
+import sys
 from pathlib import Path
+
+import pytest
 
 from bookmark_doctor import cli, i18n, settings
 
@@ -96,3 +99,28 @@ def test_a_file_that_cannot_be_opened_is_a_problem_not_a_crash() -> None:
     assert settings.load() == settings.Settings()
     problem = settings.problem()
     assert problem is not None and "settings.json" in problem.render()
+
+
+def test_a_file_of_the_wrong_shape_is_backed_up_before_it_is_replaced() -> None:
+    config_file().parent.mkdir(parents=True)
+    config_file().write_text('["skip"]')
+    settings.save(settings.Settings(language="de"))
+    assert config_file().with_suffix(".json.bak").read_text() == '["skip"]'
+
+
+def test_settings_that_cannot_be_written_are_a_message_in_the_cli(capsys) -> None:
+    config_file().mkdir(parents=True)  # a folder in its place
+    assert cli.main(["--lang", "de", "categories"]) == 0
+    err = capsys.readouterr().err
+    assert "settings.json" in err and "Traceback" not in err
+
+
+@pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="needs POSIX permissions that bind")
+def test_a_language_that_cannot_be_remembered_still_holds_for_the_run(capsys) -> None:
+    config_file().parent.mkdir(parents=True)
+    config_file().parent.chmod(0o500)
+    try:
+        assert cli.main(["--lang", "de", "categories"]) == 0
+    finally:
+        config_file().parent.chmod(0o700)
+    assert i18n.language() == "de" and "nur für diesen Lauf" in capsys.readouterr().err

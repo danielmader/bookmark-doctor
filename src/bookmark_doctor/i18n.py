@@ -228,6 +228,10 @@ TEXTS: dict[str, dict[str, str]] = {
         "en": "{path} cannot be read ({error}); using the defaults.",
         "de": "{path} ist nicht lesbar ({error}); verwende die Standardwerte.",
     },
+    "err.settings_write": {
+        "en": "{path} cannot be written ({error}); the language holds for this run only.",
+        "de": "{path} lässt sich nicht schreiben ({error}); die Sprache gilt nur für diesen Lauf.",
+    },
     "err.no_profiles": {
         "en": "No Firefox profile with places.sqlite found.",
         "de": "Kein Firefox-Profil mit places.sqlite gefunden.",

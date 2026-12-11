@@ -8,7 +8,7 @@ from importlib import metadata
 
 from bookmark_doctor import actions, i18n, settings
 from bookmark_doctor.checker import Status
-from bookmark_doctor.i18n import Msg, t
+from bookmark_doctor.i18n import Msg, msg, t
 from bookmark_doctor.profiles import (
     ProfileNotFound,
     discover_profiles,
@@ -27,7 +27,8 @@ from bookmark_doctor.session import Session
 def choose_language(argv: list[str] | None) -> Msg | None:
     """--lang wins and is remembered; otherwise the saved choice; otherwise English.
 
-    Returns why the settings file cannot be read, found before remembering --lang backs it up.
+    Returns why the settings file cannot be read (found before remembering --lang replaces it),
+    or else why --lang could not be remembered.
     """
     pre = argparse.ArgumentParser(add_help=False)
     pre.add_argument("--lang", choices=i18n.LANGUAGES)
@@ -36,7 +37,10 @@ def choose_language(argv: list[str] | None) -> Msg | None:
     saved = settings.load()
     if lang and lang != saved.language:
         saved.language = lang
-        settings.save(saved)
+        try:
+            settings.save(saved)
+        except OSError as exc:
+            problem = problem or msg("err.settings_write", path=settings.path(), error=exc)
     i18n.set_language(lang or saved.language or i18n.DEFAULT)
     return problem
 
