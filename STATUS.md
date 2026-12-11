@@ -280,6 +280,11 @@ neue Prüfung. Es enthält echte Lesezeichen: nur lokal nutzen, nichts davon ins
 
 ## Offen
 
+- Lässt sich `settings.json` nicht schreiben (z.B. Ordner ohne Schreibrecht), stürzt die TUI bei
+  `L`, bei `w`, bei `i` für eine Domain (auch beim Wieder-Beachten) und bei jedem `z` ab, denn
+  `Session.undo` speichert die Einstellungen immer. Die CLI meldet es bei `--lang` seit 1.5.0
+  (gefunden im Review 2026-12-11, älter als 1.5.0).
+
 - Tracker-Vorschlag kann eine Suche zerstören (gefunden im Review 2026-12-10, älter als 1.4.0; Mad:
   unter Offen). Steht `%s` in einem Tracker-Parameter, z.B. `https://example.com/s?utm_term=%s&x=1`,
   schlägt `review._suggestion` über `strip_trackers` `https://example.com/s?x=1` vor (nachgeprüft
