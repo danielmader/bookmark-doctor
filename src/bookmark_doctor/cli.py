@@ -118,6 +118,11 @@ _COMMANDS: dict[str, Callable[[argparse.Namespace], int]] = {
 }
 
 
+def _report(problems: list[Msg]) -> None:
+    for problem in problems:
+        print(problem.render(), file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     problems = choose_language(argv)
     args = build_parser().parse_args(argv)
@@ -125,13 +130,13 @@ def main(argv: list[str] | None = None) -> int:
         try:
             profile = find_profile(args.profile) if args.profile else None
         except ProfileNotFound as exc:
+            _report(problems)
             return _failed(exc)
         from bookmark_doctor.tui import run
 
         run(profile, getattr(args, "category", "problems"), problems)
         return 0
-    for problem in problems:
-        print(problem.render(), file=sys.stderr)
+    _report(problems)
     try:
         return _COMMANDS[args.command](args)
     except (ProfileNotFound, RuntimeError, OSError) as exc:  # e.g. a busy state file, Firefox running, no access

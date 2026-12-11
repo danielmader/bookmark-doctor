@@ -113,7 +113,27 @@ def test_settings_that_can_be_neither_read_nor_written_give_both_messages(capsys
     assert cli.main(["--lang", "de", "categories"]) == 0
     err = capsys.readouterr().err
     assert "Standardwerte" in err and "nur für diesen Lauf" in err and "Traceback" not in err
+
+
+def test_a_failed_replace_keeps_the_file_and_leaves_no_temporary_file(monkeypatch) -> None:
+    settings.save(settings.Settings(skip_domains=["example.com"]))
+    before = config_file().read_bytes()
+
+    def refused(self, target):
+        raise PermissionError("held by another program")
+
+    monkeypatch.setattr(Path, "replace", refused)
+    with pytest.raises(OSError):
+        settings.save(settings.Settings())
+    assert config_file().read_bytes() == before
     assert not config_file().with_suffix(".tmp").exists()
+
+
+def test_an_unknown_profile_for_the_tui_still_shows_the_settings_problem(capsys) -> None:
+    config_file().parent.mkdir(parents=True)
+    config_file().write_text("{not json")
+    assert cli.main(["-p", "no-such-profile-anywhere", "tui"]) == 2
+    assert "settings.json" in capsys.readouterr().err
 
 
 @pytest.mark.skipif(sys.platform == "win32" or os.geteuid() == 0, reason="needs POSIX permissions that bind")

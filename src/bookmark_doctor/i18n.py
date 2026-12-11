@@ -229,8 +229,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "de": "{path} ist nicht lesbar ({error}); verwende die Standardwerte.",
     },
     "err.settings_write": {
-        "en": "{path} cannot be written ({error}); the language holds for this run only.",
-        "de": "{path} lässt sich nicht schreiben ({error}); die Sprache gilt nur für diesen Lauf.",
+        "en": "{path} cannot be saved ({error}); the language holds for this run only.",
+        "de": "{path} lässt sich nicht speichern ({error}); die Sprache gilt nur für diesen Lauf.",
     },
     "err.no_profiles": {
         "en": "No Firefox profile with places.sqlite found.",
