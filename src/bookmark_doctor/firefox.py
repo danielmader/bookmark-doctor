@@ -228,7 +228,7 @@ def profile_parent(install: str) -> Path | None:
     return None
 
 
-def _free_port() -> int:
+def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
@@ -288,26 +288,42 @@ async def _stop(proc: asyncio.subprocess.Process, client: Marionette | None) -> 
             raise
 
 
+def write_prefs(profile: Path, port: int, extra: dict[str, object] | None = None) -> None:
+    """The user.js of a throwaway profile: Marionette on `port`, no first-run questions, and `extra`."""
+    prefs: dict[str, object] = {
+        "marionette.port": port,
+        "browser.shell.checkDefaultBrowser": False,
+        "datareporting.policy.dataSubmissionEnabled": False,
+        **(extra or {}),
+    }
+    (profile / "user.js").write_text(
+        "".join(f"user_pref({json.dumps(name)}, {json.dumps(value)});\n" for name, value in prefs.items()),
+        encoding="utf-8",
+    )
+
+
+@contextlib.asynccontextmanager
+async def firefox_on(profile: Path, install: str, port: int, settle: float = SETTLE) -> AsyncGenerator[Marionette]:
+    """A headless Firefox on `profile` (its user.js names `port`); it quits, or is ended, on leaving."""
+    proc = await asyncio.create_subprocess_exec(
+        *firefox_command(profile, install), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+    )
+    client: Marionette | None = None
+    try:
+        client = await _start(proc, port, settle)
+        yield client
+    finally:
+        await _stop(proc, client)
+
+
 @contextlib.asynccontextmanager
 async def headless_firefox(settle: float = SETTLE) -> AsyncGenerator[Viewer]:
     """A headless Firefox in an empty profile that is deleted afterwards; the user's profiles stay untouched."""
-    install, port = install_kind(), _free_port()
+    install, port = install_kind(), free_port()
     profile = Path(tempfile.mkdtemp(prefix="bookmark-doctor-firefox-", dir=profile_parent(install)))
     try:
-        (profile / "user.js").write_text(
-            f'user_pref("marionette.port", {port});\n'
-            'user_pref("browser.shell.checkDefaultBrowser", false);\n'
-            'user_pref("datareporting.policy.dataSubmissionEnabled", false);\n',
-            encoding="utf-8",
-        )
-        proc = await asyncio.create_subprocess_exec(
-            *firefox_command(profile, install), stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
-        )
-        client: Marionette | None = None
-        try:
-            client = await _start(proc, port, settle)
+        write_prefs(profile, port)
+        async with firefox_on(profile, install, port, settle) as client:
             yield client
-        finally:
-            await _stop(proc, client)
     finally:
         shutil.rmtree(profile, ignore_errors=True)

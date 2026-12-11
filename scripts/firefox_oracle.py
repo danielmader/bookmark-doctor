@@ -4,7 +4,7 @@ Copies places.sqlite of a profile (nothing else: no Sync login) into a
 throwaway profile, applies a URL move, a search bookmark's move to another
 search address (when the profile has one), a tag change and a delete with
 PlacesWriter, starts the installed Firefox (the Flatpak first) headless on the copy, quits it through
-Marionette and reads the bookmarks.html that Firefox exports on shutdown.
+Marionette (or ends it, should it not quit) and reads the bookmarks.html that Firefox exports on shutdown.
 
 Run after a Firefox update that changes the Places schema, then add the
 schema to VERIFIED_SCHEMAS in places.py:
@@ -13,14 +13,11 @@ schema to VERIFIED_SCHEMAS in places.py:
 """
 
 import argparse
-import json
+import asyncio
 import shutil
-import socket
 import sqlite3
-import subprocess
 import sys
 import tempfile
-import time
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -28,7 +25,6 @@ from bookmark_doctor import firefox, search, system
 from bookmark_doctor.places import PlacesWriter, load_bookmarks, snapshot
 from bookmark_doctor.profiles import find_profile
 
-MARIONETTE_PORT = 28282
 NEW_URL = "https://example.org/bookmark-doctor-oracle?x=1"
 NEW_SEARCH = "https://example.org/bookmark-doctor-oracle-search?q=%s"
 
@@ -53,7 +49,7 @@ class _Links(HTMLParser):
             self._cur = None
 
 
-def prepare(profile_name: str, dest: Path) -> dict:
+def prepare(profile_name: str, dest: Path, port: int) -> dict:
     with snapshot(find_profile(profile_name)) as conn:
         out = sqlite3.connect(dest / "places.sqlite")
         conn.backup(out)
@@ -76,43 +72,16 @@ def prepare(profile_name: str, dest: Path) -> dict:
     writer.commit()
     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     conn.close()
-    (dest / "user.js").write_text(
-        'user_pref("browser.bookmarks.autoExportHTML", true);\n'
-        f'user_pref("browser.bookmarks.file", {json.dumps(str(dest / "export.html"))});\n'
-        f'user_pref("marionette.port", {MARIONETTE_PORT});\n'
-        'user_pref("browser.shell.checkDefaultBrowser", false);\n'
-        'user_pref("datareporting.policy.dataSubmissionEnabled", false);\n',
-        encoding="utf-8",
+    firefox.write_prefs(
+        dest, port, {"browser.bookmarks.autoExportHTML": True, "browser.bookmarks.file": str(dest / "export.html")},
     )
     return {"moved": moved, "retagged": retagged, "victim": victim, "searched": searched}
 
 
-def marionette_quit(port: int) -> None:
-    for _ in range(60):
-        try:
-            sock = socket.create_connection(("127.0.0.1", port), timeout=5)
-            break
-        except OSError:
-            time.sleep(1)
-    else:
-        raise RuntimeError("Marionette not reachable")
-    stream = sock.makefile("rb")
-
-    def read() -> object:
-        size = b""
-        while (c := stream.read(1)) != b":":
-            size += c
-        return json.loads(stream.read(int(size)))
-
-    def send(msg_id: int, command: str, params: dict) -> object:
-        data = json.dumps([0, msg_id, command, params]).encode()
-        sock.sendall(str(len(data)).encode() + b":" + data)
-        return read()
-
-    read()
-    send(1, "WebDriver:NewSession", {})
-    time.sleep(3)
-    send(2, "Marionette:Quit", {"flags": ["eAttemptQuit"]})
+async def open_and_quit(dest: Path, install: str, port: int) -> None:
+    """Let Firefox open the copy, then quit, which exports the bookmarks."""
+    async with firefox.firefox_on(dest, install, port):
+        await asyncio.sleep(3)
 
 
 def main() -> int:
@@ -123,12 +92,9 @@ def main() -> int:
     install = firefox.install_kind()
     dest = Path(tempfile.mkdtemp(prefix="bookmark-doctor-oracle-", dir=firefox.profile_parent(install)))
     try:
-        picked = prepare(args.profile, dest)
-        browser = subprocess.Popen(
-            firefox.firefox_command(dest, install), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        marionette_quit(MARIONETTE_PORT)
-        browser.wait(timeout=60)
+        port = firefox.free_port()
+        picked = prepare(args.profile, dest, port)
+        asyncio.run(open_and_quit(dest, install, port))
         parser_ = _Links()
         parser_.feed((dest / "export.html").read_text(encoding="utf-8"))
         by_url: dict[str, list[dict[str, str]]] = {}
