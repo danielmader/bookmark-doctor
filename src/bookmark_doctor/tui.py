@@ -35,7 +35,7 @@ from textual.widgets.option_list import Option
 
 from bookmark_doctor import actions, browser, i18n, settings, system
 from bookmark_doctor.checker import SECOND_OPINION, Checker, CheckResult, Status
-from bookmark_doctor.i18n import t
+from bookmark_doctor.i18n import Msg, t
 from bookmark_doctor.profiles import Profile, discover_profiles, firefox_running
 from bookmark_doctor.review import (
     CATEGORIES,
@@ -549,8 +549,11 @@ class BookmarkDoctor(App):
     })
     NEEDS_PROFILE = frozenset(b.action for b in BINDINGS if isinstance(b, Binding)) - WITHOUT_PROFILE
 
-    def __init__(self, profile: Profile | None = None, category_key: str = "problems") -> None:
+    def __init__(
+        self, profile: Profile | None = None, category_key: str = "problems", problem: Msg | None = None
+    ) -> None:
         super().__init__()
+        self._problem = problem  # shown once the screen is up
         self._profile: Profile | None = None
         self.session: Session | None = None  # the review of the loaded profile; it owns rows, plans and undo
         self.category_key = category_key
@@ -577,6 +580,8 @@ class BookmarkDoctor(App):
 
     def on_mount(self) -> None:
         self.fit_columns()
+        if self._problem:
+            self.notify(self._problem.render(), severity="warning", timeout=15)
         if self._preselected:
             self.load_profile(self._preselected)
         else:
@@ -1080,8 +1085,8 @@ class BookmarkDoctor(App):
         self.call_from_thread(self.reload)
 
 
-def run(profile: Profile | None = None, category_key: str = "problems") -> None:
-    app = BookmarkDoctor(profile, category_key)
+def run(profile: Profile | None = None, category_key: str = "problems", problem: Msg | None = None) -> None:
+    app = BookmarkDoctor(profile, category_key, problem)
     restart = app.run()
     if restart:
         # Key texts are fixed when this module is imported; a fresh process picks up the new language.

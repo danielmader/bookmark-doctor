@@ -7,7 +7,7 @@ from importlib import metadata
 
 from bookmark_doctor import actions, i18n, settings
 from bookmark_doctor.checker import Status
-from bookmark_doctor.i18n import t
+from bookmark_doctor.i18n import Msg, t
 from bookmark_doctor.profiles import discover_profiles, find_profile, firefox_running
 from bookmark_doctor.review import (
     explained,
@@ -19,16 +19,21 @@ from bookmark_doctor.session import Session
 from bookmark_doctor.store import OldStateError
 
 
-def choose_language(argv: list[str] | None) -> None:
-    """--lang wins and is remembered; otherwise the saved choice; otherwise English."""
+def choose_language(argv: list[str] | None) -> Msg | None:
+    """--lang wins and is remembered; otherwise the saved choice; otherwise English.
+
+    Returns why the settings file cannot be read, found before remembering --lang backs it up.
+    """
     pre = argparse.ArgumentParser(add_help=False)
     pre.add_argument("--lang", choices=i18n.LANGUAGES)
     lang = pre.parse_known_args(argv)[0].lang
+    problem = settings.problem()
     saved = settings.load()
     if lang and lang != saved.language:
         saved.language = lang
         settings.save(saved)
     i18n.set_language(lang or saved.language or i18n.DEFAULT)
+    return problem
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -59,8 +64,11 @@ def _failed(reason: Exception) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    choose_language(argv)
+    problem = choose_language(argv)
     args = build_parser().parse_args(argv)
+    wants_tui = args.command in (None, "tui")
+    if problem and not wants_tui:
+        print(problem.render(), file=sys.stderr)
 
     if args.command == "categories":
         for heading, entries in explained():
@@ -72,7 +80,6 @@ def main(argv: list[str] | None = None) -> int:
         for p in discover_profiles():
             print(p.label(), t("profile.running") if firefox_running(p) else "")
         return 0
-    wants_tui = args.command in (None, "tui")
     try:
         profile = None if wants_tui and not args.profile else find_profile(args.profile)
     except LookupError as exc:
@@ -80,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     if wants_tui:
         from bookmark_doctor.tui import run
 
-        run(profile, getattr(args, "category", "problems"))
+        run(profile, getattr(args, "category", "problems"), problem)
         return 0
 
     assert profile is not None

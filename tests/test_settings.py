@@ -38,11 +38,12 @@ def test_help_text_follows_the_lang_option(capsys) -> None:
     assert "Firefox-Lesezeichen prüfen" in capsys.readouterr().out
 
 
-def test_a_broken_file_falls_back_to_defaults_and_is_kept(capsys) -> None:
+def test_a_broken_file_falls_back_to_defaults_and_is_kept() -> None:
     config_file().parent.mkdir(parents=True)
     config_file().write_text("{not json")
     assert settings.load() == settings.Settings()
-    assert "settings.json" in capsys.readouterr().err
+    problem = settings.problem()
+    assert problem is not None and "settings.json" in problem.render()
     settings.save(settings.Settings(language="de"))
     assert config_file().with_suffix(".json.bak").read_text() == "{not json"
 
@@ -61,3 +62,30 @@ def test_wrong_types_in_the_file_are_dropped() -> None:
 def test_lang_works_after_the_subcommand_too() -> None:
     cli.main(["profiles", "--lang", "de"])
     assert i18n.language() == "de"
+
+
+def test_a_good_or_missing_file_is_no_problem() -> None:
+    assert settings.problem() is None
+    settings.save(settings.Settings(language="de"))
+    assert settings.problem() is None
+
+
+def test_the_cli_names_a_broken_file_once_in_the_chosen_language(capsys) -> None:
+    config_file().parent.mkdir(parents=True)
+    config_file().write_text("{not json")
+    cli.main(["--lang", "de", "categories"])
+    err = capsys.readouterr().err
+    assert err.count("settings.json") == 1 and "Standardwerte" in err
+
+
+def test_the_tui_gets_the_problem_even_after_lang_backed_the_file_up(monkeypatch) -> None:
+    from bookmark_doctor import tui
+
+    config_file().parent.mkdir(parents=True)
+    config_file().write_text("{not json")
+    passed = []
+    monkeypatch.setattr(tui, "run", lambda profile, category, problem: passed.append(problem))
+    cli.main(["--lang", "de", "tui"])
+    assert settings.problem() is None  # remembering --lang replaced the file
+    (problem,) = passed
+    assert problem is not None and "Standardwerte" in problem.render()

@@ -747,6 +747,19 @@ def test_bookmarks_that_cannot_be_read_are_a_message_not_a_crash(profile: Profil
     assert str(failure) in message
 
 
+def test_a_broken_settings_file_is_shown_as_a_message(profile: Profile) -> None:
+    settings.path().parent.mkdir(parents=True, exist_ok=True)
+    settings.path().write_text("{not json")
+
+    async def go() -> list[str]:
+        app = BookmarkDoctor(profile, problem=settings.problem())
+        async with app.run_test(size=(80, 24)) as pilot:
+            await pilot.pause()
+            return [n.message for n in app._notifications]
+
+    assert any("settings.json" in m for m in asyncio.run(go()))
+
+
 def test_c_checks_only_the_marked_rows_when_some_are_marked(profile: Profile, monkeypatch) -> None:
     """Mad, 2026-12-11: with marks, c checks those, not the whole list."""
     checked = []

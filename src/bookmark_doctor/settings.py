@@ -1,12 +1,11 @@
 """User settings shared by all profiles: language and whitelists, kept in a JSON file."""
 
 import json
-import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from bookmark_doctor import system
-from bookmark_doctor.i18n import LANGUAGES, t
+from bookmark_doctor.i18n import LANGUAGES, Msg, msg
 from bookmark_doctor.tracking import tracker_params
 from bookmark_doctor.urls import host_of, within
 
@@ -63,14 +62,22 @@ def _parse(data: object) -> Settings:
     )
 
 
-def load() -> Settings:
+def _read() -> tuple[Settings, Msg | None]:
     try:
-        return _parse(json.loads(path().read_text(encoding="utf-8")))
+        return _parse(json.loads(path().read_text(encoding="utf-8"))), None
     except FileNotFoundError:
-        return Settings()
+        return Settings(), None
     except (ValueError, TypeError) as exc:
-        print(t("err.settings", path=path(), error=exc), file=sys.stderr)
-        return Settings()
+        return Settings(), msg("err.settings", path=path(), error=exc)
+
+
+def load() -> Settings:
+    return _read()[0]
+
+
+def problem() -> Msg | None:
+    """Why the file cannot be read; load() then gives the defaults and the next save backs the file up."""
+    return _read()[1]
 
 
 def save(s: Settings) -> None:
