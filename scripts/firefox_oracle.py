@@ -3,7 +3,7 @@
 Copies places.sqlite of a profile (nothing else: no Sync login) into a
 throwaway profile, applies a URL move, a search bookmark's move to another
 search address (when the profile has one), a tag change and a delete with
-PlacesWriter, starts the Flatpak Firefox headless on the copy, quits it through
+PlacesWriter, starts the installed Firefox (the Flatpak first) headless on the copy, quits it through
 Marionette and reads the bookmarks.html that Firefox exports on shutdown.
 
 Run after a Firefox update that changes the Places schema, then add the
@@ -19,15 +19,15 @@ import socket
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import time
 from html.parser import HTMLParser
 from pathlib import Path
 
-from bookmark_doctor import search
+from bookmark_doctor import firefox, search
 from bookmark_doctor.places import PlacesWriter, load_bookmarks, snapshot
 from bookmark_doctor.profiles import find_profile
 
-FLATPAK_HOME = Path.home() / ".var/app/org.mozilla.firefox"  # visible inside the sandbox
 MARIONETTE_PORT = 28282
 NEW_URL = "https://example.org/bookmark-doctor-oracle?x=1"
 NEW_SEARCH = "https://example.org/bookmark-doctor-oracle-search?q=%s"
@@ -78,10 +78,11 @@ def prepare(profile_name: str, dest: Path) -> dict:
     conn.close()
     (dest / "user.js").write_text(
         'user_pref("browser.bookmarks.autoExportHTML", true);\n'
-        f'user_pref("browser.bookmarks.file", "{dest}/export.html");\n'
+        f'user_pref("browser.bookmarks.file", {json.dumps(str(dest / "export.html"))});\n'
         f'user_pref("marionette.port", {MARIONETTE_PORT});\n'
         'user_pref("browser.shell.checkDefaultBrowser", false);\n'
-        'user_pref("datareporting.policy.dataSubmissionEnabled", false);\n'
+        'user_pref("datareporting.policy.dataSubmissionEnabled", false);\n',
+        encoding="utf-8",
     )
     return {"moved": moved, "retagged": retagged, "victim": victim, "searched": searched}
 
@@ -119,17 +120,15 @@ def main() -> int:
     parser.add_argument("--profile", default=None)
     parser.add_argument("--keep", action="store_true", help="keep the throwaway profile")
     args = parser.parse_args()
-    dest = FLATPAK_HOME / f"bookmark-doctor-oracle-{int(time.time())}"
-    dest.mkdir(parents=True)
+    install = firefox.install_kind()
+    dest = Path(tempfile.mkdtemp(prefix="bookmark-doctor-oracle-", dir=firefox.profile_parent(install)))
     try:
         picked = prepare(args.profile, dest)
-        firefox = subprocess.Popen(
-            ["flatpak", "run", "org.mozilla.firefox", "--headless", "--new-instance", "--marionette",
-             "--profile", str(dest), "about:blank"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        browser = subprocess.Popen(
+            firefox.firefox_command(dest, install), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
         marionette_quit(MARIONETTE_PORT)
-        firefox.wait(timeout=60)
+        browser.wait(timeout=60)
         parser_ = _Links()
         parser_.feed((dest / "export.html").read_text(encoding="utf-8"))
         by_url: dict[str, list[dict[str, str]]] = {}
@@ -154,7 +153,7 @@ def main() -> int:
             )
         else:
             print("SKIP search bookmark move: the profile has no search bookmark with a keyword")
-        db = sqlite3.connect(f"file:{dest}/places.sqlite?mode=ro", uri=True)
+        db = sqlite3.connect(f"{(dest / 'places.sqlite').as_uri()}?mode=ro", uri=True)
         checks["integrity ok"] = db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         checks["tombstone written"] = db.execute(
             "SELECT count(*) FROM moz_bookmarks_deleted WHERE guid = ?", (victim.guid,)
