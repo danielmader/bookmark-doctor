@@ -110,7 +110,7 @@ def main() -> int:
             "tags moved along": sorted(new.get("tags", "").split(",")) == sorted(moved.tags),
             "keyword moved along": (new.get("shortcuturl") or None) == moved.keyword,
             "old URL gone": moved.url not in by_url,
-            "tags replaced": by_url[retagged.url][0].get("tags") == "oracle-tag",
+            "tags replaced": by_url.get(retagged.url, [{}])[0].get("tags") == "oracle-tag",
             "deleted bookmark gone": victim.url not in by_url,
         }
         searched = picked["searched"]
