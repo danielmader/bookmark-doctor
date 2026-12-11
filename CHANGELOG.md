@@ -31,9 +31,10 @@ Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
   CLI eine Meldung statt abzustürzen.
 - Eine kaputte `settings.json` meldet jetzt auch die TUI, und zwar in der gewählten Sprache.
   Bisher stand die Meldung nur auf stderr, in der TUI also nicht sichtbar. Eine Datei, die sich
-  nicht öffnen lässt, gilt wie eine kaputte, statt das Tool abstürzen zu lassen. Kann `--lang` die
-  Datei nicht schreiben, sagt die CLI das, und die Sprache gilt nur für diesen Lauf. Gültiges JSON,
-  das kein Objekt ist, sichert das nächste Speichern jetzt auch als `settings.json.bak`.
+  nicht öffnen lässt, ist beim Lesen eine Meldung statt eines Absturzes; das Tool ersetzt sie nicht.
+  Kann `--lang` die Datei nicht schreiben, sagt die CLI das, und die Sprache gilt nur für diesen
+  Lauf. Gültiges JSON, das kein Objekt ist, sichert das nächste Speichern jetzt auch als
+  `settings.json.bak`.
 - In der CLI ist ein Fehler des Betriebssystems (z.B. eine Profilsperre ohne Zugriffsrecht) eine
   Meldung mit Exit-Code 2, kein Traceback.
 - `-p <Pfad>` nimmt jeden Ordner mit `places.sqlite`, auch wenn das Tool kein Firefox-Profil

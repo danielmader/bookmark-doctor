@@ -134,7 +134,7 @@ Pfad gesetzt, gilt auf jedem System `$XDG_CONFIG_HOME/bookmark-doctor/`. Die TUI
 
 Eine Domain in `skip_domains` gilt mit allen Subdomains. Ist die Datei nicht lesbar, nimmt das
 Tool die Standardwerte und sagt es (CLI auf stderr, TUI als Meldung). Das nächste Speichern legt
-die alte Datei dann als `settings.json.bak` ab.
+die alte Datei dann als `settings.json.bak` ab; lässt sie sich nicht öffnen, ersetzt das Tool sie nicht.
 
 Das Tool öffnet Links im laufenden Firefox (unter Linux Flatpak oder nativ) mit dem gewählten
 Profil. Anderer Browser: `BOOKMARK_DOCTOR_BROWSER="xdg-open"` (Linux).
