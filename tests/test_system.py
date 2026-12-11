@@ -136,7 +136,7 @@ def test_firefox_ignores_the_xdg_folders_for_its_profiles(monkeypatch, tmp_path:
 
 
 def test_a_read_only_uri_opens_the_file_and_refuses_writes(tmp_path: Path) -> None:
-    path = tmp_path / "a b?#%.sqlite"
+    path = tmp_path / ("a b#%.sqlite" if sys.platform == "win32" else "a b?#%.sqlite")  # Windows refuses "?"
     sqlite3.connect(path).close()
     conn = sqlite3.connect(system.read_only_uri(path), uri=True)
     try:

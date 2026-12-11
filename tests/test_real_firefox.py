@@ -7,6 +7,7 @@ BOOKMARK_DOCTOR_REAL_FIREFOX=1 (set in CI on Linux, macOS and Windows).
 import asyncio
 import os
 import shutil
+import sqlite3
 import subprocess
 import tempfile
 import threading
@@ -59,22 +60,33 @@ def running_firefox(profile: Profile) -> Generator[subprocess.Popen]:
             proc.wait()
 
 
+def readable(profile: Profile) -> bool:
+    """The tool reads the bookmarks from a copy; a new profile has its tables only after a while."""
+    try:
+        with snapshot(profile) as conn:
+            load_bookmarks(conn)
+    except (RuntimeError, sqlite3.DatabaseError):
+        return False
+    return True
+
+
 def test_the_tool_sees_a_running_firefox_and_reads_its_bookmarks(profile: Profile) -> None:
     with running_firefox(profile) as proc:
         wait_for(lambda: firefox_running(profile), "profile lock")
-        wait_for(profile.places.exists, "places.sqlite")
+        wait_for(lambda: readable(profile), "readable bookmarks")  # read while Firefox holds the file
         assert proc.poll() is None
-        with snapshot(profile) as conn:  # a copy, read while Firefox holds the file
-            load_bookmarks(conn)
         with pytest.raises(RuntimeError), hold_profile_lock(profile):
             pass
     wait_for(lambda: not firefox_running(profile), "release of the profile lock")
 
 
 def test_firefox_keeps_out_of_a_profile_the_tool_holds(profile: Profile) -> None:
+    """Firefox on Linux gives up at once; on Windows it waited the whole time (CI, 2026-12-11)."""
     with hold_profile_lock(profile), running_firefox(profile) as proc:
-        wait_for(lambda: proc.poll() is not None, "exit of the refused Firefox")
-        assert not profile.places.exists()
+        deadline = time.monotonic() + LIMIT
+        while proc.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.5)
+        assert not profile.places.exists()  # a Firefox that got the profile makes it within seconds
 
 
 class _Page(BaseHTTPRequestHandler):

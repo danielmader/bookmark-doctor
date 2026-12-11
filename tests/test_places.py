@@ -1,4 +1,5 @@
 import sqlite3
+import sys
 
 import pytest
 
@@ -287,7 +288,7 @@ def test_the_snapshot_error_follows_the_language(places_path) -> None:
 
 
 def test_backup_works_for_a_profile_path_with_uri_characters(places_path, tmp_path) -> None:
-    odd = tmp_path / "fx#1?a%20b"
+    odd = tmp_path / ("fx#1 a%20b" if sys.platform == "win32" else "fx#1?a%20b")  # Windows refuses "?"
     odd.mkdir()
     (odd / "places.sqlite").write_bytes(places_path.read_bytes())
     backup = places.backup_places(Profile("work", odd), tmp_path / "backups")
