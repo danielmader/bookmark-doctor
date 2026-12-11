@@ -1,4 +1,5 @@
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -180,6 +181,6 @@ def test_a_restart_runs_python_again_and_passes_its_exit_code_on() -> None:
 
 def test_no_test_drops_every_patch_at_once() -> None:
     """Undoing every patch also drops the private folders; on 2026-12-11 that let a test write the user's settings."""
-    tests = Path(__file__).parent
-    offenders = [p.name for p in tests.glob("test_*.py") if "monkeypatch." + "undo()" in p.read_text(encoding="utf-8")]
+    undo_all = re.compile(r"\bmonkeypatch\s*\.\s*undo\s*\(")
+    offenders = [p.name for p in Path(__file__).parent.glob("*.py") if undo_all.search(p.read_text(encoding="utf-8"))]
     assert offenders == []
