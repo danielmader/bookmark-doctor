@@ -229,7 +229,7 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   Regel oben; dafür bekommt eine Suche, die nur über ein Rückfallwort antwortet, keinen
   Umzugsvorschlag.
 - Windows und macOS (Mad, 2026-12-11: „zumindest auch unter Windows“; macOS auf Claudes Empfehlung
-  dazu, weil es Firefox' Sperre wie Linux nutzt). Für Version 1.5.0, als Entwurf in PR #17.
+  dazu, weil es Firefox' Sperre wie Linux nutzt). Für Version 1.5.0 in PR #17 (CI auf allen drei Systemen grün).
   Alles, was je nach System anders ist, steht in `src/bookmark_doctor/system.py`: Profilordner,
   Profilsperre (Windows: `parent.lock` ohne Freigabe geöffnet, nachgelesen in
   `toolkit/profile/nsProfileLock.cpp`), Firefox-Programm (Windows: Registry „App Paths“, die der
