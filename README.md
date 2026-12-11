@@ -9,9 +9,9 @@ Läuft als Textoberfläche (TUI) im Terminal, unter Linux, Windows und macOS.
 | Windows | `%APPDATA%\Mozilla\Firefox` | in der CI |
 | macOS | `~/Library/Application Support/Firefox` | nur in der CI, noch nie auf einem echten Mac |
 
-Die CI (GitHub Actions) startet bei jedem Push auf allen drei Systemen den echten Firefox der
-Runner und prüft damit die Profilsperre, das Lesen bei laufendem Firefox und die Prüfung ohne
-Fenster. Ob Firefox aus dem Microsoft Store seine Profile am selben Ort ablegt, ist nicht geprüft.
+Die CI (GitHub Actions) startet bei jedem Push auf `testing` und `main` und bei jeder Pull Request
+auf allen drei Systemen den echten Firefox der Runner und prüft damit die Profilsperre, das Lesen
+bei laufendem Firefox und die Prüfung ohne Fenster. Ob Firefox aus dem Microsoft Store seine Profile am selben Ort ablegt, ist nicht geprüft.
 Findet das Tool ein Profil nicht, das Profil mit seinem Pfad angeben: `-p <Pfad>` (der Pfad steht
 in Firefox unter `about:support`).
 
