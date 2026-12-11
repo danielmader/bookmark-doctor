@@ -67,7 +67,7 @@ def _read() -> tuple[Settings, Msg | None]:
         return _parse(json.loads(path().read_text(encoding="utf-8"))), None
     except FileNotFoundError:
         return Settings(), None
-    except (ValueError, TypeError) as exc:
+    except (OSError, ValueError, TypeError) as exc:
         return Settings(), msg("err.settings", path=path(), error=exc)
 
 

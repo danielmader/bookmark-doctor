@@ -89,3 +89,10 @@ def test_the_tui_gets_the_problem_even_after_lang_backed_the_file_up(monkeypatch
     assert settings.problem() is None  # remembering --lang replaced the file
     (problem,) = passed
     assert problem is not None and "Standardwerte" in problem.render()
+
+
+def test_a_file_that_cannot_be_opened_is_a_problem_not_a_crash() -> None:
+    config_file().mkdir(parents=True)  # a folder in its place: no system lets us read it as a file
+    assert settings.load() == settings.Settings()
+    problem = settings.problem()
+    assert problem is not None and "settings.json" in problem.render()
