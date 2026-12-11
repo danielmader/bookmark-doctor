@@ -612,11 +612,14 @@ def test_a_new_run_keeps_its_progress_bar_when_the_old_one_is_cancelled(blocked_
 
     from bookmark_doctor.tui import BookmarkDoctor
 
+    ended = []
+
     async def never_done(store, urls, on_result=None, titles=None):
         try:
             await asyncio.Event().wait()
         finally:
             await asyncio.sleep(0.2)  # Firefox takes a moment to quit
+            ended.append(urls)
         return []
 
     monkeypatch.setattr(actions, "verify_in_firefox", never_done)
@@ -628,8 +631,11 @@ def test_a_new_run_keeps_its_progress_bar_when_the_old_one_is_cancelled(blocked_
             await pilot.press("f")
             await pilot.pause()
             await pilot.press("f", "y")  # asked, the user stops the first run; the second one goes on
-            await pilot.pause(0.5)
-            return app.query_one("#progress", ProgressBar).has_class("running")
+            for _ in range(100):
+                await pilot.pause(0.1)
+                if ended:  # the first run has quit its Firefox
+                    break
+            return len(ended) == 1 and app.query_one("#progress", ProgressBar).has_class("running")
 
     assert asyncio.run(go())
 

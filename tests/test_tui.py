@@ -833,7 +833,7 @@ def run_until(app: BookmarkDoctor, keys: list[str], done):
 
 def test_a_with_yes_writes_the_plans_into_firefox(profile: Profile) -> None:
     def written(app: BookmarkDoctor) -> bool:  # the plans empty before the write ends
-        return any("changes written" in n.message for n in app._notifications)
+        return not app._writing and any("changes written" in n.message for n in app._notifications)
 
     app = run_until(BookmarkDoctor(profile, "all"), ["d", "y", "a", "y"], written)
     from bookmark_doctor.places import load_bookmarks
