@@ -30,5 +30,10 @@ dev = [
     "ty>=1.2.0",
 ]
 
+[tool.ty.environment]
+# Without a ty table here, ty takes the configuration of a parent folder that has one.
+# Editors may hand ty another interpreter; the tests need the project's environment (pytest).
+python = ".venv"
+
 [tool.ruff.lint]
 extend-select = ["B"]  # bugbear: likely bugs, e.g. a mutable default or a loop variable in a closure
