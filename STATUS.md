@@ -1,6 +1,6 @@
 # Status
 
-Stand 2026-12-11.
+Stand 2026-12-16.
 
 Arbeit läuft auf `testing`; `main` bekommt Änderungen nur per Pull Request (auf GitHub
 erzwungen).
@@ -237,9 +237,11 @@ Abgleich mit allen Lesezeichen fand danach keine Treffer. Das alte private Repo
   `platformdirs` (Linux unverändert). Die CI (`.github/workflows/tests.yml`) läuft auf Linux,
   Windows und macOS, mit `tests/test_real_firefox.py` gegen den Firefox der Runner. Lokal
   (Flatpak-Firefox 162) liefen diese Tests und `scripts/firefox_oracle.py` grün.
-  Offen dabei: Mad testet auf seinem Windows-PC mit einem echten Profil; Firefox aus dem Microsoft
-  Store (Profilordner unbekannt, Mozilla nennt keinen); auf einem echten Mac hat es niemand
-  ausprobiert, auch nicht das Öffnen von Links im laufenden Firefox (`o`, `b`).
+  Rückmeldung zu 1.5.0 (Mad, 2026-12-16): läuft bei einem Anwender mit echtem Profil unter
+  Windows 10 oder 11 einwandfrei.
+  Offen dabei: Firefox aus dem Microsoft Store (Profilordner unbekannt, Mozilla nennt keinen);
+  auf einem echten Mac hat es niemand ausprobiert, auch nicht das Öffnen von Links im laufenden
+  Firefox (`o`, `b`).
 - Code-Review des ganzen Pakets (Mad, 2026-12-11: Architektur, Trennung, Testbarkeit,
   Wartbarkeit; zwei Reviewer mit frischem Kontext). Alle Punkte sind in 1.5.0 (PR #17; Mad: „Alles in
   eine PR“). Umgesetzt: gemeinsame Regeln der beiden Prüfungen, Suche an einer Stelle, Regeln der
