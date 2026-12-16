@@ -6,7 +6,7 @@ Läuft als Textoberfläche (TUI) im Terminal, unter Linux, Windows und macOS.
 | System | Profile von Firefox | Prüfung |
 |---|---|---|
 | Linux | `~/.mozilla/firefox`, `~/.config/mozilla/firefox` und das Flatpak (`~/.var/app/org.mozilla.firefox/`) | von Hand und in der CI |
-| Windows | `%APPDATA%\Mozilla\Firefox` | in der CI |
+| Windows | `%APPDATA%\Mozilla\Firefox` | in der CI und bei einem Anwender mit echtem Profil |
 | macOS | `~/Library/Application Support/Firefox` | nur in der CI, noch nie auf einem echten Mac |
 
 Die CI (GitHub Actions) startet bei jedem Push auf `testing` und `main` und bei jeder Pull Request
