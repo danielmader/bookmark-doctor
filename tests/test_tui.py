@@ -389,13 +389,17 @@ def test_the_footer_offers_the_keys_that_fit_the_list(profile: Profile) -> None:
 
 @pytest.mark.parametrize("width", [40, 80, 120])
 def test_the_footer_shows_every_offered_key_in_full(profile: Profile, width: int) -> None:
-    from bookmark_doctor.keybar import KeyBar
+    from bookmark_doctor.keybar import KeyBar, _KeyText
 
     async def go():
         app = BookmarkDoctor(profile, "tracker")
         async with app.run_test(size=(width, 30)) as pilot:
-            await pilot.pause()
             bar = app.query_one(KeyBar)
+            for _ in range(100):  # the bar rebuilds its keys at the start, and pause() may return before they are laid out
+                await pilot.pause()
+                keys = bar.query(_KeyText)
+                if keys and all(k.size.height for k in keys):
+                    break
             offered = [b.description for _, b, enabled, _ in app.screen.active_bindings.values() if b.show and enabled]
             return offered, bar.text(), bar.size.height
 

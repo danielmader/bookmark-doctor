@@ -3,6 +3,16 @@
 Alle nennenswerten Änderungen von Bookmark Doctor. Die Versionen folgen
 [Semantic Versioning](https://semver.org/lang/de/).
 
+## 1.5.1 – 2026-12-16
+
+Am Programm selbst ändert sich gegenüber 1.5.0 nichts; behoben sind ein Test und die
+Entwicklungsumgebung.
+
+- Der Test der Fußzeile wartet, bis ihre Tasten angeordnet sind. Vorher las er manchmal zu früh
+  und ließ dann die CI unter Windows scheitern, obwohl die Fußzeile in Ordnung war.
+- `ty` prüft das Projekt mit dessen eigener Umgebung (`.venv`), auch wenn ein Ordner darüber eine
+  eigene ty-Konfiguration hat.
+
 ## 1.5.0 – 2026-12-11
 
 - Läuft jetzt auch unter Windows und macOS, nicht mehr nur unter Linux. Das Tool findet die
