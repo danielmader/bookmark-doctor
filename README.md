@@ -3,6 +3,10 @@
 Prüft Firefox-Lesezeichen auf kaputte Links und repariert sie, **ohne Tags zu verlieren**.
 Läuft als Textoberfläche (TUI) im Terminal, unter Linux, Windows und macOS.
 
+![Profilauswahl](screenshots/bookmark-doctor%201.5.1%20-%20tui1.png)
+
+![Diagnose und Korrektur](screenshots/bookmark-doctor%201.5.1%20-%20tui2.png)
+
 | System | Profile von Firefox | Prüfung |
 |---|---|---|
 | Linux | `~/.mozilla/firefox`, `~/.config/mozilla/firefox` und das Flatpak (`~/.var/app/org.mozilla.firefox/`) | von Hand und in der CI |
